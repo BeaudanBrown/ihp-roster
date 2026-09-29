@@ -51,6 +51,12 @@ graph=$(nix eval --json .#packages.x86_64-linux --apply '
       standalone = p.${"script-" + name}.drvPath;
     }) p.unoptimized-prod-server.scriptBinaries;
   }')
+<<<<<<< HEAD
 jq -e '.optimized != .unoptimized and (.scripts | length == 11) and
   (.scripts | all(.packaged == .standalone))' <<< "$graph" >/dev/null
 echo "ihp-compatibility: server and eleven dedicated script outputs passed"
+=======
+jq -e '.optimized != .unoptimized and
+  (.scripts | all(.packaged == .standalone))' <<< "$graph" >/dev/null
+echo "ihp-compatibility: server and all declared dedicated script outputs passed"
+>>>>>>> 9126804f (fix(verification): check declared script wrappers without a fixed count)
