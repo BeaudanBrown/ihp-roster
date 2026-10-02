@@ -12,6 +12,7 @@ module Application.EmailDelivery.Group
 import Application.Async.Boundary (throwAppJobError, trySynchronousAppJobAction)
 import Application.Async.Error (AppJobError (..))
 import Application.EmailDelivery.Correlation
+import Application.EmailDelivery.Envelope (EmailEnvelopeVersion (..))
 import Application.EmailDelivery.Persistence
 import Application.PayrollReports.Email
 import Application.PayrollReports.Notifications
@@ -45,7 +46,7 @@ enqueuePayrollReportOutcome submitted = do
         run <- fetch submitted.id
         when (run.status `elem` [PayrollReportReady, PayrollReportNoData, PayrollReportQueued]) do
             void $ insertPermanentlyDeduplicatedEmailJob EmailDeliveryInsert
-                { payloadSchemaVersion = 2
+                { envelopeVersion = PayrollGroupEnvelopeV2
                 , payload = Aeson.object ["mailKind" Aeson..= payrollReportMailKind, "domainReferenceId" Aeson..= unpackId run.id]
                 , requestedByUserId = Just run.requestedByUserId
                 , venueId = Just run.venueId
