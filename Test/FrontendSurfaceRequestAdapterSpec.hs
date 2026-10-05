@@ -354,16 +354,16 @@ tests = describe "FrontendSurfaceRequestAdapter" do
                 registeredSurfaceAdapterRegistry.surfaceActionAdapterRegistrations of
                 Left diagnostics -> expectationFailure (cs (show diagnostics)) >> pure []
                 Right inventory -> pure inventory
-        length actionDeclarations `shouldBe` 90
+        length actionDeclarations `shouldBe` 103
         length actionInventory `shouldBe` length actionDeclarations
         let generatedActionOperations = mapMaybe (.checkedSurfaceRequestAdapterOperations) actionInventory
-        length generatedActionOperations `shouldBe` 85
+        length generatedActionOperations `shouldBe` 98
         length (filter (surfaceAdapterOperationIsGenerated . (.surfaceAdapterFieldsBuilderOperation)) generatedActionOperations)
-            `shouldBe` 85
+            `shouldBe` 98
         length (filter (surfaceAdapterOperationIsGenerated . (.surfaceAdapterRenderMetadataOperation)) generatedActionOperations)
-            `shouldBe` 85
+            `shouldBe` 98
         length (filter (surfaceAdapterOperationIsGenerated . (.surfaceAdapterRequestParserOperation)) generatedActionOperations)
-            `shouldBe` 54
+            `shouldBe` 64
         let actionIdentity registration =
                 let declaration = registration.checkedSurfaceRequestAdapter.resolvedAdapterDeclaration
                  in (declaration.checkedAdapterSurfaceName, declaration.checkedAdapterDeclarationName)
@@ -417,6 +417,9 @@ tests = describe "FrontendSurfaceRequestAdapter" do
                 , ("feedback-moderation", "open-feedback-archive-confirmation")
                 , ("staff", "open-staff-leave-delete-confirmation")
                 , ("staff", "delete-staff-leave-request")
+                , ("daysheet", "keep-saved-daysheet-cell")
+                , ("daysheet", "submit-daysheet")
+                , ("daysheet", "open-daysheet-row-deletion")
                 ]
 
         intentDeclarations <-
@@ -453,6 +456,7 @@ tests = describe "FrontendSurfaceRequestAdapter" do
                 map (.generatedModuleName) generatedModules
                     `shouldBe`
                         [ "Application.Helper.FrontendContract.Surface.Admin.Generated.Action"
+                        , "Application.Helper.FrontendContract.Surface.Daysheet.Generated.Action"
                         , "Application.Helper.FrontendContract.Surface.Feedback.Generated.Action"
                         , "Application.Helper.FrontendContract.Surface.LeaveRequests.Generated.Action"
                         , "Application.Helper.FrontendContract.Surface.Profile.Generated.Action"
