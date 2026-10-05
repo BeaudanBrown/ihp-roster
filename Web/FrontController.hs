@@ -19,6 +19,7 @@ import Web.Controller.Billing () -- Mounted controller instance.
 import Web.Controller.E2ETest () -- Mounted controller instance.
 import Web.Controller.Exports () -- Mounted controller instance.
 import Web.Controller.Daysheets () -- Mounted controller instance.
+import Web.Controller.DaysheetDesigner () -- Mounted controller instance.
 import Web.Controller.RecipientGroups () -- Mounted controller instance.
 import Web.Controller.Feedback () -- Mounted controller instance.
 import Web.Controller.Help () -- Mounted controller instance.
@@ -60,6 +61,7 @@ instance FrontController WebApplication where
         , parseRoute @E2ETestController
         , parseRoute @AdminController
         , parseRoute @DaysheetsController
+        , parseRoute @DaysheetDesignerController
         , parseRoute @FeedbackController
         , parseRoute @HelpController
         , parseRoute @SupportController
