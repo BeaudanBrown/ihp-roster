@@ -32,29 +32,11 @@ import Web.Exports.WorkbookConfigurations (createSavedWorkbookFromRequest,
                                            editSavedWorkbookFromRequest)
 import Web.View.Admin.PayrollWorkbookConfigurationDialog
 
-exportDownloadUrl :: ExportJob -> Text
-exportDownloadUrl exportJob =
-    appendQueryParams
-        (pathTo (DownloadExportJobAction exportJob.id))
-        [("token", tshow exportJob.downloadToken)]
-
 respondWithExportGenerationError ::
     (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) =>
     Text ->
     IO ResponseReceived
 respondWithExportGenerationError = respondWithExportFailure . ExportMessage
-
-respondWithGeneratedExportDownload ::
-    (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) =>
-    ExportJob ->
-    IO ResponseReceived
-respondWithGeneratedExportDownload exportJob =
-    if isHtmxRequest
-        then do
-            setHeader ("HX-Redirect", cs (exportDownloadUrl exportJob))
-            setHeader ("HX-Reswap", "none")
-            respondHtml mempty
-        else redirectToPath (exportDownloadUrl exportJob)
 
 generateFixedExportDownload ::
     (?respond :: Respond, ?context :: ControllerContext, ?request :: Request, ?modelContext :: ModelContext) =>
@@ -150,12 +132,16 @@ ensureExportPost = unless (requestMethod ?request == "POST") $
     respondAndExit (responseLBS status405 [("Allow", "POST"), ("Content-Type", "text/plain")] "Use POST to submit an export.")
 
 instance Controller ExportsController where
-    beforeAction = bepisBeforeAction BepisAdminVenueController do
+    beforeAction = bepisBeforeAction (case ?theAction of
+        DownloadExportJobAction {} -> BepisAuthenticatedVenueController
+        _ -> BepisAdminVenueController) do
         annotateTelemetryAction
         ensureIsUser
         ensureCurrentVenue
         ensureProfileCompleted
-        ensureAdminRole
+        case ?theAction of
+            DownloadExportJobAction {} -> ensureManagerRole
+            _ -> ensureAdminRole
 
     action currentAction@EmailPayrollReportAction { payrollWorkbookConfigurationId, anchorDate } = runBepis currentAction BepisFormAction (openPayrollReportEmail payrollWorkbookConfigurationId anchorDate)
     action currentAction@PayrollReportsAction = runBepis currentAction BepisFormAction openPayrollReports

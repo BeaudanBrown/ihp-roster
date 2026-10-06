@@ -4,6 +4,7 @@
 -- exclusively with the durable mutation; these responses only refresh the actor.
 module Web.Exports.Responses
     ( respondWithExportFailure
+    , respondWithGeneratedExportDownload
     , adminExportsPath
     , payrollWorkbookConfigurationErrorMessage
     , respondWithNewWorkbookEditor
@@ -52,6 +53,16 @@ respondWithExportFailure = \case
                 setHeader ("HX-Reswap", "innerHTML")
                 respondHtml (renderDialogOverlay (exportFailureDialog failures))
             else render ExportFailureView { failures }
+
+respondWithGeneratedExportDownload ::
+    (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) => ExportJob -> IO ResponseReceived
+respondWithGeneratedExportDownload job =
+    let url = appendQueryParams (pathTo (DownloadExportJobAction job.id)) [("token", tshow job.downloadToken)]
+    in if isHtmxRequest then do
+        setHeader ("HX-Redirect", cs url)
+        setHeader ("HX-Reswap", "none")
+        respondHtml mempty
+    else redirectToPath url
 
 respondWithWorkbookEditorOutcome ::
     (?respond :: Respond, ?context :: ControllerContext, ?request :: Request, ?modelContext :: ModelContext) =>

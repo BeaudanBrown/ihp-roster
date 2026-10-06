@@ -4,6 +4,7 @@ module Web.Exports.Mutations
     , deletePayrollWorkbookConfigurationMutation
     , exportJobTouchedResources
     , recordExportDownloadMutation
+    , requestDaysheetExportMutation
     , requestFixedExportMutation
     , requestSelectedExportMutation
     , requestFixedExportWithPayrollWorkbookDefinitionMutation
@@ -12,15 +13,26 @@ module Web.Exports.Mutations
 import Application.Error.Runtime (throwExternalRuntime)
 import Application.Helper.Export
 import Application.Helper.Export.Failure
+import Application.Helper.Export.Daysheet (requestDaysheetWorkbook)
 import Application.Helper.FrontendContract.Surface.Admin.Resource (adminExportsResource)
 import Application.Helper.SurfaceResource
 import Application.Helper.TimesheetSelection (TimesheetSelection)
 import Application.PayrollReports.Settings (withPayrollReportVenueLock)
 import qualified Control.Exception as Exception
+import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Set as Set
 import Web.Controller.Prelude
 import Web.SurfaceInvalidation (withDurableLiveMutation,
                                 withDurableLiveMutationOutcome)
+
+requestFixedExportMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => ExportJobType -> Day -> Day -> IO (Either ExportFailure (LiveMutationResult ExportJob))
+requestDaysheetExportMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id Daysheet -> UUID -> IO (Either Text (LiveMutationResult ExportJob))
+requestDaysheetExportMutation key report =
+    fmap (Bifunctor.first exportFailureText) (requestExportMutation (fmap (Bifunctor.first ExportMessage) (requestDaysheetWorkbook key report)))
+    where
+        exportFailureText = \case
+            ExportMessage message -> message
+            ExportEntryFailures _ -> "The Daysheet workbook could not be prepared."
 
 requestFixedExportMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => ExportJobType -> Day -> Day -> IO (Either ExportFailure (LiveMutationResult ExportJob))
 requestFixedExportMutation exportType rangeStart rangeEnd =
