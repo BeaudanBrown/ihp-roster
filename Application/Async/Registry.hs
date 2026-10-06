@@ -8,6 +8,8 @@ import Application.Async.Heartbeat
 import Application.Async.Queue (appJobMaxAttempts)
 import Application.Billing.Notifications
 import Application.Billing.Reconciliation
+import Application.Daysheet.CutoffJob (cutoffJobKind)
+import Application.Daysheet.CutoffWorker (performCutoffCaptureJob)
 import Application.EmailDelivery
 import Application.FwcMapd.Job
 import Application.Helper.Telemetry (withJobTelemetrySpan)
@@ -54,6 +56,7 @@ registeredJobKinds =
     [ workerHeartbeatJobKind
     , emailDeliveryJobKind
     , payrollReportJobKind
+    , cutoffJobKind
     , fwcMapdRefreshJobKind
     , activePublicHolidayJobKind
     , wageSourceHealthCheckJobKind
@@ -72,6 +75,7 @@ dispatchAppJobByKind appJob =
         kind | kind == workerHeartbeatJobKind -> performWorkerHeartbeatJob appJob
         kind | kind == emailDeliveryJobKind -> performEmailDeliveryJob appJob
         kind | kind == payrollReportJobKind -> performPayrollReportJob appJob
+        kind | kind == cutoffJobKind -> performCutoffCaptureJob appJob
         kind | kind == fwcMapdRefreshJobKind -> performFwcMapdRefreshJob appJob
         -- Old jobs can survive a deploy or restore. Never fetch or renew coverage.
         "public_holiday_refresh" -> throwAppJobError JobValidationRejected
