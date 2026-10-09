@@ -132,9 +132,9 @@ ensureExportPost = unless (requestMethod ?request == "POST") $
     respondAndExit (responseLBS status405 [("Allow", "POST"), ("Content-Type", "text/plain")] "Use POST to submit an export.")
 
 instance Controller ExportsController where
-    beforeAction = bepisBeforeAction (case ?theAction of
-        DownloadExportJobAction {} -> BepisAuthenticatedVenueController
-        _ -> BepisAdminVenueController) do
+    -- Downloads admit scoped managers; the administrative actions retain their
+    -- stronger role check below. The controller-wide policy is the common floor.
+    beforeAction = bepisBeforeAction BepisAuthenticatedVenueController do
         annotateTelemetryAction
         ensureIsUser
         ensureCurrentVenue
