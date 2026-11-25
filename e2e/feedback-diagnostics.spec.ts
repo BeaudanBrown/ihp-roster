@@ -59,7 +59,7 @@ test.describe('Private Feedback submission', () => {
         }
     });
 
-    test('submits successfully without JavaScript and keeps the submission private', async ({ browser, page }) => {
+    test('submits successfully without JavaScript and keeps the submission private @desktop-only', async ({ browser, page }) => {
         test.setTimeout(E2E_TIMEOUT.slowTest);
         await loginAs(page, 'e2e-test@example.com', 'test-password-123');
         const cookies = await page.context().cookies();

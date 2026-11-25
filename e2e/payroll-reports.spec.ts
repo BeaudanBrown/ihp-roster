@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { gotoWhenReady } from './support/runtime';
 import { E2E_TIMEOUT } from './timeouts';
@@ -7,6 +7,12 @@ import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from '
 import { runSql } from './support/database';
 
 test.use({ baseURL: webauthnBaseURL });
+
+async function capturePayrollEvidence(page: Page, project: string, state: string) {
+    if (process.env.E2E_INCLUDE_SCREENSHOTS === '1') {
+        await page.screenshot({ path: `output/payroll-reports/${project}-${state}.png`, fullPage: true });
+    }
+}
 
 test('scheduled reports enable group selections at 06:00 and preserve them while disabled', async ({ page }, testInfo) => {
     test.setTimeout(E2E_TIMEOUT.payrollWorkflowTest);
@@ -72,7 +78,7 @@ test('scheduled reports enable group selections at 06:00 and preserve them while
     await group.selectOption({ label: 'Scheduled payroll recipients' });
     await save.click();
     await savedAndReopen(true);
-    await page.screenshot({ path: `output/payroll-reports/${testInfo.project.name}-settings.png`, fullPage: true });
+    await capturePayrollEvidence(page, testInfo.project.name, 'settings');
     await toggleLabel.click();
     await expect(template).toBeDisabled();
     await expect(group).toBeDisabled();
@@ -82,7 +88,7 @@ test('scheduled reports enable group selections at 06:00 and preserve them while
     await expect(template).toHaveValue('a1000000-0000-0000-0000-000000000899');
     await expect(group).toHaveValue('a1000000-0000-0000-0000-000000000897');
     await settled();
-    await page.screenshot({ path: `output/payroll-reports/${testInfo.project.name}-disabled-settings.png`, fullPage: true });
+    await capturePayrollEvidence(page, testInfo.project.name, 'disabled-settings');
     expect(await dialog.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
     runSql(`DO $$ BEGIN
@@ -165,7 +171,7 @@ test('export email reviews current recipients and confirms repeats with Send aga
     await expect(confirmation.getByText(changedAddress, { exact: true })).toBeVisible();
     await expect(confirmation.getByText(address, { exact: true })).toHaveCount(0);
     await settled();
-    await page.screenshot({ path: `output/payroll-reports/${testInfo.project.name}-email-confirmation.png`, fullPage: true });
+    await capturePayrollEvidence(page, testInfo.project.name, 'email-confirmation');
     await confirmation.getByRole('button', { name: 'Send email', exact: true }).click();
     await expect(confirmation).toHaveCount(0);
     await expect(chooser).toHaveCount(0);
@@ -182,7 +188,7 @@ test('export email reviews current recipients and confirms repeats with Send aga
     await settled();
     runSql(`DO $$ BEGIN IF (SELECT count(*) FROM payroll_report_runs WHERE configuration_id = '${templateId}') <> 1
         THEN RAISE EXCEPTION 'review created another run before Send again'; END IF; END $$;`);
-    await page.screenshot({ path: `output/payroll-reports/${testInfo.project.name}-email-repeat-confirmation.png`, fullPage: true });
+    await capturePayrollEvidence(page, testInfo.project.name, 'email-repeat-confirmation');
     expect(await confirmation.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
     await confirmation.getByRole('button', { name: 'Send again', exact: true }).click();

@@ -6,17 +6,12 @@ import { dismissOptionalPasskeySetupPrompt, loginAs } from './support/session';
 import { gotoWhenReady } from './support/runtime';
 
 test.describe('Authentication', () => {
-    test('login page does not expose public request access', async ({ page }) => {
-        await gotoWhenReady(page, '/NewSession', '#email');
-
-        await expect(page.locator('a', { hasText: 'Request an invitation' })).toHaveCount(0);
-        await expect(page.locator('body')).not.toContainText('Need venue access?');
-    });
-
     test('login flow: sign in, view the roster, logout', async ({ page }) => {
         // Navigate to login page
         await gotoWhenReady(page, '/NewSession', '#email');
         await expect(page.locator('body')).toContainText('Sign In');
+        await expect(page.locator('a', { hasText: 'Request an invitation' })).toHaveCount(0);
+        await expect(page.locator('body')).not.toContainText('Need venue access?');
 
         // Fill in credentials
         await page.fill('#email', 'e2e-test@example.com');

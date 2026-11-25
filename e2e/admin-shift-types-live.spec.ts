@@ -46,8 +46,16 @@ test.describe('Admin shift types live updates', () => {
 
         const createPayRateSelect = page.locator('#new-shift-type-pay-rate');
         await expect(createPayRateSelect).toBeVisible({ timeout: E2E_TIMEOUT.assertion });
-        await createPayRateSelect.selectOption({ index: 1 });
-        await page.waitForTimeout(E2E_TIMEOUT.quick);
+        // A create-row edit is local until Add: catch an unintended HTMX request
+        // at dispatch rather than hoping its response swaps within a fixed delay.
+        const requests = await createPayRateSelect.evaluateHandle((select: HTMLSelectElement) => {
+            const state = { count: 0 };
+            select.form!.addEventListener('htmx:beforeRequest', () => { state.count++; });
+            return state;
+        });
+        const [value] = await createPayRateSelect.selectOption({ index: 1 });
+        await expect(createPayRateSelect).toHaveValue(value);
+        expect(await requests.evaluate(state => state.count)).toBe(0);
 
         await expect(page.locator('#admin-shift-types-fragment #admin-config-sections')).toHaveCount(0);
         await expect(page.locator('#admin-shift-types-fragment #shift-types')).toHaveCount(0);
