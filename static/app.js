@@ -167,6 +167,12 @@
   function isRosterImageExportStyle(value) {
     return typeof value === "string" && ["colour", "print"].includes(value);
   }
+  function isRosterWeekOverviewAvailability(value) {
+    return typeof value === "string" && ["loaded", "unloaded"].includes(value);
+  }
+  function isRosterWeekOverviewClosure(value) {
+    return typeof value === "string" && ["open", "closed"].includes(value);
+  }
   function isLeaveSectionValue(value) {
     return typeof value === "string" && ["pending", "approved", "denied", "archive"].includes(value);
   }
@@ -553,7 +559,7 @@
     throw new Error("Invalid RosterWeekOverviewPanelConfig");
   }
   function isRosterWeekOverviewDayConfig(value) {
-    return isRecord(value) && hasExactKeys(value, ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"], ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"]) && typeof value["weekOverviewDate"] === "string" && typeof value["weekOverviewSelectedLabel"] === "string" && typeof value["weekOverviewLeaveDisplay"] === "string" && typeof value["weekOverviewAssignedDisplay"] === "string" && typeof value["weekOverviewHoursDisplay"] === "string" && typeof value["weekOverviewSummaryText"] === "string" && typeof value["weekOverviewWeekLabel"] === "string" && typeof value["weekOverviewNavigationUrl"] === "string" && typeof value["weekOverviewAvailability"] === "string" && typeof value["weekOverviewClosure"] === "string";
+    return isRecord(value) && hasExactKeys(value, ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"], ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"]) && typeof value["weekOverviewDate"] === "string" && typeof value["weekOverviewSelectedLabel"] === "string" && typeof value["weekOverviewLeaveDisplay"] === "string" && typeof value["weekOverviewAssignedDisplay"] === "string" && typeof value["weekOverviewHoursDisplay"] === "string" && typeof value["weekOverviewSummaryText"] === "string" && typeof value["weekOverviewWeekLabel"] === "string" && typeof value["weekOverviewNavigationUrl"] === "string" && isRosterWeekOverviewAvailability(value["weekOverviewAvailability"]) && isRosterWeekOverviewClosure(value["weekOverviewClosure"]);
   }
   function parseRosterWeekOverviewDayConfig(value) {
     if (isRosterWeekOverviewDayConfig(value)) return value;
@@ -725,14 +731,6 @@
   var rosterImageExportFormatStates = { "png": "png" };
   function isRosterImageExportFormatState(value) {
     return typeof value === "string" && ["png"].includes(value);
-  }
-  var rosterWeekOverviewAvailabilityStates = { "loaded": "loaded", "unloaded": "unloaded" };
-  function isRosterWeekOverviewAvailabilityState(value) {
-    return typeof value === "string" && ["loaded", "unloaded"].includes(value);
-  }
-  var rosterWeekOverviewClosureStates = { "open": "open", "closed": "closed" };
-  function isRosterWeekOverviewClosureState(value) {
-    return typeof value === "string" && ["open", "closed"].includes(value);
   }
   var rosterWeekOverviewCalendarDayStates = { "today": "today", "other-day": "other-day" };
   function isRosterWeekOverviewCalendarDayState(value) {
@@ -7735,14 +7733,7 @@
     return parseRosterWeekOverviewPanelConfig(JSON.parse(raw));
   }
   function parseRosterWeekOverviewDayConfiguration(raw) {
-    const config = parseRosterWeekOverviewDayConfig(JSON.parse(raw));
-    if (!isRosterWeekOverviewAvailabilityState(config.weekOverviewAvailability) || config.weekOverviewAvailability !== rosterWeekOverviewAvailabilityStates.loaded && config.weekOverviewAvailability !== rosterWeekOverviewAvailabilityStates.unloaded) {
-      throw new Error("RosterWeekOverviewDayConfig availability state is not declared");
-    }
-    if (!isRosterWeekOverviewClosureState(config.weekOverviewClosure) || config.weekOverviewClosure !== rosterWeekOverviewClosureStates.open && config.weekOverviewClosure !== rosterWeekOverviewClosureStates.closed) {
-      throw new Error("RosterWeekOverviewDayConfig closure state is not declared");
-    }
-    return config;
+    return parseRosterWeekOverviewDayConfig(JSON.parse(raw));
   }
 
   // frontend/ts/roster/week-overview.ts
@@ -7836,7 +7827,7 @@
       report(diagnostic7(goLinkElement, "invalid-go-link", "Week-overview go-link slot must be an anchor"));
       return null;
     }
-    if (!isRosterWeekOverviewAvailabilityState(details.getAttribute(rosterWeekOverviewAvailabilityDomAttr)) || !isRosterWeekOverviewClosureState(details.getAttribute(rosterWeekOverviewClosureDomAttr))) {
+    if (!isRosterWeekOverviewAvailability(details.getAttribute(rosterWeekOverviewAvailabilityDomAttr)) || !isRosterWeekOverviewClosure(details.getAttribute(rosterWeekOverviewClosureDomAttr))) {
       report(diagnostic7(details, "invalid-details-state", "Week-overview details states must be generated values"));
       return null;
     }

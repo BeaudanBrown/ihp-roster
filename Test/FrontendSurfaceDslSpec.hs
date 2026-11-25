@@ -1236,8 +1236,6 @@ tests = describe "FrontendSurface DSL foundation" do
                 , ("side-panel-shelf", ["shelf-closed", "shelf-open"])
                 , ("column-editing", ["inactive", "active"])
                 , ("image-export-format", ["png"])
-                , ("week-overview-availability", ["loaded", "unloaded"])
-                , ("week-overview-closure", ["open", "closed"])
                 , ("week-overview-calendar-day", ["today", "other-day"])
                 ]
         map (.linkedHighlightName) surface.surfaceLinkedHighlights
@@ -1291,7 +1289,7 @@ tests = describe "FrontendSurface DSL foundation" do
         frontendSurfaceContractsTypeScript `shouldNotContainText` "RosterWageFilter"
         frontendSurfaceContractsTypeScript `shouldNotContainText` "pinnedStaffKey"
         frontendSurfaceContractsTypeScript `shouldContainText` "export type RosterWeekOverviewPanelConfig = { weekOverviewCurrentDate: FrontendContractDay };"
-        frontendSurfaceContractsTypeScript `shouldContainText` "export type RosterWeekOverviewDayConfig = { weekOverviewDate: FrontendContractDay; weekOverviewSelectedLabel: string; weekOverviewLeaveDisplay: string; weekOverviewAssignedDisplay: string; weekOverviewHoursDisplay: string; weekOverviewSummaryText: string; weekOverviewWeekLabel: string; weekOverviewNavigationUrl: string; weekOverviewAvailability: string; weekOverviewClosure: string };"
+        frontendSurfaceContractsTypeScript `shouldContainText` "export type RosterWeekOverviewDayConfig = { weekOverviewDate: FrontendContractDay; weekOverviewSelectedLabel: string; weekOverviewLeaveDisplay: string; weekOverviewAssignedDisplay: string; weekOverviewHoursDisplay: string; weekOverviewSummaryText: string; weekOverviewWeekLabel: string; weekOverviewNavigationUrl: string; weekOverviewAvailability: RosterWeekOverviewAvailability; weekOverviewClosure: RosterWeekOverviewClosure };"
         frontendSurfaceContractsTypeScript `shouldContainText` "export function parseRosterWeekOverviewDayConfig(value: unknown): RosterWeekOverviewDayConfig"
         frontendSurfaceContractsTypeScript `shouldContainText` "export function parseRosterStaffPanelSortRow(value: unknown): RosterStaffPanelSortRow"
         frontendSurfaceContractsTypeScript `shouldContainText` "export type RosterStaffPanelSortKey = \"name\" | \"role\" | \"shifts\";"

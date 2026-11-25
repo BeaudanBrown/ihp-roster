@@ -12,7 +12,9 @@ import Application.Helper.FrontendContract.Surface.LeaveRequests (LeaveSectionVa
 import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue)
 import Application.Helper.FrontendContract.Surface.Roster (RosterImageExportStyle,
                                                            RosterStaffScopeValue,
-                                                           RosterTemplateCaptureAssignmentMode)
+                                                           RosterTemplateCaptureAssignmentMode,
+                                                           RosterWeekOverviewAvailability,
+                                                           RosterWeekOverviewClosure)
 import Generated.Types (FeedbackTypeEnum, RosterLayoutModeEnum, RosterPayDisplayMode,
                         ShiftTypeColourKeyEnum, StaffEmploymentBasisEnum,
                         VenueRoleEnum, WageDisplayModeEnum)
@@ -25,6 +27,8 @@ type ClosedScalarContract =
          , ServerSchema (ClosedScalar RosterPayDisplayMode)
          , BrowserInboundSchema (ClosedScalar WageDisplayModeEnum)
          , BrowserInboundSchema (ClosedScalar RosterImageExportStyle)
+         , BrowserInboundSchema (ClosedScalar RosterWeekOverviewAvailability)
+         , BrowserInboundSchema (ClosedScalar RosterWeekOverviewClosure)
          , ServerSchema (ClosedScalar FeedbackTypeEnum)
          , ServerSchema (ClosedScalar StaffProfileSectionValue)
          , ServerSchema (ClosedScalar RosterStaffScopeValue)

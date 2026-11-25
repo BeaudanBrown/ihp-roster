@@ -152,11 +152,9 @@ module Application.Helper.FrontendContract.Surface.Roster
     , WeekOverviewWeekLabelRole
     , WeekOverviewGoLinkRole
     , WeekOverviewAvailability
-    , Loaded
-    , Unloaded
+    , RosterWeekOverviewAvailability (..)
     , WeekOverviewClosure
-    , Open
-    , Closed
+    , RosterWeekOverviewClosure (..)
     , WeekOverviewCalendarDay
     , Today
     , OtherDay
@@ -430,11 +428,26 @@ data WeekOverviewSummaryRole
 data WeekOverviewWeekLabelRole
 data WeekOverviewGoLinkRole
 data WeekOverviewAvailability
-data Loaded
-data Unloaded
 data WeekOverviewClosure
-data Open
-data Closed
+
+data RosterWeekOverviewAvailability
+    = RosterWeekOverviewLoaded
+    | RosterWeekOverviewUnloaded
+    deriving (Eq, Show, Enum, Bounded)
+
+instance InputValue RosterWeekOverviewAvailability where
+    inputValue RosterWeekOverviewLoaded   = "loaded"
+    inputValue RosterWeekOverviewUnloaded = "unloaded"
+
+data RosterWeekOverviewClosure
+    = RosterWeekOverviewOpen
+    | RosterWeekOverviewClosed
+    deriving (Eq, Show, Enum, Bounded)
+
+instance InputValue RosterWeekOverviewClosure where
+    inputValue RosterWeekOverviewOpen   = "open"
+    inputValue RosterWeekOverviewClosed = "closed"
+
 data WeekOverviewCalendarDay
 data Today
 data OtherDay
@@ -987,8 +1000,8 @@ type RosterWeekOverviewBrowserBundle =
      , BrowserRole WeekOverviewSummaryRole
      , BrowserRole WeekOverviewWeekLabelRole
      , BrowserRole WeekOverviewGoLinkRole
-     , BrowserClosedState WeekOverviewAvailability '[ Loaded, Unloaded ]
-     , BrowserClosedState WeekOverviewClosure '[ Open, Closed ]
+     , BrowserState WeekOverviewAvailability
+     , BrowserState WeekOverviewClosure
      , BrowserClosedState WeekOverviewCalendarDay '[ Today, OtherDay ]
      , BrowserInboundDto RosterWeekOverviewPanelConfig
         '[ Field WeekOverviewCurrentDate 'WireDay ]
@@ -1001,8 +1014,8 @@ type RosterWeekOverviewBrowserBundle =
          , Field WeekOverviewSummaryText 'WireText
          , Field WeekOverviewWeekLabel 'WireText
          , Field WeekOverviewNavigationUrl 'WireText
-         , Field WeekOverviewAvailabilityField 'WireText
-         , Field WeekOverviewClosureField 'WireText
+         , Field WeekOverviewAvailabilityField ('WireClosed RosterWeekOverviewAvailability)
+         , Field WeekOverviewClosureField ('WireClosed RosterWeekOverviewClosure)
          ]
      ]
 

@@ -22,23 +22,15 @@ module Application.Helper.FrontendContract.Surface.Roster.WeekOverview
     , rosterWeekOverviewWeekLabelAttrs
     ) where
 
+import Application.Helper.FrontendContract.ClosedScalar (closedScalarLiteral)
 import Application.Helper.FrontendContract.Surface.Attributes (roleAttrs)
 import Application.Helper.FrontendContract.Surface.ContractIR (BrowserClosedStateIR (..))
 import Application.Helper.FrontendContract.Surface.Dto (surfaceBrowserDtoRoleAttrs)
+import Application.Helper.FrontendContract.Surface.Roster (RosterWeekOverviewAvailability (..), RosterWeekOverviewClosure (..))
 import qualified Application.Helper.FrontendContract.Surface.Roster as Roster
 import Application.Helper.FrontendContract.Surface.SemanticIR (BrowserAttributeIR (..))
 import Application.Helper.FrontendContract.Surface.Values
 import IHP.Prelude
-
-data RosterWeekOverviewAvailability
-    = RosterWeekOverviewLoaded
-    | RosterWeekOverviewUnloaded
-    deriving (Eq, Show)
-
-data RosterWeekOverviewClosure
-    = RosterWeekOverviewOpen
-    | RosterWeekOverviewClosed
-    deriving (Eq, Show)
 
 data RosterWeekOverviewCalendarDay
     = RosterWeekOverviewToday
@@ -83,8 +75,8 @@ rosterWeekOverviewDayAttrs calendarDay payload =
             &: surfaceField @Roster.WeekOverviewSummaryText payload.weekOverviewSummaryText
             &: surfaceField @Roster.WeekOverviewWeekLabel payload.weekOverviewWeekLabel
             &: surfaceField @Roster.WeekOverviewNavigationUrl payload.weekOverviewNavigationUrl
-            &: surfaceField @Roster.WeekOverviewAvailabilityField (availabilityValue payload.weekOverviewAvailability)
-            &: surfaceField @Roster.WeekOverviewClosureField (closureValue payload.weekOverviewClosure)
+            &: surfaceField @Roster.WeekOverviewAvailabilityField payload.weekOverviewAvailability
+            &: surfaceField @Roster.WeekOverviewClosureField payload.weekOverviewClosure
             &: noSurfaceFields
         )
         <> availabilityAttrs payload.weekOverviewAvailability
@@ -124,35 +116,17 @@ rosterWeekOverviewGoLinkAttrs = roleAttrs (surfaceBrowserRoleValue @Roster.Roste
 
 availabilityAttrs :: RosterWeekOverviewAvailability -> [(Text, Text)]
 availabilityAttrs availability =
-    stateAttrs
-        (surfaceBrowserClosedStateValue @Roster.RosterSurface @Roster.WeekOverviewAvailability)
-        (availabilityValue availability)
+    [((surfaceBrowserStateValue @Roster.RosterSurface @Roster.WeekOverviewAvailability).browserAttributeDomAttribute, closedScalarLiteral availability)]
 
 closureAttrs :: RosterWeekOverviewClosure -> [(Text, Text)]
 closureAttrs closure =
-    stateAttrs
-        (surfaceBrowserClosedStateValue @Roster.RosterSurface @Roster.WeekOverviewClosure)
-        (closureValue closure)
+    [((surfaceBrowserStateValue @Roster.RosterSurface @Roster.WeekOverviewClosure).browserAttributeDomAttribute, closedScalarLiteral closure)]
 
 calendarDayAttrs :: RosterWeekOverviewCalendarDay -> [(Text, Text)]
 calendarDayAttrs calendarDay =
     stateAttrs
         (surfaceBrowserClosedStateValue @Roster.RosterSurface @Roster.WeekOverviewCalendarDay)
         (calendarDayValue calendarDay)
-
-availabilityValue :: RosterWeekOverviewAvailability -> Text
-availabilityValue = \case
-    RosterWeekOverviewLoaded ->
-        surfaceBrowserClosedStateLiteral @Roster.RosterSurface @Roster.WeekOverviewAvailability @Roster.Loaded
-    RosterWeekOverviewUnloaded ->
-        surfaceBrowserClosedStateLiteral @Roster.RosterSurface @Roster.WeekOverviewAvailability @Roster.Unloaded
-
-closureValue :: RosterWeekOverviewClosure -> Text
-closureValue = \case
-    RosterWeekOverviewOpen ->
-        surfaceBrowserClosedStateLiteral @Roster.RosterSurface @Roster.WeekOverviewClosure @Roster.Open
-    RosterWeekOverviewClosed ->
-        surfaceBrowserClosedStateLiteral @Roster.RosterSurface @Roster.WeekOverviewClosure @Roster.Closed
 
 calendarDayValue :: RosterWeekOverviewCalendarDay -> Text
 calendarDayValue = \case

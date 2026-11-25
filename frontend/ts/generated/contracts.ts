@@ -444,6 +444,30 @@ export function parseRosterImageExportStyle(value: unknown): RosterImageExportSt
     throw new Error("Invalid RosterImageExportStyle");
 }
 
+export type RosterWeekOverviewAvailability =
+    "loaded"
+  | "unloaded";
+export function isRosterWeekOverviewAvailability(value: unknown): value is RosterWeekOverviewAvailability {
+    return typeof value === "string" && ["loaded", "unloaded"].includes(value);
+}
+
+export function parseRosterWeekOverviewAvailability(value: unknown): RosterWeekOverviewAvailability {
+    if (isRosterWeekOverviewAvailability(value)) return value;
+    throw new Error("Invalid RosterWeekOverviewAvailability");
+}
+
+export type RosterWeekOverviewClosure =
+    "open"
+  | "closed";
+export function isRosterWeekOverviewClosure(value: unknown): value is RosterWeekOverviewClosure {
+    return typeof value === "string" && ["open", "closed"].includes(value);
+}
+
+export function parseRosterWeekOverviewClosure(value: unknown): RosterWeekOverviewClosure {
+    if (isRosterWeekOverviewClosure(value)) return value;
+    throw new Error("Invalid RosterWeekOverviewClosure");
+}
+
 export type LeaveSectionValue =
     "pending"
   | "approved"
@@ -1251,9 +1275,9 @@ export function parseRosterWeekOverviewPanelConfig(value: unknown): RosterWeekOv
     throw new Error("Invalid RosterWeekOverviewPanelConfig");
 }
 
-export type RosterWeekOverviewDayConfig = { weekOverviewDate: FrontendContractDay; weekOverviewSelectedLabel: string; weekOverviewLeaveDisplay: string; weekOverviewAssignedDisplay: string; weekOverviewHoursDisplay: string; weekOverviewSummaryText: string; weekOverviewWeekLabel: string; weekOverviewNavigationUrl: string; weekOverviewAvailability: string; weekOverviewClosure: string };
+export type RosterWeekOverviewDayConfig = { weekOverviewDate: FrontendContractDay; weekOverviewSelectedLabel: string; weekOverviewLeaveDisplay: string; weekOverviewAssignedDisplay: string; weekOverviewHoursDisplay: string; weekOverviewSummaryText: string; weekOverviewWeekLabel: string; weekOverviewNavigationUrl: string; weekOverviewAvailability: RosterWeekOverviewAvailability; weekOverviewClosure: RosterWeekOverviewClosure };
 export function isRosterWeekOverviewDayConfig(value: unknown): value is RosterWeekOverviewDayConfig {
-    return isRecord(value) && hasExactKeys(value, ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"], ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"]) && (typeof value["weekOverviewDate"] === "string") && (typeof value["weekOverviewSelectedLabel"] === "string") && (typeof value["weekOverviewLeaveDisplay"] === "string") && (typeof value["weekOverviewAssignedDisplay"] === "string") && (typeof value["weekOverviewHoursDisplay"] === "string") && (typeof value["weekOverviewSummaryText"] === "string") && (typeof value["weekOverviewWeekLabel"] === "string") && (typeof value["weekOverviewNavigationUrl"] === "string") && (typeof value["weekOverviewAvailability"] === "string") && (typeof value["weekOverviewClosure"] === "string");
+    return isRecord(value) && hasExactKeys(value, ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"], ["weekOverviewDate", "weekOverviewSelectedLabel", "weekOverviewLeaveDisplay", "weekOverviewAssignedDisplay", "weekOverviewHoursDisplay", "weekOverviewSummaryText", "weekOverviewWeekLabel", "weekOverviewNavigationUrl", "weekOverviewAvailability", "weekOverviewClosure"]) && (typeof value["weekOverviewDate"] === "string") && (typeof value["weekOverviewSelectedLabel"] === "string") && (typeof value["weekOverviewLeaveDisplay"] === "string") && (typeof value["weekOverviewAssignedDisplay"] === "string") && (typeof value["weekOverviewHoursDisplay"] === "string") && (typeof value["weekOverviewSummaryText"] === "string") && (typeof value["weekOverviewWeekLabel"] === "string") && (typeof value["weekOverviewNavigationUrl"] === "string") && (isRosterWeekOverviewAvailability(value["weekOverviewAvailability"])) && (isRosterWeekOverviewClosure(value["weekOverviewClosure"]));
 }
 
 export function parseRosterWeekOverviewDayConfig(value: unknown): RosterWeekOverviewDayConfig {
@@ -1772,18 +1796,6 @@ export const rosterImageExportFormatStates = {"png":"png"} as const;
 export type RosterImageExportFormatState = "png";
 export function isRosterImageExportFormatState(value: unknown): value is RosterImageExportFormatState {
     return typeof value === "string" && ["png"].includes(value);
-}
-
-export const rosterWeekOverviewAvailabilityStates = {"loaded":"loaded","unloaded":"unloaded"} as const;
-export type RosterWeekOverviewAvailabilityState = "loaded" | "unloaded";
-export function isRosterWeekOverviewAvailabilityState(value: unknown): value is RosterWeekOverviewAvailabilityState {
-    return typeof value === "string" && ["loaded","unloaded"].includes(value);
-}
-
-export const rosterWeekOverviewClosureStates = {"open":"open","closed":"closed"} as const;
-export type RosterWeekOverviewClosureState = "open" | "closed";
-export function isRosterWeekOverviewClosureState(value: unknown): value is RosterWeekOverviewClosureState {
-    return typeof value === "string" && ["open","closed"].includes(value);
 }
 
 export const rosterWeekOverviewCalendarDayStates = {"today":"today","other-day":"other-day"} as const;

@@ -1,11 +1,10 @@
 import {
+    parseRosterWeekOverviewDayConfig,
     rosterWeekOverviewAssignedValueDomAttr,
     rosterWeekOverviewAvailabilityDomAttr,
-    rosterWeekOverviewAvailabilityStates,
     rosterWeekOverviewCalendarDayDomAttr,
     rosterWeekOverviewCalendarDayStates,
     rosterWeekOverviewClosureDomAttr,
-    rosterWeekOverviewClosureStates,
     rosterWeekOverviewDayDomAttr,
     rosterWeekOverviewDetailsDomAttr,
     rosterWeekOverviewGoLinkDomAttr,
@@ -36,8 +35,8 @@ const validDay = {
     weekOverviewSummaryText: "2 unavailable periods, 5 shifts assigned, 30h rostered.",
     weekOverviewWeekLabel: "In Week of 6 Jan",
     weekOverviewNavigationUrl: "/ShowRosterWindow?anchorDate=2025-01-06",
-    weekOverviewAvailability: rosterWeekOverviewAvailabilityStates.loaded,
-    weekOverviewClosure: rosterWeekOverviewClosureStates.closed,
+    weekOverviewAvailability: "loaded",
+    weekOverviewClosure: "closed",
 };
 
 class MiniElement extends SharedMiniElement {
@@ -69,12 +68,12 @@ test("roster week overview parses exact Haskell-owned panel and day payloads", (
 
 test("roster week overview rejects payload states outside the generated inventories", () => {
     assertThrows(
-        () => parseRosterWeekOverviewDayConfiguration(JSON.stringify({ ...validDay, weekOverviewAvailability: "pending" })),
-        "availability state",
+        () => parseRosterWeekOverviewDayConfig({ ...validDay, weekOverviewAvailability: "pending" }),
+        "Invalid RosterWeekOverviewDayConfig",
     );
     assertThrows(
-        () => parseRosterWeekOverviewDayConfiguration(JSON.stringify({ ...validDay, weekOverviewClosure: "holiday" })),
-        "closure state",
+        () => parseRosterWeekOverviewDayConfig({ ...validDay, weekOverviewClosure: "holiday" }),
+        "Invalid RosterWeekOverviewDayConfig",
     );
     assertThrows(
         () => parseRosterWeekOverviewPanelConfiguration('{"weekOverviewCurrentDate":"2025-01-06","fallbackDate":"2025-01-01"}'),
@@ -88,15 +87,15 @@ test("roster week overview rejects only a malformed day and reports structured d
     }, "DIV", "overview-panel");
     const valid = panel.append(new MiniElement({
         [rosterWeekOverviewDayDomAttr]: JSON.stringify(validDay),
-        [rosterWeekOverviewAvailabilityDomAttr]: rosterWeekOverviewAvailabilityStates.loaded,
-        [rosterWeekOverviewClosureDomAttr]: rosterWeekOverviewClosureStates.closed,
+        [rosterWeekOverviewAvailabilityDomAttr]: "loaded",
+        [rosterWeekOverviewClosureDomAttr]: "closed",
         [rosterWeekOverviewCalendarDayDomAttr]: rosterWeekOverviewCalendarDayStates.today,
         "aria-pressed": "false",
     }, "BUTTON", "valid-day"));
     const malformed = panel.append(new MiniElement({
         [rosterWeekOverviewDayDomAttr]: "not-json",
-        [rosterWeekOverviewAvailabilityDomAttr]: rosterWeekOverviewAvailabilityStates.unloaded,
-        [rosterWeekOverviewClosureDomAttr]: rosterWeekOverviewClosureStates.open,
+        [rosterWeekOverviewAvailabilityDomAttr]: "unloaded",
+        [rosterWeekOverviewClosureDomAttr]: "open",
         [rosterWeekOverviewCalendarDayDomAttr]: rosterWeekOverviewCalendarDayStates["other-day"],
         "aria-pressed": "true",
     }, "BUTTON", "malformed-day"));
@@ -110,8 +109,8 @@ test("roster week overview rejects only a malformed day and reports structured d
     const goLink = panel.append(roleSlot(rosterWeekOverviewGoLinkDomAttr, "A"));
     const details = panel.append(new MiniElement({
         [rosterWeekOverviewDetailsDomAttr]: "true",
-        [rosterWeekOverviewAvailabilityDomAttr]: rosterWeekOverviewAvailabilityStates.loaded,
-        [rosterWeekOverviewClosureDomAttr]: rosterWeekOverviewClosureStates.open,
+        [rosterWeekOverviewAvailabilityDomAttr]: "loaded",
+        [rosterWeekOverviewClosureDomAttr]: "open",
     }));
     const diagnostics: RosterWeekOverviewDiagnostic[] = [];
 
@@ -132,7 +131,7 @@ test("roster week overview rejects only a malformed day and reports structured d
     assertEqual(summary.textContent, validDay.weekOverviewSummaryText);
     assertEqual(weekLabel.textContent, validDay.weekOverviewWeekLabel);
     assertEqual(goLink.href, validDay.weekOverviewNavigationUrl);
-    assertEqual(details.getAttribute(rosterWeekOverviewClosureDomAttr), rosterWeekOverviewClosureStates.closed);
+    assertEqual(details.getAttribute(rosterWeekOverviewClosureDomAttr), "closed");
     assertDeepEqual(diagnostics.map((diagnostic) => diagnostic.code), ["invalid-day-config"]);
 
     assertEqual(

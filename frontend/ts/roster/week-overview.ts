@@ -1,7 +1,7 @@
 import {
-    isRosterWeekOverviewAvailabilityState,
+    isRosterWeekOverviewAvailability,
     isRosterWeekOverviewCalendarDayState,
-    isRosterWeekOverviewClosureState,
+    isRosterWeekOverviewClosure,
     rosterWeekOverviewAssignedValueDomAttr,
     rosterWeekOverviewAvailabilityDomAttr,
     rosterWeekOverviewCalendarDayDomAttr,
@@ -196,8 +196,8 @@ function readSlots(
         return null;
     }
     if (
-        !isRosterWeekOverviewAvailabilityState(details.getAttribute(rosterWeekOverviewAvailabilityDomAttr))
-        || !isRosterWeekOverviewClosureState(details.getAttribute(rosterWeekOverviewClosureDomAttr))
+        !isRosterWeekOverviewAvailability(details.getAttribute(rosterWeekOverviewAvailabilityDomAttr))
+        || !isRosterWeekOverviewClosure(details.getAttribute(rosterWeekOverviewClosureDomAttr))
     ) {
         report(diagnostic(details, "invalid-details-state", "Week-overview details states must be generated values"));
         return null;
