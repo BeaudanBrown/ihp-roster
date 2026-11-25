@@ -43,6 +43,7 @@ module Application.Helper.FrontendContract.Surface.Runtime
     , renderFrontendSurfaceInteractionShell
     , renderFrontendSurfaceIntentForm
     , renderFrontendSurfaceIntentFormWithId
+    , renderFrontendSurfaceImmediateFragment
     , renderFrontendSurfaceLazyFragmentWithConfig
     , mkSurfaceImplFromValues
     , renderFrontendSurfaceMount
@@ -309,13 +310,29 @@ customPlaceholderFrontendSurfaceLazyFragmentConfig =
         { lazyFragmentPlaceholderClasses = ["app-lazy-surface", "app-lazy-surface-custom"]
         }
 
-renderFrontendSurfaceLazyFragmentWithConfig :: FrontendSurfaceLazyFragmentConfig -> FrontendSurfaceMountedFragment -> Markup.Html -> Markup.Html
-renderFrontendSurfaceLazyFragmentWithConfig config fragment placeholder =
+-- Plain load placeholders intentionally do not opt into lazy-region styling,
+-- accessibility state or error/retry handling. Both variants use the same
+-- descriptor and HTMX request renderer.
+renderFrontendSurfaceImmediateFragment :: Text -> FrontendSurfaceMountedFragment -> Markup.Html -> Markup.Html
+renderFrontendSurfaceImmediateFragment rootClass =
+    renderFrontendSurfaceFragmentLoader "load" [("class", rootClass)]
+
+renderFrontendSurfaceFragmentLoader :: Text -> [(Text, Text)] -> FrontendSurfaceMountedFragment -> Markup.Html -> Markup.Html
+renderFrontendSurfaceFragmentLoader trigger presentation fragment placeholder =
     [hsx|<div {...attributes}>{placeholder}</div>|]
     where
+        attributes = [("id", fragment.mountedFragmentTargetId)] <> presentation
+            <> [ ("hx-get", fragment.mountedFragmentUrl)
+               , ("hx-trigger", trigger)
+               , ("hx-swap", "outerHTML")
+               ]
+
+renderFrontendSurfaceLazyFragmentWithConfig :: FrontendSurfaceLazyFragmentConfig -> FrontendSurfaceMountedFragment -> Markup.Html -> Markup.Html
+renderFrontendSurfaceLazyFragmentWithConfig config fragment =
+    renderFrontendSurfaceFragmentLoader lazyTrigger attributes fragment
+    where
         attributes =
-            [ ("id", fragment.mountedFragmentTargetId)
-            , ("class", Text.unwords (config.lazyFragmentRootClasses <> config.lazyFragmentPlaceholderClasses <> placeholderKindClasses))
+            [ ("class", Text.unwords (config.lazyFragmentRootClasses <> config.lazyFragmentPlaceholderClasses <> placeholderKindClasses))
             , (uiAttrs.uiRegionFragmentAttribute, uiRegionFragmentEnabledValue)
             , (uiAttrs.uiRegionLazySurfaceAttribute, uiRegionFragmentEnabledValue)
             , (uiAttrs.uiRegionLazyFragmentAttribute, fragment.mountedFragmentName)
@@ -323,10 +340,7 @@ renderFrontendSurfaceLazyFragmentWithConfig config fragment placeholder =
             ]
             <> maybeAttr "aria-label" config.lazyFragmentAriaLabel
             <> [ ("aria-busy", "true")
-               , ("hx-get", fragment.mountedFragmentUrl)
-               , ("hx-trigger", lazyTrigger)
                , ("hx-target", "this")
-               , ("hx-swap", "outerHTML")
                , ("hx-push-url", "false")
                ]
         uiAttrs :: UiRegionDomAttributes

@@ -24,8 +24,10 @@ import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.StaffShiftPreferences
 import Application.Helper.VenueInvitation (venueInvitationEffectiveExpiresAt)
 import Web.LeaveRequests.SelfService (renderStaffLeaveHistory,
-                                      renderVisibleUnavailabilityBlackouts)
-import Web.Profiles.FrontendSurface (ProfileScopeValue (..), staffSurfaceImpl)
+                                      renderVisibleUnavailabilityBlackouts,
+                                      renderVisibleUnavailabilityBlackoutsMount)
+import Web.Profiles.FrontendSurface (ProfileScopeValue (..), staffSurfaceImpl,
+                                     staffVisibleUnavailabilityBlackoutsMountedFragment)
 import Web.View.LeaveRequests.New (LeaveRequestFieldNames (..),
                                    renderLeaveRequestFormFieldsWithNames)
 import Web.View.Prelude
@@ -300,7 +302,7 @@ staffLeaveRequestsListFragmentId = "staff-leave-requests-list-fragment"
 
 renderStaffleaveRequestsContentLiveFragment :: Staff -> LeaveRequest -> [LeaveRequest] -> Html
 renderStaffleaveRequestsContentLiveFragment staff leaveRequest leaveRequests = [hsx|
-    {renderStaffVisibleUnavailabilityBlackoutsMount}
+    {renderVisibleUnavailabilityBlackoutsMount staffVisibleUnavailabilityBlackoutsMountedFragment}
     <div class="row g-4 align-items-start">
         <div class="col-12 col-xl-5">
             {renderStaffLeaveRequestFormFragment staff.id leaveRequest}
@@ -308,17 +310,6 @@ renderStaffleaveRequestsContentLiveFragment staff leaveRequest leaveRequests = [
         <div class="col-12 col-xl-7">
             {renderStaffLeaveRequestsListFragment leaveRequests}
         </div>
-    </div>
-|]
-
-renderStaffVisibleUnavailabilityBlackoutsMount :: Html
-renderStaffVisibleUnavailabilityBlackoutsMount = [hsx|
-    <div id={surfaceFragmentTargetId @Surface.StaffSurface @Surface.StaffVisibleUnavailabilityBlackouts noSurfaceFields}
-         class="mb-3"
-         hx-get={appendQueryParams (pathTo ShowVisibleUnavailabilityBlackoutsFragmentAction) [("surface", "staff")]}
-         hx-trigger="load"
-         hx-swap="outerHTML">
-        <p class="small app-muted mb-0">Loading submission blackout periods…</p>
     </div>
 |]
 

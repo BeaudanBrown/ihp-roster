@@ -83,6 +83,35 @@ test.describe('Unavailability submission blackouts', () => {
         }
     });
 
+    for (const context of [
+        { label: 'worker', email: 'e2e-worker@example.com', path: '/EditProfile?section=leave', form: '#self-service-leave-form', id: 'visible-unavailability-blackouts-fragment', surface: null },
+        { label: 'staff manager', email: 'e2e-test@example.com', path: '/EditStaff?staffId=a1000000-0000-0000-0000-000000000031&section=leave', form: '#staff-leave-request-form-fragment', id: 'staff-visible-unavailability-blackouts', surface: 'staff' },
+    ]) {
+        test(`${context.label} blackout placeholder loads once and stays unchanged on failure`, async ({ page }) => {
+            await loginAs(page, context.email, 'test-password-123');
+            await page.addInitScript((id) => {
+                document.addEventListener('htmx:afterRequest', (event) => {
+                    const { elt, xhr } = (event as CustomEvent).detail;
+                    if (elt?.id === id && xhr?.status === 503) elt.dataset.testLoadFailed = 'true';
+                });
+            }, context.id);
+            const requests: Array<{ method: string; surface: string | null }> = [];
+            await page.route('**/ShowVisibleUnavailabilityBlackoutsFragment*', async (route) => {
+                const request = route.request();
+                requests.push({ method: request.method(), surface: new URL(request.url()).searchParams.get('surface') });
+                await route.fulfill({ status: 503, body: 'Unavailable' });
+            });
+
+            await gotoWhenReady(page, context.path, context.form);
+            const placeholder = page.locator('#' + context.id);
+            await expect(placeholder).toHaveAttribute('data-test-load-failed', 'true');
+            expect(requests).toEqual([{ method: 'GET', surface: context.surface }]);
+            await expect(placeholder).toHaveAttribute('hx-trigger', 'load');
+            await expect(placeholder).toHaveText('Loading submission blackout periods…');
+            await expect(placeholder.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+        });
+    }
+
     test('admins manage periods live while staff submissions remain blocked', async ({ browser, page: adminPage }) => {
         const managerContext = await browser.newContext();
         const workerContext = await browser.newContext();

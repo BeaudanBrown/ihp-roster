@@ -10,6 +10,7 @@ module Web.Profiles.FrontendSurface
     , staffCandidateMountedFragments
     , staffSurfaceImpl
     , staffSurfaceScope
+    , staffVisibleUnavailabilityBlackoutsMountedFragment
     ) where
 
 import Application.Helper.FrontendContract.Surface.Live (SurfaceScope)

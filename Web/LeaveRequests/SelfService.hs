@@ -17,8 +17,10 @@ module Web.LeaveRequests.SelfService
 
 import Application.Helper.Controller (currentVenueId)
 import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceActionRoute (..),
+                                                            FrontendSurfaceMountedFragment,
                                                             defaultFrontendSurfaceActionRoute,
                                                             renderFrontendSurfaceActionForm,
+                                                            renderFrontendSurfaceImmediateFragment,
                                                             renderFrontendSurfaceMount)
 import qualified Application.Helper.FrontendContract.Surface.Profile.Action as ProfileAction
 import qualified Application.Helper.FrontendContract.Surface.SelfServiceLeave as Surface
@@ -26,7 +28,8 @@ import qualified Application.Helper.FrontendContract.Surface.SelfServiceLeave.Ac
 import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.View.Overlay
 import Web.LeaveRequests.FrontendSurface (SelfServiceLeaveScopeValue (..),
-                                          selfServiceLeaveSurfaceImpl)
+                                          selfServiceLeaveSurfaceImpl,
+                                          visibleUnavailabilityBlackoutsMountedFragment)
 import Web.View.LeaveRequests.Index (renderStatusBadge)
 import Web.View.LeaveRequests.New (LeaveRequestFieldNames (..),
                                    renderLeaveRequestFormFieldsWithNames)
@@ -54,7 +57,7 @@ renderSelfServiceLeaveFormMount mountKey includeHistory staff leaveRequest leave
                 , selfServiceLeaveStaffId = unpackId staff.id
                 }
         )
-        ( renderVisibleUnavailabilityBlackoutsMount
+        ( renderVisibleUnavailabilityBlackoutsMount visibleUnavailabilityBlackoutsMountedFragment
             <> if includeHistory
             then [hsx|
                 <div class="row g-4 align-items-start">
@@ -69,16 +72,10 @@ renderSelfServiceLeaveFormMount mountKey includeHistory staff leaveRequest leave
             else renderSelfServiceLeaveFormFragment Nothing leaveRequest
         )
 
-renderVisibleUnavailabilityBlackoutsMount :: Html
-renderVisibleUnavailabilityBlackoutsMount = [hsx|
-    <div id={surfaceFragmentTargetId @Surface.SelfServiceLeaveSurface @Surface.VisibleUnavailabilityBlackoutsFragment noSurfaceFields}
-         class="mb-3"
-         hx-get={ShowVisibleUnavailabilityBlackoutsFragmentAction}
-         hx-trigger="load"
-         hx-swap="outerHTML">
-        <p class="small app-muted mb-0">Loading submission blackout periods…</p>
-    </div>
-|]
+renderVisibleUnavailabilityBlackoutsMount :: FrontendSurfaceMountedFragment -> Html
+renderVisibleUnavailabilityBlackoutsMount fragment =
+    renderFrontendSurfaceImmediateFragment "mb-3" fragment
+        [hsx|<p class="small app-muted mb-0">Loading submission blackout periods…</p>|]
 
 renderVisibleUnavailabilityBlackoutsFragment :: [UnavailabilityBlackout] -> Html
 renderVisibleUnavailabilityBlackoutsFragment blackouts = [hsx|

@@ -13,6 +13,7 @@ module Web.LeaveRequests.FrontendSurface
     , selfServiceLeaveHistoryMountedFragment
     , selfServiceLeaveSurfaceImpl
     , selfServiceLeaveSurfaceScope
+    , visibleUnavailabilityBlackoutsMountedFragment
     ) where
 
 import Application.Helper.FrontendContract.Surface.DSL (FieldSpec (..),
