@@ -4,16 +4,13 @@
 -- | Checked production ownership registry for generated Surface adapters.
 --
 -- Feature-local modules own family-to-Surface associations. This aggregate
--- selects each registered family and exactly one canonical home for every
--- eligible Resource, Live, Action, and Intent declaration without repeating
--- field or wire declarations.
+-- selects the registered families, shared resource homes, actor-only exceptions,
+-- and request-operation policies. Ordinary Live homes follow their family.
 module Application.Helper.FrontendContract.Surface.HaskellAdapter.Registry
     ( RegisteredSurfaceAdapterFamilies
-    , RegisteredSurfaceFragmentAdapterHomes
     , registeredSurfaceActionAdapterRegistrations
     , registeredSurfaceIntentAdapterRegistrations
     , RegisteredSurfaceResourceAdapterHomes
-    , RegisteredSurfaceScopeAdapterHomes
     , registeredSurfaceActorOnlyFragments
     , registeredSurfaceAdapterRegistry
     ) where
@@ -75,89 +72,6 @@ registeredSurfaceActorOnlyFragments =
         @Admin.AdminXeroPageContentFragment
         "Actor-local parent-page composition still constructs this non-passive semantic key"
     ]
-
-type RegisteredSurfaceScopeAdapterHomes =
-    '[ SurfaceScopeAdapterHome TimesheetsAdapterFamily Timesheets.TimesheetWeek
-     , SurfaceScopeAdapterHome RosterAdapterFamily Roster.RosterWeek
-     , SurfaceScopeAdapterHome RosterPersonalAdapterFamily Roster.RosterPersonal
-     , SurfaceScopeAdapterHome RosterDayTimelineAdapterFamily Roster.RosterDayTimeline
-     , SurfaceScopeAdapterHome LeaveRequestsAdapterFamily LeaveRequests.LeaveRequestsScope
-     , SurfaceScopeAdapterHome SelfServiceLeaveAdapterFamily SelfServiceLeave.SelfServiceLeaveScope
-     , SurfaceScopeAdapterHome BillingAdapterFamily Billing.BillingVenue
-     , SurfaceScopeAdapterHome FeedbackAdapterFamily Feedback.FeedbackVenue
-     , SurfaceScopeAdapterHome FeedbackModerationAdapterFamily Feedback.FeedbackPlatform
-     , SurfaceScopeAdapterHome SupportAdapterFamily Support.SupportPlatform
-     , SurfaceScopeAdapterHome ProfileAdapterFamily Profile.ProfileScope
-     , SurfaceScopeAdapterHome StaffAdapterFamily Profile.StaffScope
-     , SurfaceScopeAdapterHome AdminPageAdapterFamily Admin.AdminPageScope
-     , SurfaceScopeAdapterHome AdminXeroPageAdapterFamily Admin.AdminXeroPageScope
-     , SurfaceScopeAdapterHome AdminVenueSettingsAdapterFamily Admin.AdminVenueConfigScope
-     , SurfaceScopeAdapterHome AdminInvitesAdapterFamily Admin.AdminInvitesScope
-     , SurfaceScopeAdapterHome AdminExportsAdapterFamily Admin.AdminExportsScope
-     , SurfaceScopeAdapterHome AdminRecipientGroupsAdapterFamily Admin.AdminRecipientGroupsScope
-     , SurfaceScopeAdapterHome AdminShiftTypesAdapterFamily Admin.AdminShiftTypesScope
-     , SurfaceScopeAdapterHome AdminRosterGroupsAdapterFamily Admin.AdminRosterGroupsScope
-     , SurfaceScopeAdapterHome AdminXeroAdapterFamily Admin.AdminXeroScope
-     ]
-
-type RegisteredSurfaceFragmentAdapterHomes =
-    '[ SurfaceFragmentAdapterHome TimesheetsAdapterFamily Timesheets.TimesheetToolbar
-     , SurfaceFragmentAdapterHome TimesheetsAdapterFamily Timesheets.TimesheetDayColumns
-     , SurfaceFragmentAdapterHome TimesheetsAdapterFamily Timesheets.TimesheetSidePanelContent
-     , SurfaceFragmentAdapterHome TimesheetsAdapterFamily Timesheets.TimesheetStaffContent
-     , SurfaceFragmentAdapterHome TimesheetsAdapterFamily Timesheets.TimesheetDaySection
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterContent
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterGridToolbar
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterGridFrame
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterDayColumns
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterDayRail
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterWageRail
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterSlotsGrid
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterStaffPanel
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterSettingsContent
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterTemplateLibraryFragment
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterDaySection
-     , SurfaceFragmentAdapterHome RosterAdapterFamily Roster.RosterRow
-     , SurfaceFragmentAdapterHome RosterPersonalAdapterFamily Roster.FitPreferenceControl
-     , SurfaceFragmentAdapterHome RosterDayTimelineAdapterFamily Roster.RosterDayTimelineContent
-     , SurfaceFragmentAdapterHome LeaveRequestsAdapterFamily LeaveRequests.UnavailabilityBlackouts
-     , SurfaceFragmentAdapterHome LeaveRequestsAdapterFamily LeaveRequests.LeaveSidePanelContent
-     , SurfaceFragmentAdapterHome LeaveRequestsAdapterFamily LeaveRequests.LeaveAvailabilityWarnings
-     , SurfaceFragmentAdapterHome LeaveRequestsAdapterFamily LeaveRequests.LeaveSectionCount
-     , SurfaceFragmentAdapterHome LeaveRequestsAdapterFamily LeaveRequests.LeaveSectionList
-     , SurfaceFragmentAdapterHome SelfServiceLeaveAdapterFamily SelfServiceLeave.VisibleUnavailabilityBlackoutsFragment
-     , SurfaceFragmentAdapterHome SelfServiceLeaveAdapterFamily SelfServiceLeave.SelfServiceLeaveFormFragment
-     , SurfaceFragmentAdapterHome SelfServiceLeaveAdapterFamily SelfServiceLeave.SelfServiceLeaveHistoryFragment
-     , SurfaceFragmentAdapterHome BillingAdapterFamily Billing.BillingStatus
-     , SurfaceFragmentAdapterHome FeedbackAdapterFamily Feedback.FeedbackBoard
-     , SurfaceFragmentAdapterHome FeedbackModerationAdapterFamily Feedback.FeedbackDesktopCount
-     , SurfaceFragmentAdapterHome FeedbackModerationAdapterFamily Feedback.FeedbackMobileCount
-     , SurfaceFragmentAdapterHome FeedbackModerationAdapterFamily Feedback.FeedbackReview
-     , SurfaceFragmentAdapterHome SupportAdapterFamily Support.SupportAwardRates
-     , SurfaceFragmentAdapterHome SupportAdapterFamily Support.SupportPublicHolidays
-     , SurfaceFragmentAdapterHome ProfileAdapterFamily Profile.ProfileDetailsSection
-     , SurfaceFragmentAdapterHome ProfileAdapterFamily Profile.ProfilePreferencesSection
-     , SurfaceFragmentAdapterHome ProfileAdapterFamily Profile.ProfileSecuritySection
-     , SurfaceFragmentAdapterHome ProfileAdapterFamily Profile.ProfileLeaveSection
-     , SurfaceFragmentAdapterHome StaffAdapterFamily Profile.StaffDetailsSection
-     , SurfaceFragmentAdapterHome StaffAdapterFamily Profile.StaffPayWarningSection
-     , SurfaceFragmentAdapterHome StaffAdapterFamily Profile.StaffPreferencesSection
-     , SurfaceFragmentAdapterHome StaffAdapterFamily Profile.StaffVisibleUnavailabilityBlackouts
-     , SurfaceFragmentAdapterHome StaffAdapterFamily Profile.StaffLeaveSection
-     , SurfaceFragmentAdapterHome AdminPageAdapterFamily Admin.AdminPageContentFragment
-     , SurfaceFragmentAdapterHome AdminXeroPageAdapterFamily Admin.AdminXeroPageContentFragment
-     , SurfaceFragmentAdapterHome AdminVenueSettingsAdapterFamily Admin.AdminVenueSettingsFragment
-     , SurfaceFragmentAdapterHome AdminInvitesAdapterFamily Admin.AdminInvitesFragment
-     , SurfaceFragmentAdapterHome AdminExportsAdapterFamily Admin.AdminExportsFragment
-     , SurfaceFragmentAdapterHome AdminRecipientGroupsAdapterFamily Admin.AdminRecipientGroupsFragment
-     , SurfaceFragmentAdapterHome AdminShiftTypesAdapterFamily Admin.AdminShiftTypesFragment
-     , SurfaceFragmentAdapterHome AdminRosterGroupsAdapterFamily Admin.AdminRosterGroupsFragment
-     , SurfaceFragmentAdapterHome AdminXeroAdapterFamily Admin.AdminXeroShellFragment
-     , SurfaceFragmentAdapterHome AdminXeroAdapterFamily Admin.AdminXeroReferenceSyncFragment
-     , SurfaceFragmentAdapterHome AdminXeroAdapterFamily Admin.AdminXeroTimesheetPreparationWaitFragment
-     , SurfaceFragmentAdapterHome AdminXeroAdapterFamily Admin.AdminXeroPayItemImportWaitFragment
-     , SurfaceFragmentAdapterHome AdminXeroAdapterFamily Admin.AdminXeroStaffMappingsWaitFragment
-     ]
 
 type RegisteredSurfaceResourceAdapterHomes =
     '[ SurfaceResourceAdapterHome TimesheetsAdapterFamily Timesheets.TimesheetDay
@@ -374,8 +288,6 @@ registeredSurfaceAdapterRegistry =
     reflectSurfaceAdapterRegistry
         @RegisteredSurfaceAdapterFamilies
         @RegisteredSurfaceResourceAdapterHomes
-        @RegisteredSurfaceScopeAdapterHomes
-        @RegisteredSurfaceFragmentAdapterHomes
         registeredSurfaceActorOnlyFragments
         registeredSurfaceActionAdapterRegistrations
         registeredSurfaceIntentAdapterRegistrations

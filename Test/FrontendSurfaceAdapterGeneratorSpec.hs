@@ -120,7 +120,7 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
             let liveFailureRegistry =
                     registeredSurfaceAdapterRegistry
                         { surfaceScopeAdapterHomes = []
-                        , surfaceFragmentAdapterHomes = []
+                        , surfaceFragmentAdapterCandidates = []
                         }
             result <-
                 AdapterScript.stageGeneratedModules
@@ -313,6 +313,22 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
                 map (.actorOnlyFragmentReason) fixtureRegistry.surfaceActorOnlyFragmentAdapters
                     `shouldBe` ["Actor-local fixture refreshes still construct this semantic key"]
 
+    it "does not generate a non-Live fragment merely because its family owns it" do
+        let withoutException = fixtureRegistry { surfaceActorOnlyFragmentAdapters = [] }
+        case generateSurfaceLiveAdapterModules fixtureContract withoutException of
+            Right [generated] -> do
+                generated.generatedModuleSource `shouldSatisfy` Text.isInfixOf "crossKindDeclarationLiveFragment"
+                generated.generatedModuleSource `shouldNotSatisfy` Text.isInfixOf "FixtureActorOnlyPanel"
+            other -> expectationFailure (Text.unpack (show other))
+
+    it "reports missing or ambiguous family ownership without a manual Live home list" do
+        let missing = reflectSurfaceAdapterRegistry @'[] @'[] [] [] []
+        let ambiguous = reflectSurfaceAdapterRegistry
+                @'[Fixture.AdapterFixtureFamily, Fixture.AdapterFixtureFamily] @'[] [] [] []
+        let liveDiagnostics = diagnosticCodes . generateSurfaceLiveAdapterModules fixtureContract
+        liveDiagnostics missing `shouldContain` ["missing-adapter-fragment-home"]
+        liveDiagnostics ambiguous `shouldContain` ["duplicate-surface-adapter-family"]
+
     it "requires actor-only eligibility exceptions to be unique, non-Live, and reason-bearing" do
         let actorOnly = fixtureRegistry.surfaceActorOnlyFragmentAdapters
         let blankReasons =
@@ -358,11 +374,13 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
             Right declarations -> do
                 length registeredSurfaceAdapterRegistry.surfaceScopeAdapterHomes
                     `shouldBe` length declarations.checkedLiveScopeDeclarations
-                length registeredSurfaceAdapterRegistry.surfaceFragmentAdapterHomes
-                    `shouldBe` length declarations.checkedLiveFragmentDeclarations
+                length registeredSurfaceAdapterRegistry.surfaceFragmentAdapterCandidates
+                    `shouldBe` sum (map (length . (.surfaceFragments)) registeredFrontendSurfaceContractIR.contractSurfaces)
 
         case generateSurfaceLiveAdapterModules registeredFrontendSurfaceContractIR registeredSurfaceAdapterRegistry of
             Left diagnostics -> expectationFailure (cs (show diagnostics))
+            -- Publication formats these raw modules before comparing their bytes
+            -- with the checked-in files (frontend-surface-adapters-check).
             Right generatedModules ->
                 generatedModules `shouldSatisfy` validGeneratedLane expectedLiveModuleNames ".Generated.Live"
 
@@ -382,7 +400,7 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
         let emptyRegistry =
                 registeredSurfaceAdapterRegistry
                     { surfaceScopeAdapterHomes = []
-                    , surfaceFragmentAdapterHomes = []
+                    , surfaceFragmentAdapterCandidates = []
                     }
         let emptyDiagnosticCodes =
                 diagnosticCodes (generateSurfaceLiveAdapterModules registeredFrontendSurfaceContractIR emptyRegistry)
@@ -392,7 +410,7 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
         let partialRegistry =
                 registeredSurfaceAdapterRegistry
                     { surfaceScopeAdapterHomes = drop 1 registeredSurfaceAdapterRegistry.surfaceScopeAdapterHomes
-                    , surfaceFragmentAdapterHomes = drop 1 registeredSurfaceAdapterRegistry.surfaceFragmentAdapterHomes
+                    , surfaceFragmentAdapterCandidates = drop 1 registeredSurfaceAdapterRegistry.surfaceFragmentAdapterCandidates
                     }
         let partialDiagnosticCodes =
                 diagnosticCodes (generateSurfaceLiveAdapterModules registeredFrontendSurfaceContractIR partialRegistry)
@@ -404,9 +422,9 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
                     { surfaceScopeAdapterHomes =
                         registeredSurfaceAdapterRegistry.surfaceScopeAdapterHomes
                             <> take 1 registeredSurfaceAdapterRegistry.surfaceScopeAdapterHomes
-                    , surfaceFragmentAdapterHomes =
-                        registeredSurfaceAdapterRegistry.surfaceFragmentAdapterHomes
-                            <> take 1 registeredSurfaceAdapterRegistry.surfaceFragmentAdapterHomes
+                    , surfaceFragmentAdapterCandidates =
+                        registeredSurfaceAdapterRegistry.surfaceFragmentAdapterCandidates
+                            <> take 1 registeredSurfaceAdapterRegistry.surfaceFragmentAdapterCandidates
                     }
         let duplicateDiagnosticCodes =
                 diagnosticCodes (generateSurfaceLiveAdapterModules registeredFrontendSurfaceContractIR duplicateRegistry)
@@ -597,7 +615,7 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
         let reversedRegistry =
                 fixtureRegistry
                     { surfaceScopeAdapterHomes = reverse fixtureRegistry.surfaceScopeAdapterHomes
-                    , surfaceFragmentAdapterHomes = reverse fixtureRegistry.surfaceFragmentAdapterHomes
+                    , surfaceFragmentAdapterCandidates = reverse fixtureRegistry.surfaceFragmentAdapterCandidates
                     }
         generateSurfaceLiveAdapterModules fixtureContract reversedRegistry
             `shouldBe` generateSurfaceLiveAdapterModules fixtureContract fixtureRegistry
@@ -614,8 +632,8 @@ tests = describe "FrontendSurfaceAdapterGenerator" do
                         map (\family -> family { adapterFamilyType = unrelatedFamily }) fixtureRegistry.surfaceAdapterFamilies
                     , surfaceScopeAdapterHomes =
                         map (\home -> home { adapterHomeFamily = unrelatedFamily }) fixtureRegistry.surfaceScopeAdapterHomes
-                    , surfaceFragmentAdapterHomes =
-                        map (\home -> home { adapterHomeFamily = unrelatedFamily }) fixtureRegistry.surfaceFragmentAdapterHomes
+                    , surfaceFragmentAdapterCandidates =
+                        map (\home -> home { adapterHomeFamily = unrelatedFamily }) fixtureRegistry.surfaceFragmentAdapterCandidates
                     , surfaceActorOnlyFragmentAdapters =
                         map
                             (\exception ->
@@ -822,8 +840,6 @@ fixtureRegistry =
     reflectSurfaceAdapterRegistry
         @Fixture.FixtureAdapterFamilies
         @Fixture.FixtureResourceHomes
-        @Fixture.FixtureScopeHomes
-        @Fixture.FixtureFragmentHomes
         Fixture.fixtureActorOnlyFragments
         [ surfaceActionAdapter
             @Fixture.AdapterFixtureFamily
@@ -864,8 +880,6 @@ liveCollisionRegistry =
     reflectSurfaceAdapterRegistry
         @Fixture.CollisionAdapterFamilies
         @'[]
-        @Fixture.CollisionScopeHomes
-        @'[]
         []
         []
         []
@@ -881,8 +895,6 @@ requestCollisionRegistry :: SurfaceAdapterRegistry
 requestCollisionRegistry =
     reflectSurfaceAdapterRegistry
         @Fixture.RequestCollisionAdapterFamilies
-        @'[]
-        @'[]
         @'[]
         []
         [ surfaceActionAdapter @Fixture.RequestCollisionFamilyOne @Fixture.Shared allFixtureRequestAdapterOperations
@@ -915,7 +927,7 @@ expectedLiveModuleNames :: [Text]
 expectedLiveModuleNames =
     List.sort . List.nub $
         map (adapterGeneratedModuleName scopeAdapterLayout . (.adapterHomeSurface)) registeredSurfaceAdapterRegistry.surfaceScopeAdapterHomes
-            <> map (adapterGeneratedModuleName fragmentAdapterLayout . (.adapterHomeSurface)) registeredSurfaceAdapterRegistry.surfaceFragmentAdapterHomes
+            <> map (adapterGeneratedModuleName fragmentAdapterLayout . (.adapterHomeSurface)) registeredSurfaceAdapterRegistry.surfaceFragmentAdapterCandidates
             <> map (adapterGeneratedModuleName fragmentAdapterLayout . (.adapterHomeSurface) . (.actorOnlyFragmentHome)) registeredSurfaceAdapterRegistry.surfaceActorOnlyFragmentAdapters
 
 expectedActionModuleNames :: Either [ContractDiagnostic] [Text]
@@ -962,16 +974,10 @@ expectedResourceModuleNames =
             registeredSurfaceAdapterRegistry.surfaceResourceAdapterHomes
 
 fixtureScopeHomes :: [SurfaceAdapterHomeMetadata 'ScopeAdapterKind]
-fixtureScopeHomes =
-    reflectSurfaceAdapterHomes
-        @'ScopeAdapterKind
-        @Fixture.FixtureScopeHomes
+fixtureScopeHomes = fixtureRegistry.surfaceScopeAdapterHomes
 
 fixtureFragmentHomes :: [SurfaceAdapterHomeMetadata 'FragmentAdapterKind]
-fixtureFragmentHomes =
-    reflectSurfaceAdapterHomes
-        @'FragmentAdapterKind
-        @Fixture.FixtureFragmentHomes
+fixtureFragmentHomes = fixtureRegistry.surfaceFragmentAdapterCandidates
 
 fixtureActionHomes :: [SurfaceAdapterHomeMetadata 'ActionAdapterKind]
 fixtureActionHomes =

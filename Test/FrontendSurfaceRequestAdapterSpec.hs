@@ -863,8 +863,6 @@ fixtureRegistry =
     reflectSurfaceAdapterRegistry
         @Fixture.FixtureAdapterFamilies
         @Fixture.FixtureResourceHomes
-        @Fixture.FixtureScopeHomes
-        @Fixture.FixtureFragmentHomes
         Fixture.fixtureActorOnlyFragments
         [ surfaceActionAdapter
             @Fixture.AdapterFixtureFamily

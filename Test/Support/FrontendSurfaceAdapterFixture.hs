@@ -7,7 +7,6 @@ module Test.Support.FrontendSurfaceAdapterFixture
     ( AdapterFixtureFamily
     , AdapterFixtureSurface
     , CollisionAdapterFamilies
-    , CollisionScopeHomes
     , ArchivedAt
     , CrossKindDeclaration
     , Enabled
@@ -15,11 +14,9 @@ module Test.Support.FrontendSurfaceAdapterFixture
     , FixtureActionHomes
     , FixtureActorOnlyPanel
     , FixtureAdapterFamilies
-    , FixtureFragmentHomes
     , FixtureHeartbeatResource
     , FixtureIntentHomes
     , FixtureResourceHomes
-    , FixtureScopeHomes
     , Label
     , LiveCollisionSurfaces
     , RequestCollisionActionHomes
@@ -179,24 +176,11 @@ type RequestCollisionIntentHomes =
      , SurfaceIntentAdapterHome RequestCollisionFamilyTwo SharedIntent
      ]
 
-type CollisionScopeHomes =
-    '[ SurfaceScopeAdapterHome LiveCollisionFamilyOne Shared
-     , SurfaceScopeAdapterHome LiveCollisionFamilyTwo SharedScope
-     ]
-
 type FixtureAdapterFamilies = '[AdapterFixtureFamily]
 
 type FixtureResourceHomes =
     '[ SurfaceResourceAdapterHome AdapterFixtureFamily FixtureAccount
      , SurfaceResourceAdapterHome AdapterFixtureFamily FixtureHeartbeatResource
-     ]
-
-type FixtureScopeHomes =
-    '[SurfaceScopeAdapterHome AdapterFixtureFamily CrossKindDeclaration]
-
-type FixtureFragmentHomes =
-    '[ SurfaceFragmentAdapterHome AdapterFixtureFamily CrossKindDeclaration
-     , SurfaceFragmentAdapterHome AdapterFixtureFamily FixtureActorOnlyPanel
      ]
 
 fixtureActorOnlyFragments :: [ActorOnlyFragmentAdapterMetadata]

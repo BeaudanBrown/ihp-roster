@@ -155,7 +155,7 @@ data SurfaceAdapterRegistry = SurfaceAdapterRegistry
     { surfaceAdapterFamilies              :: ![SurfaceAdapterFamilyMetadata]
     , surfaceResourceAdapterHomes         :: ![SurfaceResourceAdapterHomeMetadata]
     , surfaceScopeAdapterHomes            :: ![SurfaceAdapterHomeMetadata 'ScopeAdapterKind]
-    , surfaceFragmentAdapterHomes         :: ![SurfaceAdapterHomeMetadata 'FragmentAdapterKind]
+    , surfaceFragmentAdapterCandidates       :: ![SurfaceAdapterHomeMetadata 'FragmentAdapterKind]
     , surfaceActorOnlyFragmentAdapters    :: ![ActorOnlyFragmentAdapterMetadata]
     , surfaceActionAdapterRegistrations   :: ![SurfaceRequestAdapterRegistration 'ActionAdapterKind]
     , surfaceIntentAdapterRegistrations   :: ![SurfaceRequestAdapterRegistration 'IntentAdapterKind]
@@ -177,16 +177,37 @@ type family SurfaceAdapterFieldSpecs
     SurfaceAdapterFieldSpecs 'IntentAdapterKind surface declaration =
         SurfaceIntentFieldSpecs surface declaration
 
+-- The family association is the only ownership input for scopes/fragments.
+-- Collect candidates by kind; the checked Live projection selects eligibility.
+type family DeclaredHomes (kind :: SurfaceAdapterKind) (familyMarker :: Type) (surface :: SurfaceSpec) :: [Type] where
+    DeclaredHomes kind familyMarker ('Surface marker primitives) = PrimitiveHomes kind familyMarker primitives
+
+type family PrimitiveHomes (kind :: SurfaceAdapterKind) (familyMarker :: Type) (primitives :: [SurfacePrimitive]) :: [Type] where
+    PrimitiveHomes kind familyMarker '[] = '[]
+    PrimitiveHomes 'ScopeAdapterKind familyMarker ('Scope marker fields options ': rest) =
+        SurfaceScopeAdapterHome familyMarker marker ': PrimitiveHomes 'ScopeAdapterKind familyMarker rest
+    PrimitiveHomes 'FragmentAdapterKind familyMarker ('Fragment marker fields options ': rest) =
+        SurfaceFragmentAdapterHome familyMarker marker ': PrimitiveHomes 'FragmentAdapterKind familyMarker rest
+    PrimitiveHomes kind familyMarker (other ': rest) = PrimitiveHomes kind familyMarker rest
+
+type FamilyHomes kind familyMarker = DeclaredHomes kind familyMarker (AdapterFamilySurface familyMarker)
+
 class ReflectSurfaceAdapterFamilies (families :: [Type]) where
     reflectSurfaceAdapterFamilies :: [SurfaceAdapterFamilyMetadata]
+    reflectScopeHomes :: [SurfaceAdapterHomeMetadata 'ScopeAdapterKind]
+    reflectFragmentCandidates :: [SurfaceAdapterHomeMetadata 'FragmentAdapterKind]
 
 instance ReflectSurfaceAdapterFamilies '[] where
     reflectSurfaceAdapterFamilies = []
+    reflectScopeHomes = []
+    reflectFragmentCandidates = []
 
 instance
     ( SurfaceAdapterFamily adapterFamily
     , Typeable adapterFamily
     , Typeable (AdapterSurfaceMarker (AdapterFamilySurface adapterFamily))
+    , ReflectSurfaceAdapterHomes 'ScopeAdapterKind (FamilyHomes 'ScopeAdapterKind adapterFamily)
+    , ReflectSurfaceAdapterHomes 'FragmentAdapterKind (FamilyHomes 'FragmentAdapterKind adapterFamily)
     , ReflectSurfaceAdapterFamilies rest
     ) => ReflectSurfaceAdapterFamilies (adapterFamily ': rest) where
     reflectSurfaceAdapterFamilies =
@@ -195,6 +216,10 @@ instance
             , adapterFamilySurfaceMarker = haskellTypeMetadata @(AdapterSurfaceMarker (AdapterFamilySurface adapterFamily))
             }
             : reflectSurfaceAdapterFamilies @rest
+    reflectScopeHomes =
+        reflectSurfaceAdapterHomes @'ScopeAdapterKind @(FamilyHomes 'ScopeAdapterKind adapterFamily) <> reflectScopeHomes @rest
+    reflectFragmentCandidates =
+        reflectSurfaceAdapterHomes @'FragmentAdapterKind @(FamilyHomes 'FragmentAdapterKind adapterFamily) <> reflectFragmentCandidates @rest
 
 class ReflectSurfaceAdapterHomes
     (kind :: SurfaceAdapterKind)
@@ -482,11 +507,9 @@ instance
         haskellTypeMetadata @marker : reflectSurfaceFieldMarkerTypes @rest
 
 reflectSurfaceAdapterRegistry ::
-    forall families resourceHomes scopeHomes fragmentHomes.
+    forall families resourceHomes.
     ( ReflectSurfaceAdapterFamilies families
     , ReflectSurfaceResourceAdapterHomes resourceHomes
-    , ReflectSurfaceAdapterHomes 'ScopeAdapterKind scopeHomes
-    , ReflectSurfaceAdapterHomes 'FragmentAdapterKind fragmentHomes
     ) =>
     [ActorOnlyFragmentAdapterMetadata] ->
     [SurfaceRequestAdapterRegistration 'ActionAdapterKind] ->
@@ -499,8 +522,8 @@ reflectSurfaceAdapterRegistry
         SurfaceAdapterRegistry
             { surfaceAdapterFamilies = reflectSurfaceAdapterFamilies @families
             , surfaceResourceAdapterHomes = reflectSurfaceResourceAdapterHomes @resourceHomes
-            , surfaceScopeAdapterHomes = reflectSurfaceAdapterHomes @'ScopeAdapterKind @scopeHomes
-            , surfaceFragmentAdapterHomes = reflectSurfaceAdapterHomes @'FragmentAdapterKind @fragmentHomes
+            , surfaceScopeAdapterHomes = reflectScopeHomes @families
+            , surfaceFragmentAdapterCandidates = reflectFragmentCandidates @families
             , surfaceActorOnlyFragmentAdapters = surfaceActorOnlyFragmentAdapters
             , surfaceActionAdapterRegistrations = surfaceActionAdapterRegistrations
             , surfaceIntentAdapterRegistrations = surfaceIntentAdapterRegistrations

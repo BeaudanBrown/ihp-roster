@@ -259,9 +259,10 @@ calculation or filtering into TypeScript.
 
 Mechanical adapters are generated from checked declarations, not handwritten
 inventories. A feature family associates once with its Surface through
-`AdapterFamilySurface`; kind-indexed homes select Resource, scope, fragment,
-Action, and Intent declarations without repeating fields, presence, or wire
-shape.
+`AdapterFamilySurface`. Scope and fragment homes follow that association; checked
+Live declarations and reason-bearing actor-only exceptions determine which
+fragment adapters are emitted. Shared Resource homes and Action/Intent policies
+remain explicit.
 
 Generation must preserve these boundaries:
 

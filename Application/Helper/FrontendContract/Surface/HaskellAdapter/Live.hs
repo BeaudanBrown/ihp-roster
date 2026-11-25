@@ -20,6 +20,7 @@ import Application.Helper.FrontendContract.Surface.HaskellAdapter.Family
 import Data.Either (fromLeft)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import qualified Data.Text as Text
 import IHP.Prelude
 
@@ -88,12 +89,17 @@ generateSurfaceLiveAdapterModules contract registry = do
                 registry.surfaceScopeAdapterHomes
                 declarations.checkedLiveScopeDeclarations
                 scopeGeneratedNames
-    let resolvedFragments =
+    let eligible = Set.fromList
+            [ (declaration.checkedAdapterSurfaceMarker, declaration.checkedAdapterDeclarationMarker)
+            | declaration <- declarations.checkedLiveFragmentDeclarations
+            ]
+        eligibleHome home = Set.member (home.adapterHomeSurface.haskellTypeName, home.adapterHomeDeclaration.haskellTypeName) eligible
+        resolvedFragments =
             resolveAdapterGeneration
                 fragmentAdapterLayout
                 contract
                 registry.surfaceAdapterFamilies
-                registry.surfaceFragmentAdapterHomes
+                (filter eligibleHome registry.surfaceFragmentAdapterCandidates)
                 declarations.checkedLiveFragmentDeclarations
                 fragmentGeneratedNames
     case (resolvedScopes, resolvedFragments) of
