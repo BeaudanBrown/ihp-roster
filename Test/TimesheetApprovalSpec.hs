@@ -5,6 +5,7 @@ import Application.Helper.Audit.Vocabulary (AuditEventType (TimesheetApprovedAud
                                             auditEventTypeText)
 import Application.TimesheetApproval
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar)
+import Control.Monad (void)
 import Control.Concurrent.Async (concurrently, wait, withAsync)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
