@@ -46,6 +46,7 @@ import qualified IHP.HSX.Markup as HtmlRenderer
 import IHP.HSX.MarkupQQ (hsx)
 import IHP.ModelSupport (InputValue (..))
 import IHP.Prelude
+import System.Process (readProcess)
 import Test.Hspec
 import Test.Support (testAnchorForOffset)
 import qualified Test.Support.FrontendSurfaceFixture as SurfaceFixture
@@ -794,6 +795,7 @@ tests = describe "FrontendSurface DSL foundation" do
         frontendSurfaceMountConfigJson config `shouldContainText` "\"activeSelector\":\"input[data-fixture-field]:focus\""
         frontendSurfaceMountConfigJson config `shouldContainText` "\"fragmentKey\":{\"kind\":\"timesheet-toolbar\",\"params\":{},\"surface\":\"timesheets\"}"
         let mountConfigJson = frontendSurfaceMountConfigJson config
+        _ <- readProcess "node" ["--experimental-strip-types", "Test/Support/check-surface-mount.mjs"] (cs mountConfigJson)
         mountConfigJson `shouldContainText` "\"fragmentKey\""
         mountConfigJson `shouldNotContainText` "\"mountState\""
         mountConfigJson `shouldNotContainText` "\"loadPolicy\""
