@@ -6057,11 +6057,15 @@
     return selected;
   }
   function validateTimePickerConfiguration(config) {
-    if (minuteOfDayFromTimeValue(config.rangeStart) === null || minuteOfDayFromTimeValue(config.rangeEnd) === null) {
+    const start = minuteOfDayFromTimeValue(config.rangeStart);
+    if (start === null || minuteOfDayFromTimeValue(config.rangeEnd) === null) {
       throw new Error("TimePickerConfig range values must use HH:MM");
     }
-    if (config.stepMinutes <= 0 || config.stepMinutes > 24 * 60) {
-      throw new Error("TimePickerConfig stepMinutes must be between 1 and 1440");
+    if (config.stepMinutes !== 1 && config.stepMinutes !== 15) {
+      throw new Error("TimePickerConfig stepMinutes must be 1 or 15");
+    }
+    if (config.stepMinutes === 15 && start % 15 !== 0) {
+      throw new Error("TimePickerConfig 15-minute range must start on a quarter hour");
     }
     if (config.emptyLabel.trim().length === 0) {
       throw new Error("TimePickerConfig emptyLabel must not be empty");
@@ -6094,39 +6098,26 @@
   }
 
   // frontend/ts/time-picker/keyboard.ts
-  function compactTimePickerValue(digits, stepMinutes, rangeStart, rangeEnd) {
-    if (!/^\d{1,4}$/.test(digits) || stepMinutes !== 1 && stepMinutes !== 15) return null;
-    if (digits.length <= 2) {
-      const hour2 = Number(digits);
-      if (!Number.isInteger(hour2) || hour2 < 0 || hour2 > 23) return null;
-      const value = `${String(hour2).padStart(2, "0")}:00`;
-      return timeIsSelectable(value, stepMinutes, rangeStart, rangeEnd) ? value : null;
-    }
-    const hour = Number(digits.slice(0, 2));
-    if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null;
-    const minuteDigits = digits.slice(2);
-    const candidates = Array.from({ length: 60 / stepMinutes }, (_, index) => index * stepMinutes).filter((minute) => String(minute).padStart(2, "0").startsWith(minuteDigits));
-    for (const minute of candidates) {
-      const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-      if (timeIsSelectable(value, stepMinutes, rangeStart, rangeEnd)) return value;
+  function compactTimePrefix(digits) {
+    if (!/^\d{1,4}$/.test(digits)) return null;
+    const hour = digits.slice(0, 2).padStart(2, "0");
+    if (Number(hour) > 23) return null;
+    return `${hour}:${digits.slice(2) || "00"}`;
+  }
+  function compactTimePickerOption(digits, options) {
+    const prefix = compactTimePrefix(digits);
+    return prefix === null ? null : options.find((option) => option.value.startsWith(prefix)) ?? null;
+  }
+  function compactNativeMinuteValue(digits, start, end) {
+    const prefix = compactTimePrefix(digits);
+    if (prefix === null) return null;
+    const hour = prefix.slice(0, 2);
+    for (let minute = 0; minute < 60; minute += 1) {
+      const value = hour + ":" + String(minute).padStart(2, "0");
+      const inRange = start <= end ? value >= start && value <= end : value >= start || value <= end;
+      if (inRange && value.startsWith(prefix)) return value;
     }
     return null;
-  }
-  function timeIsSelectable(value, stepMinutes, rangeStart, rangeEnd) {
-    const minute = parseMinute(value);
-    const start = parseMinute(rangeStart);
-    const rawEnd = parseMinute(rangeEnd);
-    if (minute === null || start === null || rawEnd === null || minute % stepMinutes !== 0) return false;
-    const end = rawEnd < start ? rawEnd + 24 * 60 : rawEnd;
-    const normalized = minute < start ? minute + 24 * 60 : minute;
-    return normalized >= start && normalized <= end;
-  }
-  function parseMinute(value) {
-    const match = /^(\d{2}):(\d{2})$/.exec(value);
-    if (match === null) return null;
-    const hour = Number(match[1]);
-    const minute = Number(match[2]);
-    return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 ? hour * 60 + minute : null;
   }
   function steppedTimePickerOption(options, currentValue, direction) {
     if (options.length === 0) return null;
@@ -6375,8 +6366,7 @@
     const previous = digitBuffers.get(control.input);
     const digits = previous === void 0 || now - previous.lastTypedAt > digitBufferResetMs ? digit : previous.digits.length >= 4 ? previous.digits : previous.digits + digit;
     digitBuffers.set(control.input, { digits, lastTypedAt: now });
-    const value = compactTimePickerValue(digits, control.config.stepMinutes, control.config.rangeStart, control.config.rangeEnd);
-    const option = value === null ? null : control.options.find((candidate) => candidate.config.value === value)?.config ?? null;
+    const option = compactTimePickerOption(digits, control.options.map((candidate) => candidate.config));
     if (option === null) return;
     applyTimeValue(control, option.value, option.label);
     synchronizeField(control);
@@ -6454,6 +6444,7 @@
       let config;
       try {
         config = parseTimePickerConfiguration(rawConfig);
+        if (config.stepMinutes !== 1) throw new Error("Native time input requires a one-minute step");
       } catch (error) {
         reportError(defaultDiagnosticReporter5, "invalid-field-config", nativeInput.name || null, error);
         return;
@@ -6463,7 +6454,7 @@
       const previous = digitBuffers.get(nativeInput);
       const digits = previous === void 0 || now - previous.lastTypedAt > digitBufferResetMs ? event.key : previous.digits.length >= 4 ? previous.digits : previous.digits + event.key;
       digitBuffers.set(nativeInput, { digits, lastTypedAt: now });
-      const value = compactTimePickerValue(digits, config.stepMinutes, config.rangeStart, config.rangeEnd);
+      const value = compactNativeMinuteValue(digits, config.rangeStart, config.rangeEnd);
       if (value === null || value === nativeInput.value) return;
       nativeInput.value = value;
       nativeInput.dispatchEvent(new Event("input", { bubbles: true }));

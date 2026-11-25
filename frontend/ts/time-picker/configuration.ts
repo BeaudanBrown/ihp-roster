@@ -49,11 +49,15 @@ export function timePickerOptionsForConfiguration(
 }
 
 function validateTimePickerConfiguration(config: TimePickerConfig): TimePickerConfig {
-    if (minuteOfDayFromTimeValue(config.rangeStart) === null || minuteOfDayFromTimeValue(config.rangeEnd) === null) {
+    const start = minuteOfDayFromTimeValue(config.rangeStart);
+    if (start === null || minuteOfDayFromTimeValue(config.rangeEnd) === null) {
         throw new Error("TimePickerConfig range values must use HH:MM");
     }
-    if (config.stepMinutes <= 0 || config.stepMinutes > 24 * 60) {
-        throw new Error("TimePickerConfig stepMinutes must be between 1 and 1440");
+    if (config.stepMinutes !== 1 && config.stepMinutes !== 15) {
+        throw new Error("TimePickerConfig stepMinutes must be 1 or 15");
+    }
+    if (config.stepMinutes === 15 && start % 15 !== 0) {
+        throw new Error("TimePickerConfig 15-minute range must start on a quarter hour");
     }
     if (config.emptyLabel.trim().length === 0) {
         throw new Error("TimePickerConfig emptyLabel must not be empty");

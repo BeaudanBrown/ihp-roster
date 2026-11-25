@@ -2,49 +2,34 @@ import type { TimePickerOption } from "../generated/contracts";
 
 export type TimePickerStepDirection = -1 | 1;
 
-export function compactTimePickerValue(
+// Short input names a whole hour; the third digit starts a minute prefix.
+function compactTimePrefix(digits: string): string | null {
+    if (!/^\d{1,4}$/.test(digits)) return null;
+    const hour = digits.slice(0, 2).padStart(2, "0");
+    if (Number(hour) > 23) return null;
+    return `${hour}:${digits.slice(2) || "00"}`;
+}
+
+export function compactTimePickerOption(
     digits: string,
-    stepMinutes: number,
-    rangeStart: string,
-    rangeEnd: string,
-): string | null {
-    if (!/^\d{1,4}$/.test(digits) || (stepMinutes !== 1 && stepMinutes !== 15)) return null;
+    options: ReadonlyArray<TimePickerOption>,
+): TimePickerOption | null {
+    const prefix = compactTimePrefix(digits);
+    return prefix === null ? null : options.find((option) => option.value.startsWith(prefix)) ?? null;
+}
 
-    if (digits.length <= 2) {
-        const hour = Number(digits);
-        if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null;
-        const value = `${String(hour).padStart(2, "0")}:00`;
-        return timeIsSelectable(value, stepMinutes, rangeStart, rangeEnd) ? value : null;
-    }
-
-    const hour = Number(digits.slice(0, 2));
-    if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null;
-    const minuteDigits = digits.slice(2);
-    const candidates = Array.from({ length: 60 / stepMinutes }, (_, index) => index * stepMinutes)
-        .filter((minute) => String(minute).padStart(2, "0").startsWith(minuteDigits));
-    for (const minute of candidates) {
-        const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-        if (timeIsSelectable(value, stepMinutes, rangeStart, rangeEnd)) return value;
+// Native minute inputs have no rendered option inventory. Validated HH:MM
+// values sort chronologically, including within either side of a wrapped range.
+export function compactNativeMinuteValue(digits: string, start: string, end: string): string | null {
+    const prefix = compactTimePrefix(digits);
+    if (prefix === null) return null;
+    const hour = prefix.slice(0, 2);
+    for (let minute = 0; minute < 60; minute += 1) {
+        const value = hour + ":" + String(minute).padStart(2, "0");
+        const inRange = start <= end ? value >= start && value <= end : value >= start || value <= end;
+        if (inRange && value.startsWith(prefix)) return value;
     }
     return null;
-}
-
-function timeIsSelectable(value: string, stepMinutes: number, rangeStart: string, rangeEnd: string): boolean {
-    const minute = parseMinute(value);
-    const start = parseMinute(rangeStart);
-    const rawEnd = parseMinute(rangeEnd);
-    if (minute === null || start === null || rawEnd === null || minute % stepMinutes !== 0) return false;
-    const end = rawEnd < start ? rawEnd + 24 * 60 : rawEnd;
-    const normalized = minute < start ? minute + 24 * 60 : minute;
-    return normalized >= start && normalized <= end;
-}
-
-function parseMinute(value: string): number | null {
-    const match = /^(\d{2}):(\d{2})$/.exec(value);
-    if (match === null) return null;
-    const hour = Number(match[1]);
-    const minute = Number(match[2]);
-    return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 ? hour * 60 + minute : null;
 }
 
 export function steppedTimePickerOption(

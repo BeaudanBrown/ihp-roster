@@ -21,7 +21,7 @@ import {
     parseTimePickerOptionConfiguration,
     timePickerOptionsForConfiguration,
 } from "./time-picker/configuration";
-import { compactTimePickerValue, steppedTimePickerOption, type TimePickerStepDirection } from "./time-picker/keyboard";
+import { compactNativeMinuteValue, compactTimePickerOption, steppedTimePickerOption, type TimePickerStepDirection } from "./time-picker/keyboard";
 
 export type TimePickerDiagnosticCode =
     | "invalid-modal"
@@ -365,8 +365,7 @@ function applyWholeHourDigit(control: TimePickerFieldControl, digit: string, now
             : previous.digits + digit;
     digitBuffers.set(control.input, { digits, lastTypedAt: now });
 
-    const value = compactTimePickerValue(digits, control.config.stepMinutes, control.config.rangeStart, control.config.rangeEnd);
-    const option = value === null ? null : control.options.find((candidate) => candidate.config.value === value)?.config ?? null;
+    const option = compactTimePickerOption(digits, control.options.map((candidate) => candidate.config));
     if (option === null) return;
     applyTimeValue(control, option.value, option.label);
     synchronizeField(control);
@@ -468,6 +467,7 @@ function enableQuarterHourTimePicker(): void {
         let config: TimePickerConfig;
         try {
             config = parseTimePickerConfiguration(rawConfig);
+            if (config.stepMinutes !== 1) throw new Error("Native time input requires a one-minute step");
         } catch (error) {
             reportError(defaultDiagnosticReporter, "invalid-field-config", nativeInput.name || null, error);
             return;
@@ -481,7 +481,7 @@ function enableQuarterHourTimePicker(): void {
                 ? previous.digits
                 : previous.digits + event.key;
         digitBuffers.set(nativeInput, { digits, lastTypedAt: now });
-        const value = compactTimePickerValue(digits, config.stepMinutes, config.rangeStart, config.rangeEnd);
+        const value = compactNativeMinuteValue(digits, config.rangeStart, config.rangeEnd);
         if (value === null || value === nativeInput.value) return;
         nativeInput.value = value;
         nativeInput.dispatchEvent(new Event("input", { bubbles: true }));

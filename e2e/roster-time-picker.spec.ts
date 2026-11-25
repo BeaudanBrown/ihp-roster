@@ -192,7 +192,7 @@ test.describe('Roster Time Picker', () => {
         await expect(firstField.locator(`[${timePickerValueDomAttr}]`)).toHaveValue('');
     });
 
-    test('rejects malformed field config locally without rewriting server HTML', async ({ page }) => {
+    test('rejects an off-quarter start without rewriting the field or its time', async ({ page }) => {
         await loginAndOpenRoster(page);
         const firstField = await addFreshRowAndGetFirstTimeField(page);
         const diagnostics: string[] = [];
@@ -206,7 +206,7 @@ test.describe('Roster Time Picker', () => {
             clone.id = 'malformed-time-picker-field';
             const rawConfig = clone.getAttribute(contract.configAttr);
             if (rawConfig === null) throw new Error('Expected generated time-picker config');
-            clone.setAttribute(contract.configAttr, JSON.stringify({ ...JSON.parse(rawConfig), extra: true }));
+            clone.setAttribute(contract.configAttr, JSON.stringify({ ...JSON.parse(rawConfig), rangeStart: "08:05" }));
             field.parentElement?.append(clone);
             const beforeInitialization = clone.outerHTML;
             document.dispatchEvent(new CustomEvent(contract.readyEvent, { detail: { target: clone } }));
@@ -219,7 +219,13 @@ test.describe('Roster Time Picker', () => {
             { timeout: E2E_TIMEOUT.assertion },
         ).toBe(true);
 
-        await page.locator(`#malformed-time-picker-field [${timePickerTriggerDomAttr}]`).click();
+        const trigger = page.locator(`#malformed-time-picker-field [${timePickerTriggerDomAttr}]`);
+        const input = page.locator(`#malformed-time-picker-field [${timePickerValueDomAttr}]`);
+        const previousValue = await input.inputValue();
+        await trigger.click();
         await expect(page.locator(modalSelector)).toBeHidden();
+        await trigger.focus();
+        await page.keyboard.type(previousValue === '12:15' ? '1300' : '1215');
+        await expect(input).toHaveValue(previousValue);
     });
 });
