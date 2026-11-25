@@ -8003,9 +8003,15 @@
   }
 
   // frontend/ts/roster/fit-week.ts
-  var mountSelector = `[${surfaceDomAttr}][${surfaceConfigDomAttr}]`;
+  function hasRosterFitPreference(roster) {
+    return Array.from(roster.querySelectorAll(`[${rosterPersonalFitActiveDomAttr}="true"]`)).some((marker) => {
+      if (!isSurfaceElementLike(marker)) return false;
+      const personal = closestSurfaceMount(marker);
+      return personal?.getAttribute(surfaceDomAttr) === "roster-personal" && !!personal.parentElement && closestSurfaceMount(personal.parentElement) === roster;
+    });
+  }
   var home = () => ({ camera: { x: 0, y: 0, scale: 1 }, fitted: true });
-  function mount(view, inspection, lanesId) {
+  function mount(view, inspection, lanesId, roster) {
     const frame = view.querySelector(`[${rosterColumnEditorDomAttr}]`);
     if (!frame || frame.parentElement !== view) return null;
     const originalLanes = document.getElementById(lanesId);
@@ -8022,7 +8028,8 @@
       view.style.setProperty("--fit-transform", "translate(" + -c.x + "px," + -c.y + "px) scale(" + c.scale + ")");
     }
     function availableHeight() {
-      const shelf = view.closest(mountSelector)?.querySelector(`[${rosterSidePanelShelfToggleDomAttr}]`)?.getBoundingClientRect();
+      const toggle = ownedSurfaceRoleElements(roster, roster, rosterSidePanelShelfToggleDomAttr)[0];
+      const shelf = toggle instanceof HTMLElement ? toggle.getBoundingClientRect() : null;
       const bottom = shelf && shelf.height > 0 ? Math.min(window.innerHeight, shelf.top) : window.innerHeight;
       return Math.max(1, bottom - Math.max(0, view.getBoundingClientRect().top) - 8);
     }
@@ -8106,9 +8113,8 @@
     let owner = null;
     function reconcile() {
       const view = document.querySelector("[" + rosterFitViewportDomAttr + '="true"]');
-      const surface = view?.closest(mountSelector);
-      const enabled = surface?.querySelector("[" + rosterPersonalFitActiveDomAttr + '="true"]');
-      if (!enabled || !view) {
+      const surface = view && closestSurfaceMount(view);
+      if (!view || !(surface instanceof HTMLElement) || surface.getAttribute(surfaceDomAttr) !== "roster" || !hasRosterFitPreference(surface)) {
         active?.stop();
         active = null;
         owner = null;
@@ -8118,13 +8124,13 @@
         active.measure();
         return;
       }
-      const config = surface ? readFrontendSurfaceMountElement(surface) : null;
+      const config = readFrontendSurfaceMountElement(surface);
       const nextOwner = config?.scopeKey ?? null;
       const lanes = config?.fragments.find((fragment) => fragment.fragmentKey.kind === "roster-slots-grid");
       const inspection = active && nextOwner === owner ? active.inspection : home();
       active?.stop();
       owner = nextOwner;
-      active = view && lanes ? mount(view, inspection, lanes.targetId) : null;
+      active = lanes ? mount(view, inspection, lanes.targetId, surface) : null;
     }
     onAppPageReady(reconcile);
     onHtmxLoad(reconcile);

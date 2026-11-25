@@ -1,16 +1,26 @@
-import { rosterPersonalFitActiveDomAttr, rosterFitViewportDomAttr, rosterColumnEditorDomAttr, rosterSidePanelShelfToggleDomAttr, surfaceConfigDomAttr, surfaceDomAttr } from "../generated/contracts";
+import { rosterPersonalFitActiveDomAttr, rosterFitViewportDomAttr, rosterColumnEditorDomAttr, rosterSidePanelShelfToggleDomAttr, surfaceDomAttr } from "../generated/contracts";
 import { disposeHorizontalScroll, initializeHorizontalScroll } from "../app-horizontal-scroll";
 import { readFrontendSurfaceMountElement } from "../live-updates/mount";
 import { onAppPageReady, onHtmxLoad } from "../shared/lifecycle";
+import { closestSurfaceMount, isSurfaceElementLike, ownedSurfaceRoleElements, type SurfaceElementLike } from "../shared/surface-mount";
 import { anchoredZoom, constrain, fitScale, type Camera, type Extent } from "./fit-camera";
 import { bindFitGestures } from "./fit-gestures";
 
-const mountSelector = `[${surfaceDomAttr}][${surfaceConfigDomAttr}]`;
+// The toolbar renders the preference in a personal mount nested directly under
+// this roster in the mount tree (not necessarily an immediate DOM child).
+export function hasRosterFitPreference(roster: SurfaceElementLike): boolean {
+    return Array.from(roster.querySelectorAll(`[${rosterPersonalFitActiveDomAttr}="true"]`)).some(marker => {
+        if (!isSurfaceElementLike(marker)) return false;
+        const personal = closestSurfaceMount(marker);
+        return personal?.getAttribute(surfaceDomAttr) === "roster-personal" && !!personal.parentElement
+            && closestSurfaceMount(personal.parentElement) === roster;
+    });
+}
 
 type Inspection = { camera: Camera; fitted: boolean };
 const home = (): Inspection => ({ camera: { x: 0, y: 0, scale: 1 }, fitted: true });
 
-function mount(view: HTMLElement, inspection: Inspection, lanesId: string) {
+function mount(view: HTMLElement, inspection: Inspection, lanesId: string, roster: HTMLElement) {
     const frame = view.querySelector<HTMLElement>(`[${rosterColumnEditorDomAttr}]`);
     if (!frame || frame.parentElement !== view) return null;
     const originalLanes = document.getElementById(lanesId);
@@ -27,7 +37,8 @@ function mount(view: HTMLElement, inspection: Inspection, lanesId: string) {
         view.style.setProperty("--fit-transform", "translate(" + -c.x + "px," + -c.y + "px) scale(" + c.scale + ")");
     }
     function availableHeight(): number {
-        const shelf = view.closest(mountSelector)?.querySelector(`[${rosterSidePanelShelfToggleDomAttr}]`)?.getBoundingClientRect();
+        const toggle = ownedSurfaceRoleElements(roster, roster, rosterSidePanelShelfToggleDomAttr)[0];
+        const shelf = toggle instanceof HTMLElement ? toggle.getBoundingClientRect() : null;
         const bottom = shelf && shelf.height > 0 ? Math.min(window.innerHeight, shelf.top) : window.innerHeight;
         return Math.max(1, bottom - Math.max(0, view.getBoundingClientRect().top) - 8);
     }
@@ -109,22 +120,21 @@ export function enableRosterFitWeek(): void {
     let owner: string | null = null;
     function reconcile(): void {
         const view = document.querySelector<HTMLElement>("[" + rosterFitViewportDomAttr + '="true"]');
-        const surface = view?.closest<HTMLElement>(mountSelector);
-        const enabled = surface?.querySelector("[" + rosterPersonalFitActiveDomAttr + '="true"]');
-        if (!enabled || !view) {
+        const surface = view && closestSurfaceMount(view);
+        if (!view || !(surface instanceof HTMLElement) || surface.getAttribute(surfaceDomAttr) !== "roster" || !hasRosterFitPreference(surface)) {
             active?.stop();
             active = null;
             owner = null;
             return;
         }
         if (active && active.view === view && view.contains(active.frame)) { active.measure(); return; }
-        const config = surface ? readFrontendSurfaceMountElement(surface) : null;
+        const config = readFrontendSurfaceMountElement(surface);
         const nextOwner = config?.scopeKey ?? null;
         const lanes = config?.fragments.find(fragment => fragment.fragmentKey.kind === "roster-slots-grid");
         const inspection = active && nextOwner === owner ? active.inspection : home();
         active?.stop();
         owner = nextOwner;
-        active = view && lanes ? mount(view, inspection, lanes.targetId) : null;
+        active = lanes ? mount(view, inspection, lanes.targetId, surface) : null;
     }
     onAppPageReady(reconcile);
     onHtmxLoad(reconcile);

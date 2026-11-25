@@ -1,5 +1,25 @@
+import { rosterPersonalFitActiveDomAttr, surfaceDomAttr } from "../generated/contracts";
+import { hasRosterFitPreference } from "../roster/fit-week";
+import { MiniElement } from "./mini-dom";
 import { anchoredZoom, constrain, fitScale } from "../roster/fit-camera";
 import { assertDeepEqual, assertEqual, test } from "./harness";
+
+test("fit reads the personal toolbar in its own roster, not another mount's preference", () => {
+    const roster = new MiniElement({ [surfaceDomAttr]: "roster" });
+    const nested = roster.append(new MiniElement({ [surfaceDomAttr]: "roster" }));
+    const personal = () => new MiniElement({ [surfaceDomAttr]: "roster-personal" });
+    const marker = () => new MiniElement({ [rosterPersonalFitActiveDomAttr]: "true" });
+    nested.append(personal()).append(marker());
+    roster.append(marker()); // The role on the roster itself has no personal owner.
+    assertEqual(hasRosterFitPreference(roster), false);
+    assertEqual(hasRosterFitPreference(nested), true);
+
+    const toolbar = roster.append(new MiniElement());
+    const control = toolbar.append(personal()).append(marker());
+    assertEqual(hasRosterFitPreference(roster), true);
+    control.removeAttribute(rosterPersonalFitActiveDomAttr);
+    assertEqual(hasRosterFitPreference(roster), false);
+});
 
 const extent = { width: 2400, height: 1200, availableWidth: 600, availableHeight: 600 };
 
