@@ -59,6 +59,7 @@ import qualified Application.Helper.FrontendContract.Naming as Naming
 import qualified Application.Helper.FrontendContract.Surface.ContractIR as SurfaceIR
 import Application.Helper.FrontendContract.Surface.DSL
 import qualified Application.Helper.FrontendContract.Surface.Live as Live
+import qualified Application.Helper.FrontendContract.Surface.MountedFragment as Mounted
 import Application.Helper.FrontendContract.Surface.Reflect (ReflectFragmentPrimitive,
                                                             ReflectScopePrimitive,
                                                             ReflectSurfaceSpec)
@@ -659,12 +660,13 @@ renderedDependencyWatermarkFor subscription = unsafePerformIO (currentDurableDep
 
 mountedFragmentToJson :: FrontendSurfaceMountedFragment -> Aeson.Value
 mountedFragmentToJson fragment =
-    Aeson.object
-        [ "fragmentKey" Aeson..= fragment.mountedFragmentKey
-        , "targetId" Aeson..= fragment.mountedFragmentTargetId
-        , "url" Aeson..= fragment.mountedFragmentUrl
-        , "protection" Aeson..= protectionToJson fragment.mountedFragmentProtection
-        ]
+    surfaceFieldsJson
+        ( surfaceField @Mounted.FragmentKey (Aeson.toJSON fragment.mountedFragmentKey)
+            &: surfaceField @Mounted.TargetId fragment.mountedFragmentTargetId
+            &: surfaceField @Mounted.Url fragment.mountedFragmentUrl
+            &: surfaceField @Mounted.Protection (protectionToJson fragment.mountedFragmentProtection)
+            &: noSurfaceFields :: SurfaceFields Mounted.Fields
+        )
 
 protectionToJson :: FrontendSurfaceProtection -> Aeson.Value
 protectionToJson = \case

@@ -9,6 +9,7 @@ module Application.Helper.FrontendContract.TypeScript
 
 import Application.Error.Startup (startupInvariantFailure)
 import Application.Helper.FrontendContract.IR
+import qualified Application.Helper.FrontendContract.Surface.MountedFragment as Mounted
 import qualified Data.Char as Char
 import qualified Data.List as List
 import qualified Data.Text as Text
@@ -811,6 +812,10 @@ renderFrontendSurfaceMountConfigTypes surfaces =
     renderFrontendSurfaceSupportSchemas
         <> [ "// FrontendSurface mount metadata is an exact surface-discriminated local envelope."
            , "// Executable URL/target/protection values exist only on these local fragment descriptors."
+           , "type MountedFragmentFields = " <> recordType Mounted.fields <> ";"
+           , "function isMountedFragmentFields(value: unknown): value is MountedFragmentFields {"
+           , "    return " <> recordGuardExpression Mounted.fields <> " && value.targetId.length > 0 && value.url.length > 0;"
+           , "}"
            ]
         <> concatMap renderFrontendSurfaceMountedFragmentConfig surfaces
         <> concatMap renderFrontendSurfaceMountConfig surfaces
@@ -822,26 +827,12 @@ renderFrontendSurfaceMountConfigTypes surfaces =
 
 renderFrontendSurfaceMountedFragmentConfig :: SurfaceIR -> [Text]
 renderFrontendSurfaceMountedFragmentConfig surface =
-    [ "export type "
-        <> name
-        <> " = { fragmentKey: ({ surface: "
-        <> quote surface.surfaceName
-        <> " } & "
-        <> surfaceFragmentKeyUnionName surface
-        <> "); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };"
+    [ "export type " <> name <> " = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "
+        <> quote surface.surfaceName <> " }> };"
     ]
-        <> renderGuard name guardExpression
+        <> renderGuard name ("isMountedFragmentFields(value) && value.fragmentKey.surface === " <> quote surface.surfaceName)
     where
         name = frontendSurfaceMountedFragmentConfigName surface
-        guardExpression =
-            "isRecord(value)"
-                <> " && hasExactKeys(value, [\"fragmentKey\", \"targetId\", \"url\", \"protection\"])"
-                <> " && isSurfaceFragmentKey(value[\"fragmentKey\"])"
-                <> " && value[\"fragmentKey\"].surface === "
-                <> quote surface.surfaceName
-                <> " && typeof value[\"targetId\"] === \"string\" && value[\"targetId\"].length > 0"
-                <> " && typeof value[\"url\"] === \"string\" && value[\"url\"].length > 0"
-                <> " && isFrontendSurfaceFragmentProtection(value[\"protection\"])"
 
 renderFrontendSurfaceMountConfig :: SurfaceIR -> [Text]
 renderFrontendSurfaceMountConfig surface =

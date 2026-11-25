@@ -188,6 +188,7 @@ Application/Helper/FrontendContract/Surface/LeaveRequests/SidePanel.hs	productio
 Application/Helper/FrontendContract/Surface/LeaveRequests/StaffPanel.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/Surface/LinkedHighlight.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/Surface/Live.hs	production	runtime	Main	Reachable from Main
+Application/Helper/FrontendContract/Surface/MountedFragment.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/Surface/Profile.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/Surface/Profile/Action.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/Surface/Profile/Generated/Action.hs	production	runtime	Main	Reachable from Main

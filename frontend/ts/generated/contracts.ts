@@ -1900,109 +1900,113 @@ export function isFrontendSurfaceFragmentProtection(value: unknown): value is Fr
 
 // FrontendSurface mount metadata is an exact surface-discriminated local envelope.
 // Executable URL/target/protection values exist only on these local fragment descriptors.
-export type TimesheetsMountedFragmentConfig = { fragmentKey: ({ surface: "timesheets" } & TimesheetsSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+type MountedFragmentFields = { fragmentKey: SurfaceFragmentKey; targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+function isMountedFragmentFields(value: unknown): value is MountedFragmentFields {
+    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"], ["fragmentKey", "targetId", "url", "protection"]) && (isSurfaceFragmentKey(value["fragmentKey"])) && (typeof value["targetId"] === "string") && (typeof value["url"] === "string") && (isFrontendSurfaceFragmentProtection(value["protection"])) && value.targetId.length > 0 && value.url.length > 0;
+}
+export type TimesheetsMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "timesheets" }> };
 export function isTimesheetsMountedFragmentConfig(value: unknown): value is TimesheetsMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "timesheets" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "timesheets";
 }
 
-export type RosterMountedFragmentConfig = { fragmentKey: ({ surface: "roster" } & RosterSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type RosterMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "roster" }> };
 export function isRosterMountedFragmentConfig(value: unknown): value is RosterMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "roster" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "roster";
 }
 
-export type RosterPersonalMountedFragmentConfig = { fragmentKey: ({ surface: "roster-personal" } & RosterPersonalSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type RosterPersonalMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "roster-personal" }> };
 export function isRosterPersonalMountedFragmentConfig(value: unknown): value is RosterPersonalMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "roster-personal" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "roster-personal";
 }
 
-export type RosterDayTimelineMountedFragmentConfig = { fragmentKey: ({ surface: "roster-day-timeline" } & RosterDayTimelineSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type RosterDayTimelineMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "roster-day-timeline" }> };
 export function isRosterDayTimelineMountedFragmentConfig(value: unknown): value is RosterDayTimelineMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "roster-day-timeline" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "roster-day-timeline";
 }
 
-export type LeaveRequestsMountedFragmentConfig = { fragmentKey: ({ surface: "leave-requests" } & LeaveRequestsSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type LeaveRequestsMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "leave-requests" }> };
 export function isLeaveRequestsMountedFragmentConfig(value: unknown): value is LeaveRequestsMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "leave-requests" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "leave-requests";
 }
 
-export type SelfServiceLeaveMountedFragmentConfig = { fragmentKey: ({ surface: "self-service-leave" } & SelfServiceLeaveSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type SelfServiceLeaveMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "self-service-leave" }> };
 export function isSelfServiceLeaveMountedFragmentConfig(value: unknown): value is SelfServiceLeaveMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "self-service-leave" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "self-service-leave";
 }
 
-export type BillingMountedFragmentConfig = { fragmentKey: ({ surface: "billing" } & BillingSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type BillingMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "billing" }> };
 export function isBillingMountedFragmentConfig(value: unknown): value is BillingMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "billing" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "billing";
 }
 
-export type SupportMountedFragmentConfig = { fragmentKey: ({ surface: "support" } & SupportSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type SupportMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "support" }> };
 export function isSupportMountedFragmentConfig(value: unknown): value is SupportMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "support" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "support";
 }
 
-export type FeedbackMountedFragmentConfig = { fragmentKey: ({ surface: "feedback" } & FeedbackSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type FeedbackMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "feedback" }> };
 export function isFeedbackMountedFragmentConfig(value: unknown): value is FeedbackMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "feedback" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "feedback";
 }
 
-export type FeedbackModerationMountedFragmentConfig = { fragmentKey: ({ surface: "feedback-moderation" } & FeedbackModerationSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type FeedbackModerationMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "feedback-moderation" }> };
 export function isFeedbackModerationMountedFragmentConfig(value: unknown): value is FeedbackModerationMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "feedback-moderation" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "feedback-moderation";
 }
 
-export type ProfileMountedFragmentConfig = { fragmentKey: ({ surface: "profile" } & ProfileSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type ProfileMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "profile" }> };
 export function isProfileMountedFragmentConfig(value: unknown): value is ProfileMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "profile" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "profile";
 }
 
-export type StaffMountedFragmentConfig = { fragmentKey: ({ surface: "staff" } & StaffSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type StaffMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "staff" }> };
 export function isStaffMountedFragmentConfig(value: unknown): value is StaffMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "staff" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "staff";
 }
 
-export type AdminPageMountedFragmentConfig = { fragmentKey: ({ surface: "admin-page" } & AdminPageSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminPageMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-page" }> };
 export function isAdminPageMountedFragmentConfig(value: unknown): value is AdminPageMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-page" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-page";
 }
 
-export type AdminXeroPageMountedFragmentConfig = { fragmentKey: ({ surface: "admin-xero-page" } & AdminXeroPageSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminXeroPageMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-xero-page" }> };
 export function isAdminXeroPageMountedFragmentConfig(value: unknown): value is AdminXeroPageMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-xero-page" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-xero-page";
 }
 
-export type AdminVenueConfigMountedFragmentConfig = { fragmentKey: ({ surface: "admin-venue-config" } & AdminVenueConfigSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminVenueConfigMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-venue-config" }> };
 export function isAdminVenueConfigMountedFragmentConfig(value: unknown): value is AdminVenueConfigMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-venue-config" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-venue-config";
 }
 
-export type AdminInvitesMountedFragmentConfig = { fragmentKey: ({ surface: "admin-invites" } & AdminInvitesSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminInvitesMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-invites" }> };
 export function isAdminInvitesMountedFragmentConfig(value: unknown): value is AdminInvitesMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-invites" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-invites";
 }
 
-export type AdminExportsMountedFragmentConfig = { fragmentKey: ({ surface: "admin-exports" } & AdminExportsSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminExportsMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-exports" }> };
 export function isAdminExportsMountedFragmentConfig(value: unknown): value is AdminExportsMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-exports" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-exports";
 }
 
-export type AdminRecipientGroupsMountedFragmentConfig = { fragmentKey: ({ surface: "admin-recipient-groups" } & AdminRecipientGroupsSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminRecipientGroupsMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-recipient-groups" }> };
 export function isAdminRecipientGroupsMountedFragmentConfig(value: unknown): value is AdminRecipientGroupsMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-recipient-groups" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-recipient-groups";
 }
 
-export type AdminShiftTypesMountedFragmentConfig = { fragmentKey: ({ surface: "admin-shift-types" } & AdminShiftTypesSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminShiftTypesMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-shift-types" }> };
 export function isAdminShiftTypesMountedFragmentConfig(value: unknown): value is AdminShiftTypesMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-shift-types" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-shift-types";
 }
 
-export type AdminRosterGroupsMountedFragmentConfig = { fragmentKey: ({ surface: "admin-roster-groups" } & AdminRosterGroupsSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminRosterGroupsMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-roster-groups" }> };
 export function isAdminRosterGroupsMountedFragmentConfig(value: unknown): value is AdminRosterGroupsMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-roster-groups" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-roster-groups";
 }
 
-export type AdminXeroMountedFragmentConfig = { fragmentKey: ({ surface: "admin-xero" } & AdminXeroSurfaceFragmentKey); targetId: string; url: string; protection: FrontendSurfaceFragmentProtection };
+export type AdminXeroMountedFragmentConfig = Omit<MountedFragmentFields, 'fragmentKey'> & { fragmentKey: Extract<SurfaceFragmentKey, { surface: "admin-xero" }> };
 export function isAdminXeroMountedFragmentConfig(value: unknown): value is AdminXeroMountedFragmentConfig {
-    return isRecord(value) && hasExactKeys(value, ["fragmentKey", "targetId", "url", "protection"]) && isSurfaceFragmentKey(value["fragmentKey"]) && value["fragmentKey"].surface === "admin-xero" && typeof value["targetId"] === "string" && value["targetId"].length > 0 && typeof value["url"] === "string" && value["url"].length > 0 && isFrontendSurfaceFragmentProtection(value["protection"]);
+    return isMountedFragmentFields(value) && value.fragmentKey.surface === "admin-xero";
 }
 
 export type TimesheetsMountConfig = { surface: "timesheets"; scopeKey: string; mountKey: string; fragments: ReadonlyArray<TimesheetsMountedFragmentConfig>; subscription: { scope: Extract<SurfaceScope, { surface: "timesheets" }>; renderedDependencyWatermark: number } | null };
