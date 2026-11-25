@@ -25,7 +25,6 @@ import Web.Controller.Static ()
 import Web.FrontController ()
 import Web.Routes
 import Web.Types
-import Web.View.Layout (developmentLiveReloadWebsocketUrlForHost)
 
 tests :: Spec
 tests = aroundAll withDatabaseTestContext do
@@ -43,13 +42,6 @@ tests = aroundAll withDatabaseTestContext do
             response `responseBodyShouldContain` "Billing and support information"
             response `responseBodyShouldContain` "src=\"/static/app.js"
             response `responseBodyShouldNotContain` "src=\"/static/app-bootstrap.js"
-
-        it "routes public dev livereload through the HTTPS tunnel without changing localhost" \_ -> do
-            let localLiveReloadUrl = "ws://localhost:8013"
-            developmentLiveReloadWebsocketUrlForHost localLiveReloadUrl (Just "dev.bepis.lol")
-                `shouldBe` "wss://dev.bepis.lol/__ihp-livereload"
-            developmentLiveReloadWebsocketUrlForHost localLiveReloadUrl (Just "localhost:8000")
-                `shouldBe` localLiveReloadUrl
 
         it "renders generated PWA install roles with server-owned result copy and native accessibility state" $ withContext do
             response <- callAction InstallAppAction

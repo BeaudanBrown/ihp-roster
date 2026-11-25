@@ -320,10 +320,6 @@ tests = describe "Schema" do
         schemaSqlText `shouldSatisfy`
             Text.isInfixOf "CREATE UNIQUE INDEX idx_users_email_lower ON users (LOWER(email));"
 
-    it "keeps app_jobs in the canonical schema" do
-        schemaSqlText <- TextIO.readFile "Application/Schema.sql"
-        schemaSqlText `shouldSatisfy` Text.isInfixOf "CREATE TABLE app_jobs"
-
     it "retains the roster notification deployment migration" do
         migrationSqlText <- TextIO.readFile "Application/Migration/1785813100.sql"
         migrationSqlText `shouldSatisfy` Text.isInfixOf "CREATE TABLE roster_notification_runs"

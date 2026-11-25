@@ -4,7 +4,7 @@ import Application.Error.Types (appErrorCode)
 import Application.Helper.Audit.Vocabulary (AuditEventType (TimesheetApprovedAudit),
                                             auditEventTypeText)
 import Application.TimesheetApproval
-import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay)
+import Control.Concurrent (newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.Async (concurrently, wait, withAsync)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -15,6 +15,7 @@ import Generated.Types
 import IHP.ControllerPrelude
 import IHP.ModelSupport (sqlQuery)
 import IHP.Test.Mocking
+import qualified System.Timeout as Timeout
 import Test.Hspec
 import Test.Support
 import Test.Support.XeroTimesheet (PreviewFixture (..))
@@ -22,8 +23,8 @@ import qualified Test.XeroTimesheetReadinessSpec as Readiness
 import qualified Test.XeroTimesheetReservationSpec as Reservation
 
 tests :: Spec
-tests = describe "Timesheet approval engine" do
-    it "refreshes one approval atomically, retains its prior ledger, and audits both calculation ids" $ withDatabaseTestContext $ withContext do
+tests = aroundAll withDatabaseTestContext $ describe "Timesheet approval engine" do
+    it "refreshes one approval atomically, retains its prior ledger, and audits both calculation ids" $ withContext do
         withCleanDb do
             fixture <- Readiness.createReadyMappedFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
             entry <- fetchFixtureEntry fixture
@@ -56,7 +57,7 @@ tests = describe "Timesheet approval engine" do
             query @TimesheetPayCalculation |> filterWhere (#timesheetEntryId, unpackId entry.id) |> fetchCount >>= (`shouldBe` 2)
             query @AuditEvent |> fetchCount >>= (`shouldBe` auditCountAfterRefresh)
 
-    it "rolls back every replacement row when current Xero mapping is incomplete" $ withDatabaseTestContext $ withContext do
+    it "rolls back every replacement row when current Xero mapping is incomplete" $ withContext do
         withCleanDb do
             fixture <- Readiness.createReadinessFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
             entry <- fetchFixtureEntry fixture
@@ -73,7 +74,7 @@ tests = describe "Timesheet approval engine" do
             query @TimesheetPayCalculation |> fetchCount >>= (`shouldBe` calculationCount)
             query @AuditEvent |> fetchCount >>= (`shouldBe` auditCount)
 
-    it "rejects a stale control even when the prior approval is otherwise healthy" $ withDatabaseTestContext $ withContext do
+    it "rejects a stale control even when the prior approval is otherwise healthy" $ withContext do
         withCleanDb do
             fixture <- Readiness.createReadyMappedFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
             entry <- fetchFixtureEntry fixture
@@ -86,24 +87,27 @@ tests = describe "Timesheet approval engine" do
             result `shouldSatisfy` either ((== "application.timesheet-approval.error.timesheet-approval/approval-control-stale") . appErrorCode) (const False)
             query @TimesheetPayCalculation |> fetchCount >>= (`shouldBe` calculationCount)
 
-    it "returns a typed timeout after waiting five seconds for the Timesheet row lock" $ withDatabaseTestContext $ withContext do
+    it "returns a typed timeout after waiting five seconds for the Timesheet row lock" $ withContext do
         withCleanDb do
             fixture <- Readiness.createReadyMappedFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
             entry <- fetchFixtureEntry fixture
             expected <- expectedIdentity entry
             locked <- newEmptyMVar
+            release <- newEmptyMVar
             let holdLock = withTransaction do
                     (_ :: [Only UUID]) <- sqlQuery "SELECT id FROM timesheet_entries WHERE id = ? FOR UPDATE" (Only (unpackId entry.id))
                     putMVar locked ()
-                    threadDelay 6000000
+                    -- Bound the holder even if the application lock timeout regresses.
+                    void (Timeout.timeout 6_000_000 (takeMVar release))
             withAsync holdLock \holder -> do
                 takeMVar locked
                 result <- refreshProblemApproval fixture.owner.id fixture.venue.id entry.id expected
                 result `shouldSatisfy` either ((== "application.timesheet-approval.error.timesheet-approval/approval-refresh-lock-timed-out") . appErrorCode) (const False)
+                putMVar release ()
                 wait holder
             query @TimesheetPayCalculation |> filterWhere (#timesheetEntryId, unpackId entry.id) |> fetchCount >>= (`shouldBe` 1)
 
-    it "blocks refresh only while a provider write is active" $ withDatabaseTestContext $ withContext do
+    it "blocks refresh only while a provider write is active" $ withContext do
         withCleanDb do
             fixture <- Reservation.reservationFixture
             entry <- maybe (expectationFailure "expected reservation source entry" >> fail "missing entry") pure (listToMaybe fixture.entries)
@@ -120,7 +124,7 @@ tests = describe "Timesheet approval engine" do
             retry <- refreshProblemApproval fixture.owner.id fixture.venue.id entry.id expected
             retry `shouldSatisfy` either (const False) (const True)
 
-    it "coalesces concurrent controls onto the first completed healthy replacement" $ withDatabaseTestContext $ withContext do
+    it "coalesces concurrent controls onto the first completed healthy replacement" $ withContext do
         withCleanDb do
             fixture <- Readiness.createReadyMappedFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
             entry <- fetchFixtureEntry fixture

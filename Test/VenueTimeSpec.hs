@@ -1,5 +1,6 @@
 module Test.VenueTimeSpec where
 
+import Application.PayrollReports.Schedule (nextReportOccurrence, reportWeekForOccurrence, withinReportCatchUpWindow)
 import Application.VenueTime
 import Application.VenueTime.Model
 import qualified Application.VenueTime.Seconds as Seconds
@@ -17,7 +18,25 @@ import Test.QuickCheck (NonNegative (..), Positive (..), property)
 
 
 tests :: Spec
-tests =
+tests = do
+    describe "Payroll report scheduling" do
+        let instant year month day seconds = UTCTime (fromGregorian year month day) (secondsToDiffTime seconds)
+
+        it "shifts spring gaps to 03:00 and sends repeated 02:30 only at its first occurrence" do
+            nextReportOccurrence "Australia/Melbourne" 0 150 (instant 2026 10 3 0)
+                `shouldBe` Right (instant 2026 10 3 (16 * 3600))
+            nextReportOccurrence "Australia/Melbourne" 0 150 (instant 2026 4 4 0)
+                `shouldBe` Right (instant 2026 4 4 (15 * 3600 + 30 * 60))
+            next <- expectRight (nextReportOccurrence "Australia/Melbourne" 0 150 (instant 2026 4 4 (15 * 3600 + 30 * 60)))
+            next `shouldBe` instant 2026 4 11 (16 * 3600 + 30 * 60)
+
+        it "preserves the intended week and permits catch-up only before 24 hours" do
+            let due = instant 2025 1 13 (22 * 3600)
+            reportWeekForOccurrence 1 due `shouldBe` fromGregorian 2025 1 6
+            withinReportCatchUpWindow (addUTCTime 86399 due) due `shouldBe` True
+            withinReportCatchUpWindow (addUTCTime 86400 due) due `shouldBe` False
+            withinReportCatchUpWindow (addUTCTime (-1) due) due `shouldBe` False
+
     describe "Melbourne civil-time authority" do
         it "normal: resolves a unique Melbourne civil time automatically" do
             let civilTime =

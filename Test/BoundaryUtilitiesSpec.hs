@@ -9,9 +9,18 @@ import qualified Hasql.Errors as Hasql
 import IHP.ModelSupport.Types (HasqlSessionError (..))
 import IHP.Prelude
 import Test.Hspec
+import Web.View.Layout (developmentLiveReloadWebsocketUrlForHost)
 
 tests :: Spec
 tests = do
+    describe "development live-reload URL" do
+        it "routes public dev livereload through the HTTPS tunnel without changing localhost" do
+            let localLiveReloadUrl = "ws://localhost:8013"
+            developmentLiveReloadWebsocketUrlForHost localLiveReloadUrl (Just "dev.bepis.lol")
+                `shouldBe` "wss://dev.bepis.lol/__ihp-livereload"
+            developmentLiveReloadWebsocketUrlForHost localLiveReloadUrl (Just "localhost:8000")
+                `shouldBe` localLiveReloadUrl
+
     describe "boundary utility encodings" do
         it "retains lowercase SHA-256 opaque-token encoding" do
             hashOpaqueToken "abc"

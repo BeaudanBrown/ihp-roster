@@ -32,11 +32,10 @@ import Web.Types
 tests :: Spec
 tests = aroundAll withDatabaseTestContext do
     describe "RosterWeeksController direct read-model integration" do
-        it "renders full-page and fragment roster reads through the direct read model" $ withContext do
-            withEnvironmentVariable "IHP_ROSTER_PROFILING" (Just "1") do
-                withCleanDb do
-                    BaselineRoster { brVenue, brManager, brRosterDay } <- createBaselineRoster
-
+        it "renders direct roster reads and mutates lanes on the anchor-date window" $ withContext do
+            withCleanDb do
+                BaselineRoster { brVenue, brManager, brRosterDay } <- createBaselineRoster
+                withEnvironmentVariable "IHP_ROSTER_PROFILING" (Just "1") do
                     coldPage <- withUserAndCurrentVenue brManager brVenue.id do
                         callAction (ShowRosterWindowAction (tshow (testAnchorForOffset 0)))
                     warmPage <- withUserAndCurrentVenue brManager brVenue.id do
@@ -160,6 +159,46 @@ tests = aroundAll withDatabaseTestContext do
 
                     bodyText <- cs . LByteString.unpack <$> responseBody contentFragment
                     bodyText `shouldContain` "data-roster-row"
+                    coldPage `responseBodyShouldContain` "Mon 06/01"
+                    coldPage `responseBodyShouldContain` "Sun 12/01"
+                    coldPage `responseBodyShouldContain` "&quot;windowStartDate&quot;:&quot;2025-01-06&quot;"
+                    coldPage `responseBodyShouldContain` "&quot;windowEndDate&quot;:&quot;2025-01-13&quot;"
+                    contentFragment `responseBodyShouldContain` "Mon 06/01"
+                    contentFragment `responseBodyShouldContain` "Sun 12/01"
+
+                timelineFragment <- withUserAndCurrentVenue brManager brVenue.id do
+                    callAction (ShowRosterDayTimelineContentFragmentAction (tshow (testAnchorForOffset 0)) brRosterDay.id)
+                timelineFragment `responseStatusShouldBe` status200
+                timelineFragment `responseBodyShouldContain` "data-roster-day-timeline=\"true\""
+
+                venueConfig <- query @VenueConfig
+                    |> filterWhere (#venueId, unpackId brVenue.id)
+                    |> fetchOne
+                mutationResponse <- withPasskeyVerifiedUserAndCurrentVenue brManager brVenue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams
+                            CreateRosterWeekSlotDefinitionAction
+                            [ ("anchorDate", cs (show (testAnchorForOffset 0)))
+                            , ("rosterGroupId", cs (show brRosterDay.rosterGroupId))
+                            , ("rosterCalendarRevision", cs (show venueConfig.rosterCalendarRevision))
+                            , ("name", "Explicit window lane")
+                            ]
+                mutationResponse `responseStatusShouldBe` status200
+                let triggerHeader = cs <$> lookup "HX-Trigger" (responseHeaders mutationResponse)
+                triggerHeader `shouldSatisfy` maybe False (Text.isInfixOf "\"windowStartDate\":\"2025-01-06\"")
+                triggerHeader `shouldSatisfy` maybe True (not . Text.isInfixOf "2024-12-31")
+                mutatedDays <- query @RosterDay
+                    |> filterWhere (#venueId, unpackId brVenue.id)
+                    |> filterWhere (#rosterGroupId, brRosterDay.rosterGroupId)
+                    |> orderByAsc #operationalDate
+                    |> fetch
+                map (.operationalDate) mutatedDays `shouldBe` map (\dayIndex -> addDays dayIndex (testAnchorForOffset 0)) [0 .. 6]
+                explicitLanes <- query @RosterLane
+                    |> filterWhereIn (#rosterDayId, map (unpackId . (.id)) mutatedDays)
+                    |> filterWhere (#name, "Explicit window lane")
+                    |> filterWhere (#deletedAt, Nothing)
+                    |> fetch
+                length explicitLanes `shouldBe` 7
 
         it "defers layout navigation context for worker, manager, owner, founder, and impersonated founder fragments" $ withContext do
             withEnvironmentVariable "IHP_ROSTER_PROFILING" (Just "1") do
@@ -308,61 +347,6 @@ tests = aroundAll withDatabaseTestContext do
                         callAction (ShowRosterSettingsFragmentAction (tshow (testAnchorForOffset 0)))
                     settings `responseStatusShouldBe` status200
                     settings `responseBodyShouldContain` "Email roster"
-
-        it "keeps reads and lane mutations on the anchor-date window" $ withContext do
-            withCleanDb do
-                BaselineRoster { brVenue, brManager, brRosterDay } <- createBaselineRoster
-                venueConfig <- query @VenueConfig
-                    |> filterWhere (#venueId, unpackId brVenue.id)
-                    |> fetchOne
-                fullPage <- withUserAndCurrentVenue brManager brVenue.id do
-                    callAction (ShowRosterWindowAction (tshow (testAnchorForOffset 0)))
-                contentFragment <- withUserAndCurrentVenue brManager brVenue.id do
-                    callAction (ShowRosterWeekContentFragmentAction (tshow (testAnchorForOffset 0)))
-                rowFragment <- withUserAndCurrentVenue brManager brVenue.id do
-                    callAction (ShowRosterWeekRowFragmentAction (tshow (testAnchorForOffset 0)) brRosterDay.id 0)
-                dayFragment <- withUserAndCurrentVenue brManager brVenue.id do
-                    callAction (ShowRosterWeekDaySectionFragmentAction (tshow (testAnchorForOffset 0)) brRosterDay.id)
-                timelineFragment <- withUserAndCurrentVenue brManager brVenue.id do
-                    callAction (ShowRosterDayTimelineContentFragmentAction (tshow (testAnchorForOffset 0)) brRosterDay.id)
-                staffPanel <- withUserAndCurrentVenue brManager brVenue.id do
-                    callAction (ShowRosterWeekStaffPanelFragmentAction (tshow (testAnchorForOffset 0)))
-
-                forM_ [fullPage, contentFragment, rowFragment, dayFragment, timelineFragment, staffPanel] \response ->
-                    response `responseStatusShouldBe` status200
-                fullPage `responseBodyShouldContain` "Mon 06/01"
-                fullPage `responseBodyShouldContain` "Sun 12/01"
-                fullPage `responseBodyShouldContain` "&quot;windowStartDate&quot;:&quot;2025-01-06&quot;"
-                fullPage `responseBodyShouldContain` "&quot;windowEndDate&quot;:&quot;2025-01-13&quot;"
-                contentFragment `responseBodyShouldContain` "Mon 06/01"
-                contentFragment `responseBodyShouldContain` "Sun 12/01"
-                timelineFragment `responseBodyShouldContain` "data-roster-day-timeline=\"true\""
-
-                mutationResponse <- withPasskeyVerifiedUserAndCurrentVenue brManager brVenue.id do
-                    withRequestHeaders [("HX-Request", "true")] do
-                        callActionWithParams
-                            CreateRosterWeekSlotDefinitionAction
-                            [ ("anchorDate", cs (show (testAnchorForOffset 0)))
-                            , ("rosterGroupId", cs (show brRosterDay.rosterGroupId))
-                            , ("rosterCalendarRevision", cs (show venueConfig.rosterCalendarRevision))
-                            , ("name", "Explicit window lane")
-                            ]
-                mutationResponse `responseStatusShouldBe` status200
-                let triggerHeader = cs <$> lookup "HX-Trigger" (responseHeaders mutationResponse)
-                triggerHeader `shouldSatisfy` maybe False (Text.isInfixOf "\"windowStartDate\":\"2025-01-06\"")
-                triggerHeader `shouldSatisfy` maybe True (not . Text.isInfixOf "2024-12-31")
-                mutatedDays <- query @RosterDay
-                    |> filterWhere (#venueId, unpackId brVenue.id)
-                    |> filterWhere (#rosterGroupId, brRosterDay.rosterGroupId)
-                    |> orderByAsc #operationalDate
-                    |> fetch
-                map (.operationalDate) mutatedDays `shouldBe` map (\dayIndex -> addDays dayIndex (testAnchorForOffset 0)) [0 .. 6]
-                explicitLanes <- query @RosterLane
-                    |> filterWhereIn (#rosterDayId, map (unpackId . (.id)) mutatedDays)
-                    |> filterWhere (#name, "Explicit window lane")
-                    |> filterWhere (#deletedAt, Nothing)
-                    |> fetch
-                length explicitLanes `shouldBe` 7
 
         it "keeps slot mutation actor refresh separate from passive direct refetch" $ withContext do
             withEnvironmentVariable "IHP_ROSTER_PROFILING" (Just "1") do
