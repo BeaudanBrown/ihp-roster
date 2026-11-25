@@ -812,11 +812,8 @@ renderFrontendSurfaceMountConfigTypes surfaces =
     renderFrontendSurfaceSupportSchemas
         <> [ "// FrontendSurface mount metadata is an exact surface-discriminated local envelope."
            , "// Executable URL/target/protection values exist only on these local fragment descriptors."
-           , "type MountedFragmentFields = " <> recordType Mounted.fields <> ";"
-           , "function isMountedFragmentFields(value: unknown): value is MountedFragmentFields {"
-           , "    return " <> recordGuardExpression Mounted.fields <> " && value.targetId.length > 0 && value.url.length > 0;"
-           , "}"
            ]
+        <> mountedFragmentHelpers
         <> concatMap renderFrontendSurfaceMountedFragmentConfig surfaces
         <> concatMap renderFrontendSurfaceMountConfig surfaces
         <> [ "export type FrontendSurfaceMountedFragmentConfig =" ]
@@ -824,6 +821,16 @@ renderFrontendSurfaceMountConfigTypes surfaces =
         <> [ "export type FrontendSurfaceMountConfig =" ]
         <> renderNamedUnion (fmap frontendSurfaceMountConfigName surfaces)
         <> renderInboundCodec "FrontendSurfaceMountConfig" (orExpression ["is" <> frontendSurfaceMountConfigName surface <> "(value)" | surface <- surfaces])
+
+  where
+    mountedFragmentHelpers
+        | null surfaces = []
+        | otherwise =
+            [ "type MountedFragmentFields = " <> recordType Mounted.fields <> ";"
+            , "function isMountedFragmentFields(value: unknown): value is MountedFragmentFields {"
+            , "    return " <> recordGuardExpression Mounted.fields <> " && value.targetId.length > 0 && value.url.length > 0;"
+            , "}"
+            ]
 
 renderFrontendSurfaceMountedFragmentConfig :: SurfaceIR -> [Text]
 renderFrontendSurfaceMountedFragmentConfig surface =
