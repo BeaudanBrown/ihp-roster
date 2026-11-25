@@ -1,3 +1,4 @@
+import { ownedElements } from "../shared/dom";
 import {
     isRosterColumnEditingState,
     rosterColumnEditDoneDomAttr,
@@ -53,10 +54,6 @@ function closestEditor(target: Element): Element | null {
     return target.closest(editorSelector);
 }
 
-function ownedControls(editor: Element, selector: string): Element[] {
-    return Array.from(editor.querySelectorAll(selector)).filter((control) => closestEditor(control) === editor);
-}
-
 function stateFor(editor: Element, report: RosterColumnEditDiagnosticReporter): RosterColumnEditingState | null {
     if (editor.getAttribute(rosterColumnEditorDomAttr) !== "true") {
         report(diagnostic(editor, "invalid-editor-role", "Roster column editor role must equal true"));
@@ -87,8 +84,8 @@ export function createRosterColumnEditController(
         const state = stateFor(editor, report);
         if (!state) return false;
         const active = state === rosterColumnEditingStates.active;
-        const starts = ownedControls(editor, startSelector);
-        const doneControls = ownedControls(editor, doneSelector);
+        const starts = ownedElements(editor, rosterColumnEditorDomAttr, rosterColumnEditStartDomAttr);
+        const doneControls = ownedElements(editor, rosterColumnEditorDomAttr, rosterColumnEditDoneDomAttr);
         const invalidStarts = starts.filter((start) => start.getAttribute(rosterColumnEditStartDomAttr) !== "true");
         const invalidDoneControls = doneControls.filter((done) => done.getAttribute(rosterColumnEditDoneDomAttr) !== "true");
         invalidStarts.forEach((start) => {

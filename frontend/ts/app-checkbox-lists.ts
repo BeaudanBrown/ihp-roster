@@ -1,3 +1,4 @@
+import { ownedElements } from './shared/dom';
 import {
     checkboxListRootDomAttr,
     checkboxListGroupDomAttr,
@@ -16,8 +17,8 @@ import {
 export function updateCheckboxList(target: Element): void {
     const root = target.closest(`[${checkboxListRootDomAttr}]`);
     if (!(root instanceof HTMLFormElement)) return;
-    const owns = (element: Element) => element.closest(`[${checkboxListRootDomAttr}]`) === root;
-    const itemElements = Array.from(root.querySelectorAll(`[${checkboxListItemDomAttr}]`)).filter(owns);
+    const owned = (attribute: string) => ownedElements(root, checkboxListRootDomAttr, attribute);
+    const itemElements = owned(checkboxListItemDomAttr);
     const items: Array<{ input: HTMLInputElement; weight: number }> = [];
     for (const element of itemElements) {
         if (!(element instanceof HTMLInputElement) || element.type !== 'checkbox') return;
@@ -27,16 +28,16 @@ export function updateCheckboxList(target: Element): void {
         if (!Number.isFinite(weight) || weight < 0) return;
         items.push({ input: element, weight });
     }
-    const groupElements = Array.from(root.querySelectorAll(`[${checkboxListGroupToggleDomAttr}]`)).filter(owns);
+    const groupElements = owned(checkboxListGroupToggleDomAttr);
     const groups: Array<{ input: HTMLInputElement; items: typeof items }> = [];
     for (const element of groupElements) {
         if (!(element instanceof HTMLInputElement) || element.type !== 'checkbox') return;
         const group = element.closest(`[${checkboxListGroupDomAttr}]`);
-        if (group === null || !owns(group)) return;
+        if (group === null || group.closest(`[${checkboxListRootDomAttr}]`) !== root) return;
         groups.push({ input: element, items: items.filter(item => item.input.closest(`[${checkboxListGroupDomAttr}]`) === group) });
     }
-    const counts = Array.from(root.querySelectorAll(`[${checkboxListCountDomAttr}]`)).filter(owns);
-    const totals = Array.from(root.querySelectorAll(`[${checkboxListTotalDomAttr}]`)).filter(owns);
+    const counts = owned(checkboxListCountDomAttr);
+    const totals = owned(checkboxListTotalDomAttr);
     if (!counts.every(element => element instanceof HTMLOutputElement)
         || !totals.every(element => element instanceof HTMLOutputElement)) return;
 

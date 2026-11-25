@@ -1,3 +1,4 @@
+import { ownedElements } from "./shared/dom";
 import {
     xeroCandidateFilterCandidateDomAttr,
     xeroCandidateFilterConfigDomAttr,
@@ -76,12 +77,6 @@ export function fuzzyIncludes(haystack: string, query: string): boolean {
     return true;
 }
 
-function ownedElements<T extends Element>(root: HTMLElement, attribute: string): T[] {
-    const rootSelector = roleSelector(xeroCandidateFilterRootDomAttr);
-    return Array.from(root.querySelectorAll<T>(roleSelector(attribute)))
-        .filter((element) => element.closest(rootSelector) === root);
-}
-
 function readXeroCandidateFilterControl(
     input: HTMLInputElement,
     report: XeroCandidateFilterDiagnosticReporter,
@@ -95,7 +90,7 @@ function readXeroCandidateFilterControl(
         report(diagnostic(root, "invalid-root-role", "Candidate-filter root role must equal true"));
         return null;
     }
-    const searches = ownedElements<Element>(root, xeroCandidateFilterSearchDomAttr);
+    const searches = ownedElements(root, xeroCandidateFilterRootDomAttr, xeroCandidateFilterSearchDomAttr);
     if (searches.length !== 1 || searches[0] !== input) {
         report(diagnostic(
             root,
@@ -110,7 +105,7 @@ function readXeroCandidateFilterControl(
     }
 
     const candidates: XeroCandidateFilterRenderedCandidate[] = [];
-    for (const element of ownedElements<HTMLElement>(root, xeroCandidateFilterCandidateDomAttr)) {
+    for (const element of ownedElements<HTMLElement>(root, xeroCandidateFilterRootDomAttr, xeroCandidateFilterCandidateDomAttr)) {
         if (element.getAttribute(xeroCandidateFilterCandidateDomAttr) !== "true") {
             report(diagnostic(element, "invalid-candidate-role", "Candidate role must equal true"));
             return null;
@@ -133,7 +128,7 @@ function readXeroCandidateFilterControl(
         }
     }
 
-    const emptyStates = ownedElements<HTMLElement>(root, xeroCandidateFilterEmptyDomAttr);
+    const emptyStates = ownedElements<HTMLElement>(root, xeroCandidateFilterRootDomAttr, xeroCandidateFilterEmptyDomAttr);
     for (const emptyState of emptyStates) {
         if (emptyState.getAttribute(xeroCandidateFilterEmptyDomAttr) !== "true") {
             report(diagnostic(emptyState, "invalid-empty-role", "Candidate-filter empty role must equal true"));

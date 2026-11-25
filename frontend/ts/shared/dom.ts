@@ -24,6 +24,12 @@ export function rootFromTarget(target: unknown, fallback: DomRoot = document): D
     return isDomRoot(target) ? target : fallback;
 }
 
+export function ownedElements<T extends Element = Element>(root: Element, rootAttr: string, itemAttr: string): T[] {
+    const rootSelector = `[${rootAttr}]`;
+    return Array.from(root.querySelectorAll<T>(`[${itemAttr}]`))
+        .filter(element => element.closest(rootSelector) === root);
+}
+
 export function closestHTMLElement(target: unknown, selector: string): HTMLElement | null {
     if (!isElement(target)) return null;
     const element = target.closest(selector);

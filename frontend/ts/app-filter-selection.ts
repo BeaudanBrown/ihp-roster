@@ -1,3 +1,4 @@
+import { ownedElements } from './shared/dom';
 import {
     filterSelectionSectionDomAttr,
     filterSelectionItemDomAttr,
@@ -11,19 +12,18 @@ import {
 export function updateFilterSelection(target: Element): void {
     const section = target.closest(`[${filterSelectionSectionDomAttr}]`);
     if (!(section instanceof HTMLElement)) return;
-    const owned = (selector: string) => Array.from(section.querySelectorAll(selector))
-        .filter(element => element.closest(`[${filterSelectionSectionDomAttr}]`) === section);
-    const items = owned(`[${filterSelectionItemDomAttr}]`);
+    const owned = (attribute: string) => ownedElements(section, filterSelectionSectionDomAttr, attribute);
+    const items = owned(filterSelectionItemDomAttr);
     if (!items.every((item): item is HTMLInputElement => item instanceof HTMLInputElement && item.type === 'checkbox')) return;
     if (target.hasAttribute(filterSelectionClearDomAttr)) {
         for (const item of items) item.checked = false;
     }
     const count = items.filter(item => item.checked).length;
-    for (const element of owned(`[${filterSelectionCountDomAttr}]`)) element.textContent = String(count);
-    for (const element of owned(`[${filterSelectionAllDomAttr}]`)) {
+    for (const element of owned(filterSelectionCountDomAttr)) element.textContent = String(count);
+    for (const element of owned(filterSelectionAllDomAttr)) {
         if (element instanceof HTMLElement) element.hidden = count !== 0;
     }
-    for (const element of owned(`[${filterSelectionSelectedDomAttr}]`)) {
+    for (const element of owned(filterSelectionSelectedDomAttr)) {
         if (element instanceof HTMLElement) element.hidden = count === 0;
     }
 }

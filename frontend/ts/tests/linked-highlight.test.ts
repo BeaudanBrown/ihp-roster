@@ -74,6 +74,27 @@ test("linked highlighting applies closed source/member/order effects inside one 
     assertEqual(first.classList.contains("is-linked-highlight-member"), false);
 });
 
+test("linked highlights stay inside the nearest mount when nested mounts share membership keys", () => {
+    const controller = createLinkedHighlightController();
+    const outer = rosterMount();
+    const inner = outer.append(rosterMount());
+    const source = (mount: MiniElement) => mount.append(new MiniElement({ [rosterStaffHighlightSourceDomAttr]: "staff:a" }));
+    const member = (mount: MiniElement) => mount.append(new MiniElement({ [rosterStaffHighlightMemberDomAttr]: "staff:a" }));
+    const outerSource = source(outer);
+    const innerSource = source(inner);
+    const outerMember = member(outer);
+    const innerMember = member(inner);
+
+    controller.focusEntered(innerSource as unknown as Element);
+    assertEqual(innerMember.classList.contains("is-linked-highlight-member"), true);
+    assertEqual(outerMember.classList.contains("is-linked-highlight-member"), false);
+
+    controller.focusEntered(outerSource as unknown as Element);
+    controller.focusLeft(outerSource as unknown as Element, null);
+    assertEqual(outerMember.classList.contains("is-linked-highlight-member"), false);
+    assertEqual(innerMember.classList.contains("is-linked-highlight-member"), true);
+});
+
 test("Roster own live-shift default yields to hover and pin then restores deterministically", () => {
     const controller = createLinkedHighlightController();
     const mount = rosterMount();

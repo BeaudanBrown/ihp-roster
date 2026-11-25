@@ -1,10 +1,17 @@
 import {
     FrontendSurfaceLinkedHighlightRegistry,
-    isFrontendSurfaceName,
     surfaceDomAttr,
     type FrontendSurfaceLinkedHighlightDefinition,
     type FrontendSurfaceLinkedHighlightEffect,
 } from "../generated/contracts";
+import {
+    closestOwnedSurfaceRole,
+    closestSurfaceMount,
+    isSurfaceElementLike,
+    ownedSurfaceRoleElements,
+    surfaceDefinitionsForMount,
+    type SurfaceElementLike,
+} from "../shared/surface-mount";
 import { assertNever } from "../shared/exhaustive";
 import { onAppPageReady } from "../shared/lifecycle";
 
@@ -19,21 +26,7 @@ const effectClasses = [
     lastMemberHighlightClass,
 ] as const;
 
-type ElementLike = {
-    classList: {
-        add: (...classNames: string[]) => void;
-        remove: (...classNames: string[]) => void;
-    };
-    getAttribute: (name: string) => string | null;
-    setAttribute: (name: string, value: string) => void;
-    closest: (selector: string) => Element | null;
-    querySelectorAll: (selector: string) => Iterable<Element>;
-    click?: () => void;
-};
-
-type QueryRootLike = {
-    querySelectorAll: (selector: string) => Iterable<Element>;
-};
+type HighlightElement = SurfaceElementLike & { classList: Pick<DOMTokenList, "add" | "remove"> };
 
 type HighlightState = {
     hoverKey: string | null;
@@ -42,16 +35,15 @@ type HighlightState = {
 };
 
 type SourceContext = {
-    mount: ElementLike;
+    mount: SurfaceElementLike;
     definition: FrontendSurfaceLinkedHighlightDefinition;
-    source: ElementLike;
+    source: SurfaceElementLike;
     membershipKey: string;
 };
 
 type PinContext = {
-    mount: ElementLike;
+    mount: SurfaceElementLike;
     definition: FrontendSurfaceLinkedHighlightDefinition;
-    pin: ElementLike;
     membershipKey: string;
 };
 
@@ -76,13 +68,13 @@ export type LinkedHighlightController = {
 };
 
 export function createLinkedHighlightController(options: LinkedHighlightControllerOptions = {}): LinkedHighlightController {
-    const statesByMount = new WeakMap<object, Map<string, HighlightState>>();
+    const statesByMount = new WeakMap<SurfaceElementLike, Map<string, HighlightState>>();
 
-    function stateFor(mount: ElementLike, definition: FrontendSurfaceLinkedHighlightDefinition): HighlightState {
-        let mountStates = statesByMount.get(mount as object);
+    function stateFor(mount: SurfaceElementLike, definition: FrontendSurfaceLinkedHighlightDefinition): HighlightState {
+        let mountStates = statesByMount.get(mount);
         if (!mountStates) {
             mountStates = new Map();
-            statesByMount.set(mount as object, mountStates);
+            statesByMount.set(mount, mountStates);
         }
 
         let state = mountStates.get(definition.name);
@@ -153,18 +145,17 @@ export function createLinkedHighlightController(options: LinkedHighlightControll
 
     function activateKeyboard(target: Element, key: string): boolean {
         const context = sourceContext(target);
-        if (!context || context.source !== (target as unknown as ElementLike)) return false;
+        if (!context || context.source !== target) return false;
         if (!context.definition.activations.includes("keyboard")) return false;
         if (key !== "Enter" && key !== " ") return false;
 
-        context.source.click?.();
+        if ("click" in context.source && typeof context.source.click === "function") context.source.click();
         return true;
     }
 
     function reconcile(root: Document | Element): void {
-        const queryRoot = root as unknown as QueryRootLike;
-        const mounts = Array.from(queryRoot.querySelectorAll(`[${surfaceDomAttr}]`)).filter(isElementLike) as unknown as ElementLike[];
-        if (isElementLike(root) && root.getAttribute(surfaceDomAttr) !== null) mounts.unshift(root as unknown as ElementLike);
+        const mounts: SurfaceElementLike[] = Array.from(root.querySelectorAll(`[${surfaceDomAttr}]`)).filter(isSurfaceElementLike);
+        if (isSurfaceElementLike(root) && root.getAttribute(surfaceDomAttr) !== null) mounts.unshift(root);
 
         for (const mount of mounts) {
             for (const definition of definitionsForMount(mount)) {
@@ -186,7 +177,7 @@ export function createLinkedHighlightController(options: LinkedHighlightControll
         }
     }
 
-    function refreshMount(mount: ElementLike): void {
+    function refreshMount(mount: SurfaceElementLike): void {
         const definitions = definitionsForMount(mount);
         clearEffectClasses(mount);
 
@@ -210,12 +201,12 @@ export function createLinkedHighlightController(options: LinkedHighlightControll
 }
 
 function sourceContext(target: unknown): SourceContext | null {
-    if (!isElementLike(target)) return null;
+    if (!isSurfaceElementLike(target)) return null;
     const mount = closestSurfaceMount(target);
     if (!mount) return null;
 
     for (const definition of definitionsForMount(mount)) {
-        const source = closestOwnedRole(target, mount, definition.sourceRoleAttribute);
+        const source = closestOwnedSurfaceRole(target, mount, definition.sourceRoleAttribute);
         const membershipKey = source?.getAttribute(definition.sourceRoleAttribute) ?? "";
         if (source && membershipKey !== "") return { mount, definition, source, membershipKey };
     }
@@ -223,66 +214,52 @@ function sourceContext(target: unknown): SourceContext | null {
 }
 
 function pinContext(target: unknown): PinContext | null {
-    if (!isElementLike(target)) return null;
+    if (!isSurfaceElementLike(target)) return null;
     const mount = closestSurfaceMount(target);
     if (!mount) return null;
 
     for (const definition of definitionsForMount(mount)) {
         if (!definition.pinRoleAttribute) continue;
-        const pin = closestOwnedRole(target, mount, definition.pinRoleAttribute);
+        const pin = closestOwnedSurfaceRole(target, mount, definition.pinRoleAttribute);
         const membershipKey = pin?.getAttribute(definition.pinRoleAttribute) ?? "";
-        if (pin && membershipKey !== "") return { mount, definition, pin, membershipKey };
+        if (pin && membershipKey !== "") return { mount, definition, membershipKey };
     }
     return null;
 }
 
 function relatedSourceMatches(context: SourceContext, relatedTarget: Element | null): boolean {
-    if (!relatedTarget || !isElementLike(relatedTarget)) return false;
-    const relatedSource = closestOwnedRole(relatedTarget, context.mount, context.definition.sourceRoleAttribute);
+    if (!relatedTarget || !isSurfaceElementLike(relatedTarget)) return false;
+    const relatedSource = closestOwnedSurfaceRole(relatedTarget, context.mount, context.definition.sourceRoleAttribute);
     return relatedSource?.getAttribute(context.definition.sourceRoleAttribute) === context.membershipKey;
 }
 
-function closestOwnedRole(target: ElementLike, mount: ElementLike, attribute: string): ElementLike | null {
-    const candidate = target.closest(`[${attribute}]`);
-    if (!isElementLike(candidate)) return null;
-    return closestSurfaceMount(candidate) === mount ? candidate : null;
+function definitionsForMount(mount: SurfaceElementLike): ReadonlyArray<FrontendSurfaceLinkedHighlightDefinition> {
+    return surfaceDefinitionsForMount(mount, FrontendSurfaceLinkedHighlightRegistry);
 }
 
-function closestSurfaceMount(target: ElementLike): ElementLike | null {
-    const mount = target.closest(`[${surfaceDomAttr}]`);
-    return isElementLike(mount) ? mount : null;
-}
-
-function definitionsForMount(mount: ElementLike): ReadonlyArray<FrontendSurfaceLinkedHighlightDefinition> {
-    const surface = mount.getAttribute(surfaceDomAttr);
-    return isFrontendSurfaceName(surface) ? FrontendSurfaceLinkedHighlightRegistry[surface] : [];
-}
-
-function defaultKeyFor(mount: ElementLike, definition: FrontendSurfaceLinkedHighlightDefinition): string | null {
+function defaultKeyFor(mount: SurfaceElementLike, definition: FrontendSurfaceLinkedHighlightDefinition): string | null {
     if (!definition.defaultRoleAttribute || !definition.activations.includes("default")) return null;
-    const defaultOwner = Array.from(mount.querySelectorAll(`[${definition.defaultRoleAttribute}]`))
-        .filter(isElementLike)
-        .find((element) => closestSurfaceMount(element) === mount);
+    const [defaultOwner] = ownedSurfaceRoleElements(mount, mount, definition.defaultRoleAttribute);
     const defaultKey = defaultOwner?.getAttribute(definition.defaultRoleAttribute) ?? "";
     return defaultKey === "" ? null : defaultKey;
 }
 
-function sourceExists(mount: ElementLike, definition: FrontendSurfaceLinkedHighlightDefinition, membershipKey: string): boolean {
+function sourceExists(mount: SurfaceElementLike, definition: FrontendSurfaceLinkedHighlightDefinition, membershipKey: string): boolean {
     return elementsForKey(mount, definition.sourceRoleAttribute, membershipKey).length > 0;
 }
 
-function clearEffectClasses(mount: ElementLike): void {
-    const highlightedElements = new Set<ElementLike>();
+function clearEffectClasses(mount: SurfaceElementLike): void {
+    const highlightedElements = new Set<HighlightElement>();
     for (const className of effectClasses) {
         Array.from(mount.querySelectorAll(`.${className}`))
-            .filter(isElementLike)
+            .filter(isHighlightElement)
             .filter((element) => closestSurfaceMount(element) === mount)
             .forEach((element) => highlightedElements.add(element));
     }
     highlightedElements.forEach((element) => element.classList.remove(...effectClasses));
 }
 
-function applyEffects(mount: ElementLike, definition: FrontendSurfaceLinkedHighlightDefinition, membershipKey: string): void {
+function applyEffects(mount: SurfaceElementLike, definition: FrontendSurfaceLinkedHighlightDefinition, membershipKey: string): void {
     const sources = elementsForKey(mount, definition.sourceRoleAttribute, membershipKey);
     const members = elementsForKey(mount, definition.memberRoleAttribute, membershipKey);
 
@@ -294,8 +271,8 @@ function applyEffects(mount: ElementLike, definition: FrontendSurfaceLinkedHighl
 function applyEffect(
     effect: FrontendSurfaceLinkedHighlightEffect,
     definition: FrontendSurfaceLinkedHighlightDefinition,
-    sources: ElementLike[],
-    members: ElementLike[],
+    sources: HighlightElement[],
+    members: HighlightElement[],
 ): void {
     switch (effect) {
         case "matching-source":
@@ -312,9 +289,9 @@ function applyEffect(
     }
 }
 
-function markOrderedMemberBounds(definition: FrontendSurfaceLinkedHighlightDefinition, members: ElementLike[]): void {
+function markOrderedMemberBounds(definition: FrontendSurfaceLinkedHighlightDefinition, members: HighlightElement[]): void {
     if (!definition.orderStateAttribute) return;
-    const membersByOrderKey = new Map<string, ElementLike[]>();
+    const membersByOrderKey = new Map<string, HighlightElement[]>();
 
     for (const member of members) {
         const orderKey = member.getAttribute(definition.orderStateAttribute);
@@ -330,32 +307,21 @@ function markOrderedMemberBounds(definition: FrontendSurfaceLinkedHighlightDefin
     }
 }
 
-function syncPinControls(mount: ElementLike, definition: FrontendSurfaceLinkedHighlightDefinition, pinnedKey: string | null): void {
+function syncPinControls(mount: SurfaceElementLike, definition: FrontendSurfaceLinkedHighlightDefinition, pinnedKey: string | null): void {
     if (!definition.pinRoleAttribute) return;
-    for (const pin of ownedRoleElements(mount, definition.pinRoleAttribute)) {
+    for (const pin of ownedSurfaceRoleElements(mount, mount, definition.pinRoleAttribute)) {
         pin.setAttribute("aria-pressed", pin.getAttribute(definition.pinRoleAttribute) === pinnedKey ? "true" : "false");
     }
 }
 
-function elementsForKey(mount: ElementLike, attribute: string, membershipKey: string): ElementLike[] {
-    return ownedRoleElements(mount, attribute)
+function elementsForKey(mount: SurfaceElementLike, attribute: string, membershipKey: string): HighlightElement[] {
+    return ownedSurfaceRoleElements(mount, mount, attribute)
+        .filter(isHighlightElement)
         .filter((element) => element.getAttribute(attribute) === membershipKey);
 }
 
-function ownedRoleElements(mount: ElementLike, attribute: string): ElementLike[] {
-    return Array.from(mount.querySelectorAll(`[${attribute}]`))
-        .filter(isElementLike)
-        .filter((element) => closestSurfaceMount(element) === mount);
-}
-
-function isElementLike(value: unknown): value is ElementLike {
-    if (value === null || typeof value !== "object") return false;
-    const candidate = value as Partial<ElementLike>;
-    return Boolean(candidate.classList)
-        && typeof candidate.getAttribute === "function"
-        && typeof candidate.setAttribute === "function"
-        && typeof candidate.closest === "function"
-        && typeof candidate.querySelectorAll === "function";
+function isHighlightElement(value: unknown): value is HighlightElement {
+    return isSurfaceElementLike(value) && "classList" in value && Boolean(value.classList);
 }
 
 let browserRuntimeEnabled = false;
@@ -393,5 +359,5 @@ export function enableFrontendSurfaceLinkedHighlight(options: LinkedHighlightCon
 }
 
 function relatedElement(event: MouseEvent | FocusEvent): Element | null {
-    return isElementLike(event.relatedTarget) ? event.relatedTarget as unknown as Element : null;
+    return isSurfaceElementLike(event.relatedTarget) ? event.relatedTarget as unknown as Element : null;
 }

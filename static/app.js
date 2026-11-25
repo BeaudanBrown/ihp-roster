@@ -939,6 +939,10 @@
   function rootFromTarget(target, fallback = document) {
     return isDomRoot(target) ? target : fallback;
   }
+  function ownedElements(root, rootAttr, itemAttr) {
+    const rootSelector = `[${rootAttr}]`;
+    return Array.from(root.querySelectorAll(`[${itemAttr}]`)).filter((element) => element.closest(rootSelector) === root);
+  }
   function closestHTMLElement(target, selector2) {
     if (!isElement(target)) return null;
     const element = target.closest(selector2);
@@ -1534,7 +1538,7 @@
     if (root instanceof HTMLElement && root.matches(selector2)) roots.unshift(root);
     return roots;
   }
-  function ownedElements(root, attribute) {
+  function ownedElements2(root, attribute) {
     return Array.from(root.querySelectorAll(roleSelector(attribute))).filter((element) => element.closest(passkeyFlowSelector) === root);
   }
   function roleIsTrue(element, attribute) {
@@ -1580,7 +1584,7 @@
     return true;
   }
   function readAction(root, report) {
-    const actions = ownedElements(root, passkeyActionButtonDomAttr);
+    const actions = ownedElements2(root, passkeyActionButtonDomAttr);
     if (actions.length !== 1 || !(actions[0] instanceof HTMLButtonElement) || !roleIsTrue(actions[0], passkeyActionButtonDomAttr)) {
       report(diagnostic(root, "invalid-action-relationship", "Passkey login or registration requires one local generated action button"));
       return null;
@@ -1588,7 +1592,7 @@
     return actions[0];
   }
   function readStatus(root, config, expectsRecovery, report) {
-    const messages = ownedElements(root, passkeyStatusDomAttr).filter((element) => element.getAttribute(passkeyStatusDomAttr) === config.statusKey);
+    const messages = ownedElements2(root, passkeyStatusDomAttr).filter((element) => element.getAttribute(passkeyStatusDomAttr) === config.statusKey);
     if (messages.length !== 1) {
       report(diagnostic(root, "invalid-status-relationship", "Passkey flow requires one matching local generated status relationship"));
       return null;
@@ -1599,7 +1603,7 @@
       report(diagnostic(message, "invalid-status-relationship", "Passkey status must be inside its local native status region"));
       return null;
     }
-    const recoveries = ownedElements(root, passkeyRecoveryDomAttr).filter((element) => element.getAttribute(passkeyRecoveryDomAttr) === config.statusKey);
+    const recoveries = ownedElements2(root, passkeyRecoveryDomAttr).filter((element) => element.getAttribute(passkeyRecoveryDomAttr) === config.statusKey);
     if (recoveries.length !== (expectsRecovery ? 1 : 0)) {
       report(diagnostic(root, "invalid-recovery-relationship", `Passkey flow requires ${expectsRecovery ? 1 : 0} local recovery region(s)`));
       return null;
@@ -1640,7 +1644,7 @@
     const action = readAction(root, report);
     const status = readStatus(root, config, false, report);
     if (action === null || status === null) return null;
-    if (ownedElements(root, passkeyDeviceNameDomAttr).length !== 0) {
+    if (ownedElements2(root, passkeyDeviceNameDomAttr).length !== 0) {
       report(diagnostic(root, "invalid-device-name-relationship", "Passkey login must not contain a registration device-name role"));
       return null;
     }
@@ -1651,7 +1655,7 @@
   function readRegistrationControl(root, config, report) {
     const action = readAction(root, report);
     const status = readStatus(root, config, true, report);
-    const deviceNames = ownedElements(root, passkeyDeviceNameDomAttr);
+    const deviceNames = ownedElements2(root, passkeyDeviceNameDomAttr);
     if (deviceNames.length !== 1 || !(deviceNames[0] instanceof HTMLInputElement) || !roleIsTrue(deviceNames[0], passkeyDeviceNameDomAttr)) {
       report(diagnostic(root, "invalid-device-name-relationship", "Passkey registration requires one local generated device-name input"));
       return null;
@@ -1660,7 +1664,7 @@
     return { root, action, config, deviceName: deviceNames[0], status };
   }
   function readPromptControl(root, config, report) {
-    const dismissals = ownedElements(root, passkeyDismissalDomAttr);
+    const dismissals = ownedElements2(root, passkeyDismissalDomAttr);
     if (dismissals.length !== 1 || !(dismissals[0] instanceof HTMLButtonElement) || !roleIsTrue(dismissals[0], passkeyDismissalDomAttr)) {
       report(diagnostic(root, "invalid-dismissal-relationship", "Passkey setup prompt requires one local generated dismissal control"));
       return null;
@@ -4757,7 +4761,7 @@
     }
     return null;
   }
-  function ownedElements2(resolved, attribute) {
+  function ownedElements3(resolved, attribute) {
     return ownedSurfaceRoleElements(resolved.root, resolved.mount, attribute).filter((element) => closestOwnedSurfaceRole(element, resolved.mount, resolved.definition.rootRoleAttribute) === resolved.root);
   }
   function validateStructure(resolved, report) {
@@ -4770,7 +4774,7 @@
       [resolved.definition.panelRoleAttribute, "invalid-panel-role"]
     ];
     for (const [attribute, code] of required) {
-      const elements = ownedElements2(resolved, attribute);
+      const elements = ownedElements3(resolved, attribute);
       if (elements.length !== 1 || elements[0]?.getAttribute(attribute) !== "true") {
         report(diagnostic3(resolved.root, code, "Side-panel root must own exactly one generated region role"));
         return false;
@@ -4817,7 +4821,7 @@
   }
   function createSidePanelController(report = defaultDiagnosticReporter3) {
     function validatedToggles(resolved) {
-      const toggles = ownedElements2(resolved, resolved.definition.toggleRoleAttribute);
+      const toggles = ownedElements3(resolved, resolved.definition.toggleRoleAttribute);
       const validated = toggles.map((toggle2) => validateToggle(resolved, toggle2, report));
       return validated.some((toggle2) => toggle2 === null) ? null : validated;
     }
@@ -4937,9 +4941,9 @@
           defaultDiagnosticReporter3(diagnostic3(candidate, "invalid-shelf-state", "Shelf state is not declared by the Surface contract"));
           return [];
         }
-        const panels = ownedElements2(resolved, definition.panelRoleAttribute);
-        const contents = ownedElements2(resolved, definition.shelfRoleAttribute);
-        const bars = ownedElements2(resolved, definition.shelfToggleRoleAttribute);
+        const panels = ownedElements3(resolved, definition.panelRoleAttribute);
+        const contents = ownedElements3(resolved, definition.shelfRoleAttribute);
+        const bars = ownedElements3(resolved, definition.shelfToggleRoleAttribute);
         const panel = panels[0];
         const content = contents[0];
         const bar = bars[0];
@@ -6987,9 +6991,6 @@
   function closestEditor(target) {
     return target.closest(editorSelector);
   }
-  function ownedControls(editor, selector2) {
-    return Array.from(editor.querySelectorAll(selector2)).filter((control) => closestEditor(control) === editor);
-  }
   function stateFor2(editor, report) {
     if (editor.getAttribute(rosterColumnEditorDomAttr) !== "true") {
       report(diagnostic5(editor, "invalid-editor-role", "Roster column editor role must equal true"));
@@ -7014,8 +7015,8 @@
       const state = stateFor2(editor, report);
       if (!state) return false;
       const active = state === rosterColumnEditingStates.active;
-      const starts = ownedControls(editor, startSelector);
-      const doneControls = ownedControls(editor, doneSelector);
+      const starts = ownedElements(editor, rosterColumnEditorDomAttr, rosterColumnEditStartDomAttr);
+      const doneControls = ownedElements(editor, rosterColumnEditorDomAttr, rosterColumnEditDoneDomAttr);
       const invalidStarts = starts.filter((start2) => start2.getAttribute(rosterColumnEditStartDomAttr) !== "true");
       const invalidDoneControls = doneControls.filter((done) => done.getAttribute(rosterColumnEditDoneDomAttr) !== "true");
       invalidStarts.forEach((start2) => {
@@ -7176,13 +7177,12 @@
       if (!context || context.source !== target) return false;
       if (!context.definition.activations.includes("keyboard")) return false;
       if (key !== "Enter" && key !== " ") return false;
-      context.source.click?.();
+      if ("click" in context.source && typeof context.source.click === "function") context.source.click();
       return true;
     }
     function reconcile(root) {
-      const queryRoot = root;
-      const mounts = Array.from(queryRoot.querySelectorAll(`[${surfaceDomAttr}]`)).filter(isElementLike5);
-      if (isElementLike5(root) && root.getAttribute(surfaceDomAttr) !== null) mounts.unshift(root);
+      const mounts = Array.from(root.querySelectorAll(`[${surfaceDomAttr}]`)).filter(isSurfaceElementLike);
+      if (isSurfaceElementLike(root) && root.getAttribute(surfaceDomAttr) !== null) mounts.unshift(root);
       for (const mount2 of mounts) {
         for (const definition of definitionsForMount3(mount2)) {
           const state = stateFor3(mount2, definition);
@@ -7223,49 +7223,39 @@
     };
   }
   function sourceContext(target) {
-    if (!isElementLike5(target)) return null;
-    const mount2 = closestSurfaceMount2(target);
+    if (!isSurfaceElementLike(target)) return null;
+    const mount2 = closestSurfaceMount(target);
     if (!mount2) return null;
     for (const definition of definitionsForMount3(mount2)) {
-      const source = closestOwnedRole(target, mount2, definition.sourceRoleAttribute);
+      const source = closestOwnedSurfaceRole(target, mount2, definition.sourceRoleAttribute);
       const membershipKey = source?.getAttribute(definition.sourceRoleAttribute) ?? "";
       if (source && membershipKey !== "") return { mount: mount2, definition, source, membershipKey };
     }
     return null;
   }
   function pinContext(target) {
-    if (!isElementLike5(target)) return null;
-    const mount2 = closestSurfaceMount2(target);
+    if (!isSurfaceElementLike(target)) return null;
+    const mount2 = closestSurfaceMount(target);
     if (!mount2) return null;
     for (const definition of definitionsForMount3(mount2)) {
       if (!definition.pinRoleAttribute) continue;
-      const pin = closestOwnedRole(target, mount2, definition.pinRoleAttribute);
+      const pin = closestOwnedSurfaceRole(target, mount2, definition.pinRoleAttribute);
       const membershipKey = pin?.getAttribute(definition.pinRoleAttribute) ?? "";
-      if (pin && membershipKey !== "") return { mount: mount2, definition, pin, membershipKey };
+      if (pin && membershipKey !== "") return { mount: mount2, definition, membershipKey };
     }
     return null;
   }
   function relatedSourceMatches(context, relatedTarget) {
-    if (!relatedTarget || !isElementLike5(relatedTarget)) return false;
-    const relatedSource = closestOwnedRole(relatedTarget, context.mount, context.definition.sourceRoleAttribute);
+    if (!relatedTarget || !isSurfaceElementLike(relatedTarget)) return false;
+    const relatedSource = closestOwnedSurfaceRole(relatedTarget, context.mount, context.definition.sourceRoleAttribute);
     return relatedSource?.getAttribute(context.definition.sourceRoleAttribute) === context.membershipKey;
   }
-  function closestOwnedRole(target, mount2, attribute) {
-    const candidate = target.closest(`[${attribute}]`);
-    if (!isElementLike5(candidate)) return null;
-    return closestSurfaceMount2(candidate) === mount2 ? candidate : null;
-  }
-  function closestSurfaceMount2(target) {
-    const mount2 = target.closest(`[${surfaceDomAttr}]`);
-    return isElementLike5(mount2) ? mount2 : null;
-  }
   function definitionsForMount3(mount2) {
-    const surface = mount2.getAttribute(surfaceDomAttr);
-    return isFrontendSurfaceName(surface) ? FrontendSurfaceLinkedHighlightRegistry[surface] : [];
+    return surfaceDefinitionsForMount(mount2, FrontendSurfaceLinkedHighlightRegistry);
   }
   function defaultKeyFor(mount2, definition) {
     if (!definition.defaultRoleAttribute || !definition.activations.includes("default")) return null;
-    const defaultOwner = Array.from(mount2.querySelectorAll(`[${definition.defaultRoleAttribute}]`)).filter(isElementLike5).find((element) => closestSurfaceMount2(element) === mount2);
+    const [defaultOwner] = ownedSurfaceRoleElements(mount2, mount2, definition.defaultRoleAttribute);
     const defaultKey = defaultOwner?.getAttribute(definition.defaultRoleAttribute) ?? "";
     return defaultKey === "" ? null : defaultKey;
   }
@@ -7275,7 +7265,7 @@
   function clearEffectClasses(mount2) {
     const highlightedElements = /* @__PURE__ */ new Set();
     for (const className of effectClasses) {
-      Array.from(mount2.querySelectorAll(`.${className}`)).filter(isElementLike5).filter((element) => closestSurfaceMount2(element) === mount2).forEach((element) => highlightedElements.add(element));
+      Array.from(mount2.querySelectorAll(`.${className}`)).filter(isHighlightElement).filter((element) => closestSurfaceMount(element) === mount2).forEach((element) => highlightedElements.add(element));
     }
     highlightedElements.forEach((element) => element.classList.remove(...effectClasses));
   }
@@ -7318,20 +7308,15 @@
   }
   function syncPinControls(mount2, definition, pinnedKey) {
     if (!definition.pinRoleAttribute) return;
-    for (const pin of ownedRoleElements(mount2, definition.pinRoleAttribute)) {
+    for (const pin of ownedSurfaceRoleElements(mount2, mount2, definition.pinRoleAttribute)) {
       pin.setAttribute("aria-pressed", pin.getAttribute(definition.pinRoleAttribute) === pinnedKey ? "true" : "false");
     }
   }
   function elementsForKey(mount2, attribute, membershipKey) {
-    return ownedRoleElements(mount2, attribute).filter((element) => element.getAttribute(attribute) === membershipKey);
+    return ownedSurfaceRoleElements(mount2, mount2, attribute).filter(isHighlightElement).filter((element) => element.getAttribute(attribute) === membershipKey);
   }
-  function ownedRoleElements(mount2, attribute) {
-    return Array.from(mount2.querySelectorAll(`[${attribute}]`)).filter(isElementLike5).filter((element) => closestSurfaceMount2(element) === mount2);
-  }
-  function isElementLike5(value) {
-    if (value === null || typeof value !== "object") return false;
-    const candidate = value;
-    return Boolean(candidate.classList) && typeof candidate.getAttribute === "function" && typeof candidate.setAttribute === "function" && typeof candidate.closest === "function" && typeof candidate.querySelectorAll === "function";
+  function isHighlightElement(value) {
+    return isSurfaceElementLike(value) && "classList" in value && Boolean(value.classList);
   }
   var browserRuntimeEnabled4 = false;
   function enableFrontendSurfaceLinkedHighlight(options = {}) {
@@ -7363,7 +7348,7 @@
     controller.reconcile(document);
   }
   function relatedElement(event) {
-    return isElementLike5(event.relatedTarget) ? event.relatedTarget : null;
+    return isSurfaceElementLike(event.relatedTarget) ? event.relatedTarget : null;
   }
 
   // frontend/ts/roster/image-export-configuration.ts
@@ -7433,7 +7418,7 @@
   function diagnostic6(element, code, message) {
     return { code, elementId: element.id || null, message };
   }
-  function ownedElements3(surface, selector2) {
+  function ownedElements4(surface, selector2) {
     return Array.from(surface.querySelectorAll(selector2)).filter((element) => element.closest(surfaceSelector) === surface);
   }
   function readImageExport(button, report) {
@@ -7464,7 +7449,7 @@
       report(diagnostic6(button, "missing-surface", "Roster image-export trigger has no generated Surface owner"));
       return null;
     }
-    const projections = ownedElements3(surface, projectionSelector);
+    const projections = ownedElements4(surface, projectionSelector);
     if (projections.length !== 1) {
       report(diagnostic6(
         surface,
@@ -7773,7 +7758,7 @@
   function diagnostic7(element, code, message) {
     return { code, elementId: element.id || null, message };
   }
-  function ownedElements4(panel, attribute) {
+  function ownedElements5(panel, attribute) {
     return Array.from(panel.querySelectorAll(roleSelector2(attribute))).filter((element) => element.closest(panelSelector) === panel);
   }
   function readPanel(panel, report) {
@@ -7812,7 +7797,7 @@
     }
   }
   function readSingleSlot(panel, attribute, report) {
-    const slots = ownedElements4(panel, attribute);
+    const slots = ownedElements5(panel, attribute);
     if (slots.length !== 1) {
       report(diagnostic7(panel, "invalid-slot-count", `Week-overview panel requires exactly one ${attribute} slot`));
       return null;
@@ -7825,7 +7810,7 @@
     return slot;
   }
   function readOptionalSlot(panel, attribute, report) {
-    const slots = ownedElements4(panel, attribute);
+    const slots = ownedElements5(panel, attribute);
     if (slots.length > 1) {
       report(diagnostic7(panel, "invalid-slot-count", `Week-overview panel permits at most one ${attribute} slot`));
       return false;
@@ -7877,7 +7862,7 @@
     const slots = readSlots(panel, report);
     if (slots === null) return false;
     const validDays = /* @__PURE__ */ new Map();
-    for (const day of ownedElements4(panel, rosterWeekOverviewDayDomAttr)) {
+    for (const day of ownedElements5(panel, rosterWeekOverviewDayDomAttr)) {
       const config = day === selectedDay ? selectedConfig : readDay(day, report);
       if (config !== null) validDays.set(day, config);
     }
@@ -7898,7 +7883,7 @@
   function selectToday(panel, report) {
     const panelConfig = readPanel(panel, report);
     if (panelConfig === null) return false;
-    for (const day of ownedElements4(panel, rosterWeekOverviewDayDomAttr)) {
+    for (const day of ownedElements5(panel, rosterWeekOverviewDayDomAttr)) {
       const config = readDay(day, report);
       if (config?.weekOverviewDate === panelConfig.weekOverviewCurrentDate) {
         return updateRosterWeekOverviewSelection(panel, day, report);
@@ -7937,7 +7922,7 @@
       const panels = Array.from(trigger.parentElement.querySelectorAll(panelSelector));
       const panel = panels.find((candidate) => candidate.closest(panelSelector) === candidate);
       if (panel === void 0) return;
-      const selectedDay = ownedElements4(panel, rosterWeekOverviewDayDomAttr).find((day) => day.getAttribute("aria-pressed") === "true");
+      const selectedDay = ownedElements5(panel, rosterWeekOverviewDayDomAttr).find((day) => day.getAttribute("aria-pressed") === "true");
       if (selectedDay !== void 0) updateRosterWeekOverviewSelection(panel, selectedDay, report);
     });
   }
@@ -8197,10 +8182,6 @@
     }
     return true;
   }
-  function ownedElements5(root, attribute) {
-    const rootSelector = roleSelector3(xeroCandidateFilterRootDomAttr);
-    return Array.from(root.querySelectorAll(roleSelector3(attribute))).filter((element) => element.closest(rootSelector) === root);
-  }
   function readXeroCandidateFilterControl(input, report) {
     const root = input.closest(roleSelector3(xeroCandidateFilterRootDomAttr));
     if (root === null) {
@@ -8211,7 +8192,7 @@
       report(diagnostic8(root, "invalid-root-role", "Candidate-filter root role must equal true"));
       return null;
     }
-    const searches = ownedElements5(root, xeroCandidateFilterSearchDomAttr);
+    const searches = ownedElements(root, xeroCandidateFilterRootDomAttr, xeroCandidateFilterSearchDomAttr);
     if (searches.length !== 1 || searches[0] !== input) {
       report(diagnostic8(
         root,
@@ -8225,7 +8206,7 @@
       return null;
     }
     const candidates = [];
-    for (const element of ownedElements5(root, xeroCandidateFilterCandidateDomAttr)) {
+    for (const element of ownedElements(root, xeroCandidateFilterRootDomAttr, xeroCandidateFilterCandidateDomAttr)) {
       if (element.getAttribute(xeroCandidateFilterCandidateDomAttr) !== "true") {
         report(diagnostic8(element, "invalid-candidate-role", "Candidate role must equal true"));
         return null;
@@ -8246,7 +8227,7 @@
         return null;
       }
     }
-    const emptyStates = ownedElements5(root, xeroCandidateFilterEmptyDomAttr);
+    const emptyStates = ownedElements(root, xeroCandidateFilterRootDomAttr, xeroCandidateFilterEmptyDomAttr);
     for (const emptyState of emptyStates) {
       if (emptyState.getAttribute(xeroCandidateFilterEmptyDomAttr) !== "true") {
         report(diagnostic8(emptyState, "invalid-empty-role", "Candidate-filter empty role must equal true"));
@@ -8482,8 +8463,8 @@
   function updateCheckboxList(target) {
     const root = target.closest(`[${checkboxListRootDomAttr}]`);
     if (!(root instanceof HTMLFormElement)) return;
-    const owns = (element) => element.closest(`[${checkboxListRootDomAttr}]`) === root;
-    const itemElements = Array.from(root.querySelectorAll(`[${checkboxListItemDomAttr}]`)).filter(owns);
+    const owned = (attribute) => ownedElements(root, checkboxListRootDomAttr, attribute);
+    const itemElements = owned(checkboxListItemDomAttr);
     const items = [];
     for (const element of itemElements) {
       if (!(element instanceof HTMLInputElement) || element.type !== "checkbox") return;
@@ -8493,16 +8474,16 @@
       if (!Number.isFinite(weight) || weight < 0) return;
       items.push({ input: element, weight });
     }
-    const groupElements = Array.from(root.querySelectorAll(`[${checkboxListGroupToggleDomAttr}]`)).filter(owns);
+    const groupElements = owned(checkboxListGroupToggleDomAttr);
     const groups = [];
     for (const element of groupElements) {
       if (!(element instanceof HTMLInputElement) || element.type !== "checkbox") return;
       const group = element.closest(`[${checkboxListGroupDomAttr}]`);
-      if (group === null || !owns(group)) return;
+      if (group === null || group.closest(`[${checkboxListRootDomAttr}]`) !== root) return;
       groups.push({ input: element, items: items.filter((item) => item.input.closest(`[${checkboxListGroupDomAttr}]`) === group) });
     }
-    const counts = Array.from(root.querySelectorAll(`[${checkboxListCountDomAttr}]`)).filter(owns);
-    const totals = Array.from(root.querySelectorAll(`[${checkboxListTotalDomAttr}]`)).filter(owns);
+    const counts = owned(checkboxListCountDomAttr);
+    const totals = owned(checkboxListTotalDomAttr);
     if (!counts.every((element) => element instanceof HTMLOutputElement) || !totals.every((element) => element instanceof HTMLOutputElement)) return;
     const selectAll = target.hasAttribute(checkboxListSelectAllDomAttr);
     const clearAll = target.hasAttribute(checkboxListClearAllDomAttr);
@@ -8544,18 +8525,18 @@
   function updateFilterSelection(target) {
     const section = target.closest(`[${filterSelectionSectionDomAttr}]`);
     if (!(section instanceof HTMLElement)) return;
-    const owned = (selector2) => Array.from(section.querySelectorAll(selector2)).filter((element) => element.closest(`[${filterSelectionSectionDomAttr}]`) === section);
-    const items = owned(`[${filterSelectionItemDomAttr}]`);
+    const owned = (attribute) => ownedElements(section, filterSelectionSectionDomAttr, attribute);
+    const items = owned(filterSelectionItemDomAttr);
     if (!items.every((item) => item instanceof HTMLInputElement && item.type === "checkbox")) return;
     if (target.hasAttribute(filterSelectionClearDomAttr)) {
       for (const item of items) item.checked = false;
     }
     const count = items.filter((item) => item.checked).length;
-    for (const element of owned(`[${filterSelectionCountDomAttr}]`)) element.textContent = String(count);
-    for (const element of owned(`[${filterSelectionAllDomAttr}]`)) {
+    for (const element of owned(filterSelectionCountDomAttr)) element.textContent = String(count);
+    for (const element of owned(filterSelectionAllDomAttr)) {
       if (element instanceof HTMLElement) element.hidden = count !== 0;
     }
-    for (const element of owned(`[${filterSelectionSelectedDomAttr}]`)) {
+    for (const element of owned(filterSelectionSelectedDomAttr)) {
       if (element instanceof HTMLElement) element.hidden = count === 0;
     }
   }
