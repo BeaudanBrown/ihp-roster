@@ -1,19 +1,26 @@
-import { rosterPersonalFitActiveDomAttr, rosterFitViewportDomAttr, rosterColumnEditorDomAttr, rosterSidePanelShelfToggleDomAttr, surfaceDomAttr } from "../generated/contracts";
+import { rosterPersonalFitActiveDomAttr, rosterFitViewportDomAttr, rosterColumnEditorDomAttr, rosterSidePanelShelfToggleDomAttr, surfaceConfigDomAttr, surfaceDomAttr } from "../generated/contracts";
 import { disposeHorizontalScroll, initializeHorizontalScroll } from "../app-horizontal-scroll";
 import { readFrontendSurfaceMountElement } from "../live-updates/mount";
 import { onAppPageReady, onHtmxLoad } from "../shared/lifecycle";
-import { closestSurfaceMount, isSurfaceElementLike, ownedSurfaceRoleElements, type SurfaceElementLike } from "../shared/surface-mount";
+import { isSurfaceElementLike, type SurfaceElementLike } from "../shared/surface-mount";
 import { anchoredZoom, constrain, fitScale, type Camera, type Extent } from "./fit-camera";
 import { bindFitGestures } from "./fit-gestures";
 
-// The toolbar renders the preference in a personal mount nested directly under
-// this roster in the mount tree (not necessarily an immediate DOM child).
+// Ownership follows the live mount tree: configured Surface mounts, not the
+// unconfigured interaction shell that a mount renders around its content.
+function configuredMount(element: SurfaceElementLike): SurfaceElementLike | null {
+    const mount = element.closest(`[${surfaceConfigDomAttr}]`);
+    return isSurfaceElementLike(mount) ? mount : null;
+}
+
+// The Settings tab renders the preference in a personal mount nested directly
+// under this roster in the mount tree (not necessarily an immediate DOM child).
 export function hasRosterFitPreference(roster: SurfaceElementLike): boolean {
     return Array.from(roster.querySelectorAll(`[${rosterPersonalFitActiveDomAttr}="true"]`)).some(marker => {
         if (!isSurfaceElementLike(marker)) return false;
-        const personal = closestSurfaceMount(marker);
+        const personal = configuredMount(marker);
         return personal?.getAttribute(surfaceDomAttr) === "roster-personal" && !!personal.parentElement
-            && closestSurfaceMount(personal.parentElement) === roster;
+            && configuredMount(personal.parentElement) === roster;
     });
 }
 
@@ -36,9 +43,13 @@ function mount(view: HTMLElement, inspection: Inspection, lanesId: string, roste
         view.style.setProperty("--fit-height", Math.ceil(Math.min(extent.availableHeight, extent.height * c.scale)) + "px");
         view.style.setProperty("--fit-transform", "translate(" + -c.x + "px," + -c.y + "px) scale(" + c.scale + ")");
     }
+    function shelfToggle(): HTMLElement | null {
+        const toggle = Array.from(roster.querySelectorAll(`[${rosterSidePanelShelfToggleDomAttr}]`))
+            .find(element => isSurfaceElementLike(element) && configuredMount(element) === roster);
+        return toggle instanceof HTMLElement ? toggle : null;
+    }
     function availableHeight(): number {
-        const toggle = ownedSurfaceRoleElements(roster, roster, rosterSidePanelShelfToggleDomAttr)[0];
-        const shelf = toggle instanceof HTMLElement ? toggle.getBoundingClientRect() : null;
+        const shelf = shelfToggle()?.getBoundingClientRect() ?? null;
         const bottom = shelf && shelf.height > 0 ? Math.min(window.innerHeight, shelf.top) : window.innerHeight;
         return Math.max(1, bottom - Math.max(0, view.getBoundingClientRect().top) - 8);
     }
@@ -91,14 +102,21 @@ function mount(view: HTMLElement, inspection: Inspection, lanesId: string, roste
     observer.observe(frame);
     observer.observe(view);
     window.addEventListener("resize", measure, { signal: abort.signal });
-    window.addEventListener("scroll", () => {
+    function refit(): void {
         if (!extent) return;
         extent.availableHeight = availableHeight();
         draw(inspection.fitted ? { scale: fitScale(extent), x: 0, y: 0 } : inspection.camera);
-    }, { signal: abort.signal, passive: true });
+    }
+    window.addEventListener("scroll", refit, { signal: abort.signal, passive: true });
+    // The phone shelf opens and closes by resizing the panel that owns its bar;
+    // the preference can change while it is open, so refit once it settles.
+    const shelfObserver = new ResizeObserver(refit);
+    const shelfPanel = shelfToggle()?.parentElement;
+    if (shelfPanel) shelfObserver.observe(shelfPanel);
     function stop(): void {
         abort.abort();
         observer.disconnect();
+        shelfObserver.disconnect();
         view.classList.remove("roster-fit-viewport", "is-fit-measured");
         view.removeAttribute("tabindex");
         view.removeAttribute("role");
@@ -120,7 +138,7 @@ export function enableRosterFitWeek(): void {
     let owner: string | null = null;
     function reconcile(): void {
         const view = document.querySelector<HTMLElement>("[" + rosterFitViewportDomAttr + '="true"]');
-        const surface = view && closestSurfaceMount(view);
+        const surface = view && configuredMount(view);
         if (!view || !(surface instanceof HTMLElement) || surface.getAttribute(surfaceDomAttr) !== "roster" || !hasRosterFitPreference(surface)) {
             active?.stop();
             active = null;

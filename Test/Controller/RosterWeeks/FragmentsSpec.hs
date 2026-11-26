@@ -138,15 +138,27 @@ tests = aroundAll withDatabaseTestContext do
                 _ <- createVenueMembershipRecord venue admin VenueAdmin
                 _ <- fetchSlotNameRecord venue "Early"
                 rosterWeek <- createRosterWeekRecord venue 0 False
-                let fetchToolbar viewParams = withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
+                let fetchFragment fragmentAction viewParams = withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
                         callActionWithParams
-                            (ShowRosterWeekGridToolbarFragmentAction (tshow rosterWeek.fixtureWindowStart))
+                            fragmentAction
                             (("rosterGroupId", cs (tshow rosterWeek.fixtureRosterGroupId)) : viewParams)
+                    fetchToolbar = fetchFragment (ShowRosterWeekGridToolbarFragmentAction (tshow rosterWeek.fixtureWindowStart))
+                    fetchSettings = fetchFragment (ShowRosterSettingsFragmentAction (tshow rosterWeek.fixtureWindowStart))
+                    timelineParams = [("rosterView", "timeline"), ("dayDate", "2025-01-07")]
                 rowsToolbar <- fetchToolbar []
-                rowsToolbar `responseBodyShouldContain` "Fit whole week"
-                timelineToolbar <- fetchToolbar [("rosterView", "timeline"), ("dayDate", "2025-01-07")]
+                rowsToolbar `responseBodyShouldContain` "This week"
+                rowsToolbar `responseBodyShouldNotContain` "Fit whole week"
+                rowsToolbar `responseBodyShouldNotContain` "roster-fit-whole-week"
+                rowsSettings <- fetchSettings []
+                rowsSettings `responseBodyShouldContain` "Fit whole week"
+                rowsSettings `responseBodyShouldContain` "id=\"roster-fit-whole-week\""
+                rowsSettings `responseBodyShouldContain` "data-bepis-surface=\"roster-personal\""
+                timelineToolbar <- fetchToolbar timelineParams
                 timelineToolbar `responseBodyShouldContain` "Today"
                 timelineToolbar `responseBodyShouldNotContain` "Fit whole week"
+                timelineSettings <- fetchSettings timelineParams
+                timelineSettings `responseStatusShouldBe` status200
+                timelineSettings `responseBodyShouldNotContain` "Fit whole week"
 
                 warningResponse <- withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
@@ -175,6 +187,10 @@ tests = aroundAll withDatabaseTestContext do
                 columnsToolbar <- fetchToolbar []
                 columnsToolbar `responseBodyShouldContain` "This week"
                 columnsToolbar `responseBodyShouldNotContain` "Fit whole week"
+                columnsSettings <- fetchSettings []
+                columnsSettings `responseStatusShouldBe` status200
+                columnsSettings `responseBodyShouldContain` "Roster layout"
+                columnsSettings `responseBodyShouldNotContain` "Fit whole week"
 
         it "plans non-overlapping passive roster content and staff panel fragments" $ withContext do
             withCleanDb do

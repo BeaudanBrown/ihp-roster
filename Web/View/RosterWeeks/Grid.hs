@@ -142,6 +142,10 @@ renderRosterLayout gridModel@RosterGridRenderModel { gridRosterWeek, gridRosterD
                     , staffPanelRosterPayDisplayMode = gridModel.gridRosterPayDisplayMode
                     , staffPanelShowRosterWarnings = gridModel.gridShowRosterWarnings
                     , staffPanelHighlightOwnLiveShifts = gridModel.gridHighlightOwnLiveShifts
+                    , staffPanelFitPreference =
+                        if isJust gridRosterWeek && gridViewMode == RosterWeekGridView && not (rosterLayoutModeIsDayColumns gridModel.gridRosterLayoutMode)
+                            then Just gridModel.gridFitWholeWeek
+                            else Nothing
                     , staffPanelViewMode = gridViewMode
                     , staffPanelScope = RosterStaffPanelCurrentGroup
                     , staffPanelEntries = gridPanelStaff
@@ -213,10 +217,6 @@ rosterToolbarRenderModelFromGrid gridModel =
         , toolbarHasSidePanel = currentUserIsManager || isJust gridModel.gridStaffSelfServicePanel
         , toolbarViewMode = gridModel.gridViewMode
         , toolbarTimelineTodayUrl = gridModel.gridTimelineTodayUrl
-        , toolbarFitPreference =
-            if isJust gridModel.gridRosterWeek && gridModel.gridViewMode == RosterWeekGridView && not (rosterLayoutModeIsDayColumns gridModel.gridRosterLayoutMode)
-                then Just gridModel.gridFitWholeWeek
-                else Nothing
         }
 
 renderrosterGridToolbarLiveFragment :: (?context :: ControllerContext) => RosterToolbarRenderModel -> Html
@@ -227,7 +227,7 @@ renderrosterGridToolbarLiveFragmentWithSwap :: (?context :: ControllerContext) =
 renderrosterGridToolbarLiveFragmentWithSwap maybeSwapOob toolbarModel =
     profileHtmlComponent "render.roster.toolbar" [hsx|
         <div id={rosterGridToolbarFragmentId} hx-swap-oob={maybeSwapOob}>
-            {renderRosterGridHeader toolbarModel.toolbarRosterWeek toolbarModel.toolbarCalendarRevision toolbarModel.toolbarCurrentRosterGroup toolbarModel.toolbarWeekStartDate toolbarModel.toolbarViewCapabilities toolbarModel.toolbarWagePrediction toolbarModel.toolbarHasSidePanel toolbarModel.toolbarViewMode toolbarModel.toolbarTimelineTodayUrl toolbarModel.toolbarFitPreference}
+            {renderRosterGridHeader toolbarModel.toolbarRosterWeek toolbarModel.toolbarCalendarRevision toolbarModel.toolbarCurrentRosterGroup toolbarModel.toolbarWeekStartDate toolbarModel.toolbarViewCapabilities toolbarModel.toolbarWagePrediction toolbarModel.toolbarHasSidePanel toolbarModel.toolbarViewMode toolbarModel.toolbarTimelineTodayUrl}
         </div>
     |]
 

@@ -571,7 +571,6 @@ type RosterFragmentBundle =
          , 'DependsOn RosterEndTimesConfigResource '[ 'FromScope VenueId ]
          , 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ]
          , 'DependsOn RosterLayoutConfigResource '[ 'FromScope VenueId ]
-         , ContainsSurface RosterPersonal
          ]
      , Fragment RosterGridFrame
         '[]
@@ -601,6 +600,7 @@ type RosterFragmentBundle =
          , 'DependsOn RosterGroupStaffResource '[ 'FromScope RosterGroupId ]
          , 'DependsOn RosterLayoutConfigResource '[ 'FromScope VenueId ]
          , 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ]
+         , ContainsSurface RosterPersonal
          ]
      , Fragment RosterWeekOverview '[] '[ 'MountTarget RosterWeekOverviewMount '[ Field RosterGroupId 'WireUUID, Field WindowStartDate 'WireDay, Field WindowEndDate 'WireDay ], 'Lazy '[ 'DependsOnFragment RosterContent ], 'DependsOn RosterWeekResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ] ]
      , Fragment RosterTemplateLibraryFragment

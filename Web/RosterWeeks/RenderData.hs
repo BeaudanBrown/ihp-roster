@@ -252,7 +252,6 @@ rosterToolbarRenderModelFromProjection projection =
         , toolbarWagePrediction = gridModel.gridRosterWagePrediction
         , toolbarHasSidePanel = hasRole Manager || isJust gridModel.gridStaffSelfServicePanel
         , toolbarViewMode = gridModel.gridViewMode
-        , toolbarFitPreference = rosterFitPreference gridModel.gridRosterWeek gridModel.gridViewMode gridModel.gridRosterLayoutMode gridModel.gridFitWholeWeek
         , toolbarTimelineTodayUrl = gridModel.gridTimelineTodayUrl
         }
 
@@ -357,7 +356,7 @@ renderRosterStaffPanelFromProjectionWithMode renderMode rosterData =
                     FragmentOob swapAttr -> renderrosterStaffPanelLiveFragmentWithSwap swapAttr panelModel
 
 rosterStaffPanelRenderModelFromProjection :: (?context :: ControllerContext, ?request :: Request) => RosterStaffPanelScope -> RosterRenderData -> RosterStaffPanelRenderModel
-rosterStaffPanelRenderModelFromProjection panelScope RosterRenderData { rosterWeek, rosterGroups, currentRosterGroup, weekStartDate, rosterCalendarRevision, assignmentFilters, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, rosterLayoutMode, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts } =
+rosterStaffPanelRenderModelFromProjection panelScope RosterRenderData { rosterWeek, rosterGroups, currentRosterGroup, weekStartDate, rosterCalendarRevision, assignmentFilters, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, rosterLayoutMode, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts, fitWholeWeek } =
     RosterStaffPanelRenderModel
         { staffPanelRosterWeek = visibleRosterWeekForCurrentUser rosterWeek
         , staffPanelWeekStartDate = weekStartDate
@@ -370,6 +369,7 @@ rosterStaffPanelRenderModelFromProjection panelScope RosterRenderData { rosterWe
         , staffPanelRosterPayDisplayMode = rosterPayDisplayMode
         , staffPanelShowRosterWarnings = showRosterWarnings
         , staffPanelHighlightOwnLiveShifts = highlightOwnLiveShifts
+        , staffPanelFitPreference = rosterFitPreference (visibleRosterWeekForCurrentUser rosterWeek) (currentRosterGridViewMode weekStartDate) rosterLayoutMode fitWholeWeek
         , staffPanelViewMode = currentRosterGridViewMode weekStartDate
         , staffPanelScope = panelScope
         , staffPanelEntries = panelStaff
@@ -495,7 +495,7 @@ fetchRosterRenderDataForPlan renderPlan snapshot = do
                 panelStaff <- profileActionSpan "roster.build_staff_panel" (fetchRosterStaffPanelEntriesWithPayState RosterStaffPanelCurrentGroup panelPayConfigurationRequiredIds panelStaffMembers panelSlots)
                 templateLibrary <- fetchRosterPanelTemplateLibrary currentRosterGroup
                 notificationPanelData <- fetchRosterPanelNotificationData snapshot.snapshotAuthorizedScope weekStartDate rosterDays
-                staffSelfServicePanel <- profileActionSpan "roster.build_staff_self_service_panel" (fetchRosterStaffSelfServicePanel venueConfig scope maybeCurrentViewerStaff (personalRosterSettings scope rosterGroups currentRosterGroup rosterPayDisplayMode showRosterWarnings highlightOwnLiveShifts))
+                staffSelfServicePanel <- profileActionSpan "roster.build_staff_self_service_panel" (fetchRosterStaffSelfServicePanel venueConfig scope maybeCurrentViewerStaff (personalRosterSettings scope rosterGroups currentRosterGroup rosterPayDisplayMode showRosterWarnings highlightOwnLiveShifts (rosterFitPreference (visibleRosterWeekFromSnapshot snapshot) (currentRosterGridViewMode weekStartDate) rosterLayoutMode fitWholeWeek)))
                 pure (panelStaff, templateLibrary, notificationPanelData, staffSelfServicePanel)
             _ -> pure ([], Nothing, Nothing, Nothing)
     slotConflicts <-
@@ -526,8 +526,8 @@ fetchRosterPanelTemplateLibrary rosterGroup
     | not hasManagementMode = pure Nothing
     | otherwise = profileActionSpan "roster.template.fetch_library" (currentRosterTemplateActor >>= (`fetchRosterTemplateLibraryDirect` rosterGroup))
 
-personalRosterSettings :: (?context :: ControllerContext) => RosterWindowScope -> [RosterGroup] -> RosterGroup -> RosterPayDisplayMode -> Bool -> Bool -> RosterSettingsRenderModel
-personalRosterSettings scope rosterGroups currentRosterGroup rosterPayDisplayMode showRosterWarnings highlightOwnLiveShifts =
+personalRosterSettings :: (?context :: ControllerContext) => RosterWindowScope -> [RosterGroup] -> RosterGroup -> RosterPayDisplayMode -> Bool -> Bool -> Maybe Bool -> RosterSettingsRenderModel
+personalRosterSettings scope rosterGroups currentRosterGroup rosterPayDisplayMode showRosterWarnings highlightOwnLiveShifts fitPreference =
     RosterSettingsRenderModel
         { settingsWeekStartDate = scope.rosterWindowStart
         , settingsRosterGroups = rosterGroups
@@ -536,6 +536,7 @@ personalRosterSettings scope rosterGroups currentRosterGroup rosterPayDisplayMod
         , settingsRosterPayDisplayMode = rosterPayDisplayMode
         , settingsShowRosterWarnings = showRosterWarnings
         , settingsHighlightOwnLiveShifts = highlightOwnLiveShifts
+        , settingsFitPreference = fitPreference
         , settingsManagement = Nothing
         }
 
@@ -715,7 +716,6 @@ fetchRosterToolbarRenderModelFromSnapshot snapshot = do
         , toolbarViewCapabilities = buildRosterViewCapabilities visibleRosterWeek
         , toolbarWagePrediction
         , toolbarHasSidePanel = hasRole Manager || (not currentUserIsUnimpersonatedSuperAdmin && isJust snapshot.snapshotCurrentStaff)
-        , toolbarFitPreference = rosterFitPreference visibleRosterWeek toolbarViewMode venueConfig.rosterLayoutMode snapshot.snapshotRosterPreferences.userFitWholeWeek
         , toolbarViewMode
         , toolbarTimelineTodayUrl = Nothing
         }
@@ -769,6 +769,7 @@ fetchVisibleRosterStaffPanelRenderModelFromSnapshot panelScope snapshot = do
     let showRosterWarnings = hasManagementMode && snapshot.snapshotRosterPreferences.userShowRosterWarnings
     let highlightOwnLiveShifts = snapshot.snapshotRosterPreferences.userHighlightOwnLiveShifts
     let weekStartDate = scope.rosterWindowStart
+    let fitPreference = rosterFitPreference visibleRosterWeek (currentRosterGridViewMode weekStartDate) rosterLayoutMode snapshot.snapshotRosterPreferences.userFitWholeWeek
     templateLibrary <- fetchRosterPanelTemplateLibrary currentRosterGroup
     panelStaff <- profileActionSpan "roster.build_staff_panel" $
         case panelScope of
@@ -779,7 +780,7 @@ fetchVisibleRosterStaffPanelRenderModelFromSnapshot panelScope snapshot = do
                 allVenuePayConfigurationRequiredIds <- fetchStaffPayConfigurationRequiredIds allVenueStaff
                 fetchRosterStaffPanelEntriesWithAssignedCounts panelScope allVenuePayConfigurationRequiredIds assignedShiftCounts allVenueStaff
     notificationPanelData <- fetchRosterPanelNotificationData snapshot.snapshotAuthorizedScope weekStartDate snapshot.snapshotWindowFacts.windowFactsDays
-    staffSelfServicePanel <- fetchRosterStaffSelfServicePanel venueConfig scope snapshot.snapshotCurrentStaff (personalRosterSettings scope rosterGroups currentRosterGroup (effectiveRosterPayDisplayMode userRosterPayDisplayMode) showRosterWarnings highlightOwnLiveShifts)
+    staffSelfServicePanel <- fetchRosterStaffSelfServicePanel venueConfig scope snapshot.snapshotCurrentStaff (personalRosterSettings scope rosterGroups currentRosterGroup (effectiveRosterPayDisplayMode userRosterPayDisplayMode) showRosterWarnings highlightOwnLiveShifts fitPreference)
     pure RosterStaffPanelRenderModel
         { staffPanelRosterWeek = visibleRosterWeek
         , staffPanelWeekStartDate = weekStartDate
@@ -792,6 +793,7 @@ fetchVisibleRosterStaffPanelRenderModelFromSnapshot panelScope snapshot = do
         , staffPanelRosterPayDisplayMode = effectiveRosterPayDisplayMode userRosterPayDisplayMode
         , staffPanelShowRosterWarnings = showRosterWarnings
         , staffPanelHighlightOwnLiveShifts = highlightOwnLiveShifts
+        , staffPanelFitPreference = fitPreference
         , staffPanelViewMode = currentRosterGridViewMode weekStartDate
         , staffPanelScope = panelScope
         , staffPanelEntries = panelStaff

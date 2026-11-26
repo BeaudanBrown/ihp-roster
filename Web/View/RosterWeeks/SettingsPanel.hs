@@ -2,7 +2,8 @@
 {-# LANGUAGE TypeApplications #-}
 
 module Web.View.RosterWeeks.SettingsPanel
-    ( renderRosterGroupSwitcher
+    ( renderFitWholeWeekFragment
+    , renderRosterGroupSwitcher
     , renderRosterManagerModePreferenceForm
     , renderRosterManagerModePreferenceFormWithoutGroup
     , renderRosterOwnLiveShiftHighlightPreferenceForm
@@ -14,6 +15,8 @@ import Application.Helper.Controller (hasManagementMode,
                                       managerModePreferenceEnabled,
                                       managerModeToggleEnabled,
                                       managerModeToggleVisible)
+import Application.Helper.ControllerContext (effectiveCurrentUser)
+import Application.Helper.FrontendContract.Surface.Attributes (roleAttrs)
 import Application.Helper.FrontendContract.Surface.DSL (WireType (WireDay))
 import qualified Application.Helper.FrontendContract.Surface.Interaction as SurfaceInteraction
 import Application.Helper.FrontendContract.Surface.Roster (RosterImageExportStyle (..))
@@ -25,7 +28,8 @@ import qualified Application.Helper.FrontendContract.Surface.Roster.Intent as Ro
 import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceActionRoute (..),
                                                             defaultFrontendSurfaceActionRoute,
                                                             renderFrontendSurfaceActionForm,
-                                                            renderFrontendSurfaceActionLink)
+                                                            renderFrontendSurfaceActionLink,
+                                                            renderFrontendSurfaceMount)
 import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.UserPreferences (rosterLayoutModeIsDayColumns,
                                            rosterLayoutModeLabel,
@@ -33,9 +37,11 @@ import Application.Helper.UserPreferences (rosterLayoutModeIsDayColumns,
                                            rosterLayoutModes)
 import Application.RosterNotification (RosterNotificationPanelData (..))
 import Web.RosterWeeks.Dom (rosterEmailButtonId)
-import Web.RosterWeeks.FrontendSurface (rosterLayoutModeActivationRef)
+import Web.RosterWeeks.FrontendSurface (rosterLayoutModeActivationRef,
+                                        rosterPersonalImpl)
 import Web.RosterWeeks.Paths (rosterAssignmentFiltersUrl,
                               rosterCopyWeekConfirmationUrl,
+                              rosterFitWholeWeekUrl,
                               rosterManagerModePreferenceUrl,
                               rosterOwnLiveShiftHighlightPreferenceUrl,
                               rosterWageEstimatePreferenceUrl,
@@ -65,6 +71,7 @@ rosterSettingsFromStaffPanel panel = RosterSettingsRenderModel
     , settingsRosterPayDisplayMode = panel.staffPanelRosterPayDisplayMode
     , settingsShowRosterWarnings = panel.staffPanelShowRosterWarnings
     , settingsHighlightOwnLiveShifts = panel.staffPanelHighlightOwnLiveShifts
+    , settingsFitPreference = panel.staffPanelFitPreference
     , settingsManagement = if not hasManagementMode then Nothing else Just RosterManagementSettings
         { settingsRosterWeek = panel.staffPanelRosterWeek
         , settingsCalendarRevision = panel.staffPanelCalendarRevision
@@ -76,12 +83,12 @@ rosterSettingsFromStaffPanel panel = RosterSettingsRenderModel
     }
 
 renderRosterSettingsPanel :: (?context :: ControllerContext) => RosterSettingsRenderModel -> Html
-renderRosterSettingsPanel settings@RosterSettingsRenderModel { settingsWeekStartDate, settingsRosterGroups, settingsCurrentRosterGroup, settingsViewCapabilities, settingsRosterPayDisplayMode, settingsShowRosterWarnings, settingsHighlightOwnLiveShifts, settingsManagement } = [hsx|
+renderRosterSettingsPanel settings@RosterSettingsRenderModel { settingsWeekStartDate, settingsRosterGroups, settingsCurrentRosterGroup, settingsViewCapabilities, settingsRosterPayDisplayMode, settingsShowRosterWarnings, settingsHighlightOwnLiveShifts, settingsFitPreference, settingsManagement } = [hsx|
     <div id={surfaceFragmentTargetId @Surface.RosterSurface @Surface.RosterSettingsContent noSurfaceFields} class="roster-settings-panel roster-settings-stack">
         {when managerModeToggleVisible (renderRosterManagerModePreferenceForm settingsWeekStartDate settingsCurrentRosterGroup.id)}
         {when (length settingsRosterGroups > 1) $ renderRosterSettingsSection "bi-people" "Roster group" (renderRosterGroupSwitcher settingsWeekStartDate settingsRosterGroups settingsCurrentRosterGroup)}
         {forEach settingsManagement (\management -> renderRosterSettingsSection "bi-layout-split" "Roster layout" (renderRosterLayoutSection settingsWeekStartDate settingsCurrentRosterGroup.id management.settingsRosterLayoutMode management.settingsViewMode))}
-        {renderRosterSettingsSection "bi-eye" "Display" (renderRosterDisplayPreferencesSection settingsWeekStartDate settingsCurrentRosterGroup.id settingsViewCapabilities settingsRosterPayDisplayMode settingsShowRosterWarnings settingsHighlightOwnLiveShifts)}
+        {renderRosterSettingsSection "bi-eye" "Display" (renderRosterDisplayPreferencesSection settingsWeekStartDate settingsCurrentRosterGroup settingsViewCapabilities settingsRosterPayDisplayMode settingsShowRosterWarnings settingsHighlightOwnLiveShifts settingsFitPreference)}
         {forEach settingsManagement (renderRosterManagementSettings settings)}
     </div>
 |]
@@ -207,14 +214,48 @@ renderRosterLayoutModeOption selectedLayoutMode layoutMode =
         <label class="btn btn-outline-secondary btn-sm" for={inputId}>{rosterLayoutModeLabel layoutMode}</label>
     |]
 
-renderRosterDisplayPreferencesSection :: (?context :: ControllerContext) => Day -> Id RosterGroup -> RosterViewCapabilities -> RosterPayDisplayMode -> Bool -> Bool -> Html
-renderRosterDisplayPreferencesSection anchorDate rosterGroupId viewCapabilities rosterPayDisplayMode showRosterWarnings highlightOwnLiveShifts = [hsx|
+renderRosterDisplayPreferencesSection :: (?context :: ControllerContext) => Day -> RosterGroup -> RosterViewCapabilities -> RosterPayDisplayMode -> Bool -> Bool -> Maybe Bool -> Html
+renderRosterDisplayPreferencesSection anchorDate rosterGroup viewCapabilities rosterPayDisplayMode showRosterWarnings highlightOwnLiveShifts fitPreference = [hsx|
     <div class="roster-settings-toggle-grid">
+        {forEach fitPreference (renderRosterFitWholeWeekPreference anchorDate rosterGroup)}
         {when viewCapabilities.canManageRosterWarnings (renderRosterWarningPreferenceForm anchorDate rosterGroupId showRosterWarnings)}
         {renderRosterWageEstimatePreferenceForm anchorDate rosterGroupId viewCapabilities rosterPayDisplayMode}
         {renderRosterOwnLiveShiftHighlightPreferenceForm anchorDate rosterGroupId highlightOwnLiveShifts}
     </div>
 |]
+  where
+    rosterGroupId = rosterGroup.id
+
+-- | The private preference keeps its own personal Surface mount so that only
+-- the effective user's devices receive its live refresh.
+renderRosterFitWholeWeekPreference :: (?context :: ControllerContext) => Day -> RosterGroup -> Bool -> Html
+renderRosterFitWholeWeekPreference anchorDate rosterGroup =
+    renderFrontendSurfaceMount
+        (rosterPersonalImpl rosterGroup.venueId (unpackId effectiveCurrentUser.id) anchorDate rosterGroup.id)
+        . renderFitWholeWeekFragment anchorDate rosterGroup.id
+
+renderFitWholeWeekFragment :: Day -> Id RosterGroup -> Bool -> Html
+renderFitWholeWeekFragment anchor groupId checked = [hsx|
+    <div id={targetId} {...activeAttrs}>{form}</div>
+    |]
+  where
+    targetId = surfaceFragmentTargetId @Surface.RosterPersonalSurface @Surface.FitPreferenceControl noSurfaceFields
+    activeAttrs = if checked then roleAttrs (surfaceBrowserRoleValue @Surface.RosterPersonalSurface @Surface.FitActiveRole) else []
+    form = renderFrontendSurfaceActionForm (RosterAction.setRosterFitWholeWeekAction fields)
+        ((rosterWeekShellSyncRoute url) { actionRouteStandardUrl = Just url, actionRouteExtraAttrs = [("class", "mb-0")] })
+        [hsx|<div class="roster-display-toggle">{toggle}</div>|]
+    toggle = renderAppToggleButton $
+        ( defaultAppToggleButtonConfig
+            "roster-fit-whole-week"
+            (surfaceToggleScalarField @Surface.FitWholeWeek fields True False)
+            checked
+            [hsx|<span class="small">Fit whole week</span>|]
+        )
+            { appToggleButtonClass = "btn-sm w-100 justify-content-start"
+            , appToggleSubmitPolicy = ToggleSubmitImmediate
+            }
+    url = rosterFitWholeWeekUrl anchor groupId
+    fields = RosterAction.setRosterFitWholeWeekActionFields checked
 
 renderRosterOwnLiveShiftHighlightPreferenceForm :: (?context :: ControllerContext) => Day -> Id RosterGroup -> Bool -> Html
 renderRosterOwnLiveShiftHighlightPreferenceForm anchorDate rosterGroupId highlightOwnLiveShifts =

@@ -135,10 +135,26 @@ export async function ensureRosterLayout(page: Page, layoutMode: RosterLayoutMod
     }
 }
 
+// Fit whole week is a Display switch in the side panel's Settings tab. Restore
+// the panel's previous tab and closed phone shelf so callers see the fitted grid.
 export async function setFitWholeWeek(page: Page, enabled: boolean) {
-    const checkbox = page.locator('#roster-fit-whole-week');
-    if (await checkbox.isChecked() !== enabled) {
-        await page.locator('label[for="roster-fit-whole-week"]').click();
+    const toggle = page.locator('#roster-fit-whole-week');
+    if (await toggle.isChecked() !== enabled) {
+        const shelfToggle = page.locator(`[${rosterSidePanelShelfToggleDomAttr}]`);
+        const restoreClosedShelf = await shelfToggle.isVisible() && await shelfToggle.getAttribute('aria-expanded') === 'false';
+        const staffTab = page.getByRole('tab', { name: 'Staff', exact: true, includeHidden: true }).first();
+        const restoreStaffTab = await staffTab.count() > 0 && (await staffTab.getAttribute('aria-selected')) === 'true';
+        await openRosterSettings(page);
+        await page.locator('#roster-staff-panel-settings-pane label[for="roster-fit-whole-week"]').click();
+        await expect(toggle).toBeChecked({ checked: enabled, timeout: E2E_TIMEOUT.liveUpdate });
+        if (restoreStaffTab) {
+            await staffTab.click();
+            await expect(page.locator('#roster-staff-panel-staff-pane')).toBeVisible({ timeout: E2E_TIMEOUT.action });
+        }
+        if (restoreClosedShelf) {
+            await shelfToggle.click();
+            await expect(shelfToggle).toHaveAttribute('aria-expanded', 'false');
+        }
     }
     await expect(page.locator('.roster-fit-viewport')).toHaveCount(enabled ? 1 : 0, { timeout: E2E_TIMEOUT.liveUpdate });
     if (enabled) await expect(page.locator('.roster-fit-viewport')).toHaveClass(/is-fit-measured/);

@@ -140,12 +140,14 @@ Implementation authority is `TemplateCapture.hs`, `TemplateApplication.hs`, thei
 
 ## Presentation And Interaction
 
-Day rows offer one **Fit whole week** checkbox to workers and managers. The
-preference defaults off and follows the effective user across devices. Only
-the Boolean is saved; week, scroll, zoom, focus and overlays stay local. Day
-columns and the day timeline keep their normal presentation. The private live
-subscription refreshes only the authorized checkbox fragment for the receiving
-window, never a shared roster-group preference.
+The roster side panel's Settings tab offers one **Fit whole week** switch under
+Display to workers and managers; the roster toolbar has no Fit control. The
+switch appears only for an existing visible week in the day-rows layout and is
+omitted for day columns and the day timeline, which keep their normal
+presentation. The preference defaults off and follows the effective user across
+devices. Only the Boolean is saved; week, scroll, zoom, focus and overlays stay
+local. The private live subscription refreshes only the authorized switch
+fragment for the receiving window, never a shared roster-group preference.
 
 Registered `RosterSurface` contracts own fragments, resources, roles, action
 fields, drag/drop compatibility, overlays, tabs, sorting, SidePanel visibility,

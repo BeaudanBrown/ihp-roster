@@ -2344,6 +2344,16 @@ tests = aroundAll withDatabaseTestContext do
                 otherPreference <- query @UserPreference |> filterWhere (#userId, unpackId other.id) |> fetchOne
                 otherPreference.rosterFitWholeWeek `shouldBe` True
                 query @LiveInvalidationEvent |> filterWhere (#source, "roster.fit_whole_week") |> fetchCount >>= (`shouldBe` 3)
+                settingsFragment <- withUserAndCurrentVenue worker venue.id do
+                    callActionWithParams (ShowRosterSettingsFragmentAction "2025-01-06") [("rosterGroupId", cs (tshow week.fixtureRosterGroupId))]
+                settingsFragment `responseStatusShouldBe` status200
+                settingsFragment `responseBodyShouldContain` "Highlight my shifts"
+                settingsFragment `responseBodyShouldContain` "id=\"roster-fit-whole-week\""
+                settingsFragment `responseBodyShouldContain` "name=\"fitWholeWeek\" value=\"false\""
+                toolbarFragment <- withUserAndCurrentVenue worker venue.id do
+                    callActionWithParams (ShowRosterWeekGridToolbarFragmentAction "2025-01-06") [("rosterGroupId", cs (tshow week.fixtureRosterGroupId))]
+                toolbarFragment `responseStatusShouldBe` status200
+                toolbarFragment `responseBodyShouldNotContain` "roster-fit-whole-week"
 
         it "allows an ordinary roster viewer to persist own Published-shift highlighting" $ withContext do
             withCleanDb do

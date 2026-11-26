@@ -8003,11 +8003,15 @@
   }
 
   // frontend/ts/roster/fit-week.ts
+  function configuredMount(element) {
+    const mount2 = element.closest(`[${surfaceConfigDomAttr}]`);
+    return isSurfaceElementLike(mount2) ? mount2 : null;
+  }
   function hasRosterFitPreference(roster) {
     return Array.from(roster.querySelectorAll(`[${rosterPersonalFitActiveDomAttr}="true"]`)).some((marker) => {
       if (!isSurfaceElementLike(marker)) return false;
-      const personal = closestSurfaceMount(marker);
-      return personal?.getAttribute(surfaceDomAttr) === "roster-personal" && !!personal.parentElement && closestSurfaceMount(personal.parentElement) === roster;
+      const personal = configuredMount(marker);
+      return personal?.getAttribute(surfaceDomAttr) === "roster-personal" && !!personal.parentElement && configuredMount(personal.parentElement) === roster;
     });
   }
   var home = () => ({ camera: { x: 0, y: 0, scale: 1 }, fitted: true });
@@ -8027,9 +8031,12 @@
       view.style.setProperty("--fit-height", Math.ceil(Math.min(extent.availableHeight, extent.height * c.scale)) + "px");
       view.style.setProperty("--fit-transform", "translate(" + -c.x + "px," + -c.y + "px) scale(" + c.scale + ")");
     }
+    function shelfToggle() {
+      const toggle = Array.from(roster.querySelectorAll(`[${rosterSidePanelShelfToggleDomAttr}]`)).find((element) => isSurfaceElementLike(element) && configuredMount(element) === roster);
+      return toggle instanceof HTMLElement ? toggle : null;
+    }
     function availableHeight() {
-      const toggle = ownedSurfaceRoleElements(roster, roster, rosterSidePanelShelfToggleDomAttr)[0];
-      const shelf = toggle instanceof HTMLElement ? toggle.getBoundingClientRect() : null;
+      const shelf = shelfToggle()?.getBoundingClientRect() ?? null;
       const bottom = shelf && shelf.height > 0 ? Math.min(window.innerHeight, shelf.top) : window.innerHeight;
       return Math.max(1, bottom - Math.max(0, view.getBoundingClientRect().top) - 8);
     }
@@ -8085,14 +8092,19 @@
     observer2.observe(frame);
     observer2.observe(view);
     window.addEventListener("resize", measure, { signal: abort.signal });
-    window.addEventListener("scroll", () => {
+    function refit() {
       if (!extent) return;
       extent.availableHeight = availableHeight();
       draw(inspection.fitted ? { scale: fitScale(extent), x: 0, y: 0 } : inspection.camera);
-    }, { signal: abort.signal, passive: true });
+    }
+    window.addEventListener("scroll", refit, { signal: abort.signal, passive: true });
+    const shelfObserver = new ResizeObserver(refit);
+    const shelfPanel = shelfToggle()?.parentElement;
+    if (shelfPanel) shelfObserver.observe(shelfPanel);
     function stop() {
       abort.abort();
       observer2.disconnect();
+      shelfObserver.disconnect();
       view.classList.remove("roster-fit-viewport", "is-fit-measured");
       view.removeAttribute("tabindex");
       view.removeAttribute("role");
@@ -8113,7 +8125,7 @@
     let owner = null;
     function reconcile() {
       const view = document.querySelector("[" + rosterFitViewportDomAttr + '="true"]');
-      const surface = view && closestSurfaceMount(view);
+      const surface = view && configuredMount(view);
       if (!view || !(surface instanceof HTMLElement) || surface.getAttribute(surfaceDomAttr) !== "roster" || !hasRosterFitPreference(surface)) {
         active?.stop();
         active = null;

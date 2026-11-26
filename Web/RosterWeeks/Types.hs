@@ -105,6 +105,8 @@ data RosterSettingsRenderModel = RosterSettingsRenderModel
     , settingsRosterPayDisplayMode   :: RosterPayDisplayMode
     , settingsShowRosterWarnings     :: Bool
     , settingsHighlightOwnLiveShifts :: Bool
+    -- | Personal Fit whole week value; Nothing where the current layout cannot fit.
+    , settingsFitPreference          :: Maybe Bool
     , settingsManagement             :: Maybe RosterManagementSettings
     }
 
@@ -129,6 +131,7 @@ data RosterStaffPanelRenderModel = RosterStaffPanelRenderModel
     , staffPanelRosterPayDisplayMode   :: RosterPayDisplayMode
     , staffPanelShowRosterWarnings     :: Bool
     , staffPanelHighlightOwnLiveShifts :: Bool
+    , staffPanelFitPreference          :: Maybe Bool
     , staffPanelViewMode               :: RosterGridViewMode
     , staffPanelScope                  :: RosterStaffPanelScope
     , staffPanelEntries                :: [RosterStaffPanelEntry]
@@ -210,7 +213,6 @@ data RosterToolbarRenderModel = RosterToolbarRenderModel
     , toolbarViewCapabilities   :: RosterViewCapabilities
     , toolbarWagePrediction     :: Maybe RosterWagePrediction
     , toolbarHasSidePanel       :: Bool
-    , toolbarFitPreference      :: Maybe Bool
     , toolbarViewMode           :: RosterGridViewMode
     , toolbarTimelineTodayUrl   :: Maybe Text
     }

@@ -82,7 +82,7 @@ import Web.RosterWeeks.Filters
 import Web.RosterWeeks.FrontendSurface (rosterDuplicateShiftIntentForm,
                                         rosterMoveShiftIntentForm,
                                         rosterTimelineMoveShiftIntentForm)
-import Web.View.RosterWeeks.Header (renderFitWholeWeekFragment)
+import Web.View.RosterWeeks.SettingsPanel (renderFitWholeWeekFragment)
 import Web.RosterWeeks.Mutations
 import Web.RosterWeeks.Overview
 import Web.RosterWeeks.Paths (rosterCopyWeekUrl, rosterDeleteSlotUrl,
