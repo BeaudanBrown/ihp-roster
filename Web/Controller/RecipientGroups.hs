@@ -1,5 +1,6 @@
 module Web.Controller.RecipientGroups where
 
+import Data.Either (fromRight)
 import Application.RecipientGroups (listRecipientGroups)
 import Web.Controller.Prelude
 import Web.RecipientGroups
@@ -24,4 +25,4 @@ instance Controller RecipientGroupsController where
         deleteRecipientGroupFromRequest recipientGroupId
     action currentAction@ShowadminRecipientGroupsFragmentAction = runBepis currentAction BepisFragmentAction do
         groups <- listRecipientGroups
-        respondHtml (renderRecipientGroupsFragment (either (const []) (\values -> values) groups))
+        respondHtml (renderRecipientGroupsFragment (fromRight [] groups))

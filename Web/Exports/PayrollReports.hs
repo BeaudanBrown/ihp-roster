@@ -1,6 +1,7 @@
 module Web.Exports.PayrollReports
     ( openPayrollReports, savePayrollReports, openPayrollReportEmail, previewPayrollReport, sendPayrollReport ) where
 
+import Data.Either (fromRight)
 import Application.Helper.Export.PayrollWorkbookConfiguration
 import Application.Helper.Url (appendQueryParams)
 import qualified Application.Helper.FrontendContract.AppShell as Shell
@@ -35,12 +36,12 @@ respondReports submitted anchorWeek message = do
     settings <- fetchPayrollReportSettings
     templates <- listSavedPayrollWorkbookConfigurations
     groups <- listRecipientGroups
-    let current = either (const Nothing) (\value -> value) settings
+    let current = fromRight Nothing settings
     let draft = fromMaybe (reportDraft current) submitted
     let retained = if draft.enabled then draft else draft
             { templateId = current >>= (.configurationId), groupId = current >>= (.recipientGroupId) }
     respondHtml (renderPayrollReportsDialog retained
-        (either (const []) (\value -> value) templates) (either (const []) (\value -> value) groups) anchorWeek message)
+        (fromRight [] templates) (fromRight [] groups) anchorWeek message)
 
 savePayrollReports :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => IO ResponseReceived
 savePayrollReports = do
@@ -96,7 +97,7 @@ respondEmailChoices templateId week preferred message = do
         Right template -> do
             groups <- listRecipientGroups
             settings <- fetchPayrollReportSettings
-            let available = either (const []) (\values -> values) groups
+            let available = fromRight [] groups
             let savedGroup = either (const Nothing) (>>= (.recipientGroupId)) settings
             let chosen = preferred <|> savedGroup
             let activeChoice = chosen >>= \identifier -> if any (\group -> unpackId group.id == identifier) available then Just identifier else Nothing

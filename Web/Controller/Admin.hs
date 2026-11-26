@@ -1,5 +1,6 @@
 module Web.Controller.Admin where
 
+import Data.Either (fromRight)
 import Application.Helper.Audit
 import Application.Helper.Export
 import qualified Application.Helper.FrontendContract.Surface.Admin as Surface
@@ -243,7 +244,7 @@ instance Controller AdminController where
                 maybe currentExportWeekSelection exportWeekSelectionForAnchor maybeExportAnchorDate
             savedPayrollWorkbookConfigurations <- profileActionSpan "admin.page.fetch_payroll_workbook_configurations" fetchSavedPayrollWorkbookConfigurationsForAdmin
             let exportSectionOpen = paramOrDefault False "showExports" || isJust maybeExportAnchorDate
-            recipientGroups <- either (const []) (\values -> values) <$> RecipientGroups.listRecipientGroups
+            recipientGroups <- fromRight [] <$> RecipientGroups.listRecipientGroups
             let recipientGroupsSectionOpen = paramOrDefault False "showRecipientGroups"
             nextAutomaticReport <- fetchEnabledPayrollReportSettings
             currentTime <- getCurrentTime

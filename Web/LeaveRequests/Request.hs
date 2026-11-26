@@ -16,6 +16,7 @@ module Web.LeaveRequests.Request
 import qualified Application.Helper.FrontendContract.Surface.LeaveRequests as Policy
 import qualified Application.Helper.FrontendContract.Surface.LeaveRequests.Action as PolicyAction
 import qualified Application.Helper.FrontendContract.Surface.Profile as ProfileSurface
+import qualified Data.Function as Function
 import qualified Application.Helper.FrontendContract.Surface.Profile.Action as ProfileAction
 import Application.Helper.FrontendContract.Surface.Request (SurfaceRequestFieldError,
                                                             attachSurfaceRequestFieldErrors)
@@ -155,7 +156,7 @@ fetchDeletableLeaveRequest leaveRequestId ownerStaffId today =
         |> filterWhere (#deletedAt, Nothing)
         |> filterWhereGreaterThan (#endDate, today)
     restrictOwner = case ownerStaffId of
-        Nothing -> \requests -> requests
+        Nothing -> Function.id
         Just staffId -> filterWhere (#staffId, unpackId staffId)
 
 buildLeaveRequest :: (?context :: ControllerContext, ?request :: Request) => LeaveRequest -> LeaveRequest

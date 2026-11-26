@@ -55,7 +55,7 @@ submitLeaveRequest token draft = withDurableLiveMutationOutcome publicationFor d
         lockVenueUnavailabilityBlackoutInCurrentTransaction draft.venueId
         staff <- fetch (Id draft.staffId :: Id Staff)
         authority <- fetchLeaveAuthority draft.venueId
-        let mayOverride = maybe False (\role -> hasVenueRole role Manager) authority && hasRole Manager
+        let mayOverride = maybe False (`hasVenueRole` Manager) authority && hasRole Manager
         if isNothing authority || not staff.isActive || isJust staff.archivedAt || staff.venueId /= draft.venueId
                 || (not mayOverride && staff.userId /= Just (unpackId effectiveCurrentUser.id))
             then pure LeaveSubmissionStaffInactive
@@ -139,7 +139,7 @@ reviewLeaveRequest token decision leaveRequest = withDurableLiveMutationOutcome 
         today <- currentVenueCalendarDay config
         let previous = locked.status
         let wasApproved = previous == LeaveRequestStatusEnumApproved
-        if not (hasRole Manager && maybe False (\role -> hasVenueRole role Manager) authority) || not staff.isActive || isJust staff.archivedAt
+        if not (hasRole Manager && maybe False (`hasVenueRole` Manager) authority) || not staff.isActive || isJust staff.archivedAt
                 || staff.venueId /= locked.venueId || locked.staffId /= leaveRequest.staffId || locked.venueId /= leaveRequest.venueId
                 || isJust locked.deletedAt || leaveRequestIsArchivedOn today locked
             then pure LeaveReviewUnavailable

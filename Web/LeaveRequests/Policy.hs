@@ -49,7 +49,7 @@ capacityAdditions today dailyMax draft counted = sweep Map.empty (Map.toAscList 
     changes = Map.fromListWith (Map.unionWith (+))
         [ (boundary, Map.singleton existing.staffId delta)
         | existing <- counted
-        , let start = maximum [today, draft.startDate, existing.startDate]
+        , let start = max today (max draft.startDate existing.startDate)
         , let end = min draft.endDate existing.endDate
         , start < end
         , (boundary, delta) <- [(start, 1 :: Int), (end, -1)]
@@ -149,7 +149,7 @@ acknowledged current saved = case Aeson.fromJSON @Snapshot saved of
     Aeson.Success (oldBlackouts, oldCapacity) ->
         let oldByDay = Map.fromList [(day, (count, dailyMax)) | (day, count, dailyMax) <- oldCapacity]
             covered (day, count, dailyMax) = maybe False (\(oldCount, oldMax) -> count <= oldCount && count - dailyMax <= oldCount - oldMax) (Map.lookup day oldByDay)
-         in all (\blackout -> elem blackout oldBlackouts) (fst (conflictSnapshot current)) && all covered current.conflictCapacity
+         in all (`elem` oldBlackouts) (fst (conflictSnapshot current)) && all covered current.conflictCapacity
     Aeson.Error _ -> False
 
 recordOverride :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => LeaveRequest -> LeavePolicyConflicts -> IO ()
