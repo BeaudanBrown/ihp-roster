@@ -89,10 +89,16 @@ cross-module safety and payroll contracts.
   seconds, Hours reconcile at six decimals, and Wages reconcile exactly to sealed
   cents. Empty batches or any included-entry authority/timing/wage failure reject
   the complete workbook. Manual workbook/hourly timing failures collect every
-  affected authorised entry before returning: staff, Operational date, local
-  interval, escaped reason and timesheet edit link. Native and HTMX responses
-  explicitly state no file was generated and direct valid-time discrepancies
-  to support; never suggest changing correct times to bypass validation.
+  affected authorised entry before returning. Native and HTMX responses show
+  only that the payroll file could not be created and offer one-click Send to
+  support; managers never see timesheet links, IDs or internal reasons, and are
+  never asked to change correct times. Sending resubmits only the export
+  request: the export controller re-authorises it, recomputes the affected
+  entries (ID, staff, Operational date, local interval, internal reason) from
+  the venue-scoped snapshot without generating a file, and files one Private
+  Bug feedback item ("Payroll export blocked") for the current venue and user
+  through the shared feedback submission and super-admin notification.
+  Identical recent reports from the same account converge on the first item.
 - Payroll Workbook presentation is selected by a versioned definition with a
   stable key and an ordered, duplicate-free, non-empty list of available sheet
   families. Version 1 supports Summary, employee/pay-bucket Hours, shift-type

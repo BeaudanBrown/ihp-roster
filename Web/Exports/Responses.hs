@@ -4,6 +4,7 @@
 -- exclusively with the durable mutation; these responses only refresh the actor.
 module Web.Exports.Responses
     ( respondWithExportFailure
+    , respondWithExportMessage
     , adminExportsPath
     , payrollWorkbookConfigurationErrorMessage
     , respondWithNewWorkbookEditor
@@ -33,25 +34,32 @@ import Web.Exports.WorkbookConfigurations (WorkbookEditorOutcome (..))
 import Web.View.Admin.ExportFailure
 import Web.View.Admin.PayrollWorkbookConfigurationDialog
 
+-- | Per-timesheet blockers render the support dialog for the same request;
+-- the failures themselves are recomputed privately if the manager sends them.
 respondWithExportFailure ::
     (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) =>
-    ExportFailure -> IO ResponseReceived
-respondWithExportFailure = \case
-    ExportMessage message ->
-        if isHtmxRequest
-            then do
-                setHeader ("HX-Reswap", "none")
-                respondHtml (renderToastOob ToastBottomCenter (errorToast message))
-            else do
-                setErrorMessage message
-                redirectToPath (appendQueryParams (pathTo AdminAction) [("showExports", "true")] <> "#exports")
-    ExportEntryFailures failures ->
+    BlockedExportRequest -> ExportFailure -> IO ResponseReceived
+respondWithExportFailure blockedRequest = \case
+    ExportMessage message -> respondWithExportMessage message
+    ExportEntryFailures _ ->
         if isHtmxRequest
             then do
                 setHeader ("HX-Retarget", cs ("#" <> dialogOverlayMountId))
                 setHeader ("HX-Reswap", "innerHTML")
-                respondHtml (renderDialogOverlay (exportFailureDialog failures))
-            else render ExportFailureView { failures }
+                respondHtml (renderDialogOverlay (exportFailureDialog blockedRequest))
+            else render ExportFailureView { request = blockedRequest }
+
+respondWithExportMessage ::
+    (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) =>
+    Text -> IO ResponseReceived
+respondWithExportMessage message =
+    if isHtmxRequest
+        then do
+            setHeader ("HX-Reswap", "none")
+            respondHtml (renderToastOob ToastBottomCenter (errorToast message))
+        else do
+            setErrorMessage message
+            redirectToPath (appendQueryParams (pathTo AdminAction) [("showExports", "true")] <> "#exports")
 
 respondWithWorkbookEditorOutcome ::
     (?respond :: Respond, ?context :: ControllerContext, ?request :: Request, ?modelContext :: ModelContext) =>

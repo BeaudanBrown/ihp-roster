@@ -82,7 +82,7 @@ test.describe('Payroll export downloads', () => {
             selectedTimesheetEntries: '[]',
         };
         // Exercise the router with the authenticated session, not a mocked POST action.
-        for (const action of ['ConfirmTimesheetExportDownload', 'ConfirmTimesheetExportSelection', 'GenerateSelectedTimesheetExport']) {
+        for (const action of ['ConfirmTimesheetExportDownload', 'ConfirmTimesheetExportSelection', 'GenerateSelectedTimesheetExport', 'SendBlockedExportToSupport']) {
             for (const method of ['GET', 'HEAD']) {
                 const rejected = await page.request.fetch('/' + action, { method, params, maxRedirects: 0 });
                 expect(rejected.status()).toBe(405);

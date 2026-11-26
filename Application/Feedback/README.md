@@ -10,6 +10,11 @@ no longer loads feedback records or exposes feedback controls.
 - `Domain` serializes lifecycle and vote operations on the feedback row. It opens
   a transaction for standalone callers and reuses the enclosing mutation
   transaction when audit and durable invalidation must commit with the change.
+- `Submission` owns construction and bounded-text validation for every new
+  item, including system-composed support reports such as blocked payroll
+  exports (`Web/Exports/Support`). Those use `Mutations.submitSupportReport`,
+  which serializes per account and returns the existing item instead of
+  duplicating an identical Private report submitted in the last ten minutes.
 - `Mutations` owns application writes, typed audit events, notification enqueue,
   and durable resources. Global moderation audits use the submission's venue,
   not the founder's selected support venue.

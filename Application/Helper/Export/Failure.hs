@@ -3,8 +3,11 @@
 module Application.Helper.Export.Failure
     ( ExportFailure (..)
     , ExportEntryFailure (..)
+    , ExportSupportReport (..)
     , collectPayrollTimingFailures
+    , exportSupportReportTitle
     , loadCheckedExportCalculations
+    , renderExportSupportReport
     ) where
 
 import Application.Helper.Export.HourlyBreakdown (wageCentsForEntryBySlot)
@@ -20,6 +23,7 @@ import Application.WageSourcePolicy (PolicyClock (..))
 import Control.Monad (void)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
 
@@ -31,6 +35,7 @@ data ExportFailure
 data ExportEntryFailure = ExportEntryFailure
     { entryFailureId        :: !(Id TimesheetEntry)
     , entryFailureDate      :: !Day
+    , entryFailureStaffId   :: !UUID
     , entryFailureStaffName :: !(Maybe Text)
     , entryFailureStart     :: !(Maybe LocalTime)
     , entryFailureEnd       :: !(Maybe LocalTime)
@@ -55,7 +60,7 @@ collectPayrollTimingFailures entries staffById calculations =
 
 entryFailureFor :: Map.Map UUID Staff -> TimesheetEntry -> Text -> ExportEntryFailure
 entryFailureFor staffById entry message =
-    ExportEntryFailure entry.id entry.operationalDate
+    ExportEntryFailure entry.id entry.operationalDate entry.staffId
         ((\staff -> staff.firstName <> " " <> staff.lastName) <$> Map.lookup entry.staffId staffById)
         (either (const Nothing) Just (storedInstantLocalTime entry.timezone entry.startsAt))
         (either (const Nothing) Just (storedInstantLocalTime entry.timezone entry.endsAt))
@@ -85,3 +90,56 @@ loadCheckedExportCalculations entries staffById = do
         then Right [calculation | entry <- entries, Just calculation <- [Map.lookup (unpackId entry.id) calculations]]
         else Left (ExportEntryFailures failures)
 
+-- | Private support context for a blocked export. Only Bepis support reads the
+-- rendered report; managers never see these identifiers or internal messages.
+data ExportSupportReport = ExportSupportReport
+    { supportReportVenueId       :: !(Id Venue)
+    , supportReportVenueName     :: !Text
+    , supportReportExportType    :: !Text
+    , supportReportConfiguration :: !Text
+    , supportReportRangeStart    :: !Day
+    , supportReportRangeEnd      :: !Day
+    , supportReportSelection     :: !Text
+    , supportReportFailures      :: ![ExportEntryFailure]
+    }
+    deriving (Eq, Show)
+
+exportSupportReportTitle :: Text
+exportSupportReportTitle = "Payroll export blocked"
+
+-- | Render within the feedback content limit. Every header fact is retained;
+-- affected timesheets are listed in order until the limit, then counted.
+renderExportSupportReport :: Int -> ExportSupportReport -> Text
+renderExportSupportReport limit report =
+    Text.take limit (header <> listed (zip [1 :: Int ..] report.supportReportFailures) (Text.length header))
+  where
+    total = length report.supportReportFailures
+    header = Text.unlines
+        [ "A payroll export was blocked by timesheet data. The manager sent these details from the blocked export dialog."
+        , ""
+        , "Venue: " <> report.supportReportVenueName <> " (" <> tshow report.supportReportVenueId <> ")"
+        , "Export type: " <> report.supportReportExportType
+        , "Configuration: " <> report.supportReportConfiguration
+        , "Period: " <> tshow report.supportReportRangeStart <> " to " <> tshow report.supportReportRangeEnd
+        , "Selection: " <> report.supportReportSelection
+        , "Affected timesheets: " <> tshow total
+        ]
+    listed [] _ = ""
+    listed ((index, failure) : rest) used
+        | used + Text.length block + Text.length (omitted (total - index)) <= limit = block <> listed rest (used + Text.length block)
+        | otherwise = omitted (total - index + 1)
+      where
+        block = renderFailure index failure
+    omitted count
+        | count <= 0 = ""
+        | otherwise = "\n" <> tshow count <> " more affected timesheets omitted (content limit). Retry the export with the same period to list them.\n"
+    renderFailure index failure = Text.unlines
+        [ ""
+        , tshow index <> ". Timesheet " <> tshow failure.entryFailureId
+        , "Staff: " <> fromMaybe "Unknown staff" failure.entryFailureStaffName <> " (" <> tshow failure.entryFailureStaffId <> ")"
+        , "Date: " <> tshow failure.entryFailureDate <> renderInterval failure
+        , "Error: " <> Text.take 1200 failure.entryFailureMessage
+        ]
+    renderInterval failure = case (failure.entryFailureStart, failure.entryFailureEnd) of
+        (Just start, Just end) -> "; interval " <> tshow start <> " to " <> tshow end
+        _ -> "; interval unavailable"

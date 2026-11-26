@@ -274,6 +274,7 @@ pageHelpTopics =
             , iconItem HelpAdminPlus "bi-sliders" "Venue Settings" "Set venue defaults" "Open Venue Settings to control roster and Timesheet windows and default new shift times. Changing the roster window start day immediately returns affected mixed Published days to Draft without rewriting saved work."
             , iconItem HelpAdminPlus "bi-people" "Roster Groups" "Keep teams and areas tidy" "Open Roster Groups when teams or areas need cleanup."
             , iconItem HelpAdminPlus "bi-tags" "Shift Types" "Keep shift labels tidy" "Open Shift Types when shift labels, colours, pay-item mappings, or menu order need cleanup. The first Timesheet-compatible Shift Type is the default for new ad-hoc Timesheets."
+            , iconItem HelpAdminPlus "bi-life-preserver" "Blocked exports" "Send blocked payroll exports to support" "If timesheet data blocks a payroll export, choose Send to support in the dialog. Bepis support privately receives the details needed to look into it; you don't need to describe the problem or change recorded times."
             ]
         , section HelpOwnerPlus "Owner tasks"
             [ iconItem HelpOwnerPlus "bi-plug" "Integrations" "Manage integrations and billing" "Use the visible Xero and Billing navigation links for owner-only setup when those areas are enabled."

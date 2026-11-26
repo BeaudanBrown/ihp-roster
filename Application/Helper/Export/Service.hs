@@ -4,6 +4,7 @@ module Application.Helper.Export.Service
     , requestPayrollWorkbookXlsxExportWithDefinition
     , requestPayrollWorkbookXlsxExportWithSelection
     , fetchExportSelectionCandidates
+    , diagnoseExportEntryFailures
     ) where
 
 import Application.Helper.Controller
@@ -89,6 +90,34 @@ withExportSelection selection exportType rangeStart rangeEnd consume = do
                                 _ -> Aeson.object ["selection" Aeson..= map timesheetSelectionIdentity entries]
                         Right <$> (job |> set #scope scope |> updateRecord)
     pure (either (Left . ExportMessage) IHP.ControllerPrelude.id result)
+
+-- | Recompute an export's per-timesheet blockers from the same authorised,
+-- venue-scoped snapshot the export reads, without generating or persisting a
+-- file. Keep these checks aligned with the export paths that can return
+-- 'ExportEntryFailures': 'generateWorkbookForVenue' and 'requestHourlyZipExport'.
+diagnoseExportEntryFailures ::
+    (?context :: ControllerContext, ?modelContext :: ModelContext) =>
+    TimesheetSelection -> ExportJobType -> Day -> Day -> IO (Either Text [ExportEntryFailure])
+diagnoseExportEntryFailures selection exportType rangeStart rangeEnd =
+    withTimesheetSelectionSnapshot (unpackId currentVenueId) rangeStart rangeEnd selection
+        (fetchExportSelectionCandidates exportType rangeStart rangeEnd) \entries ->
+            Right <$> case exportType of
+                PayrollWorkbookXlsx -> do
+                    staffById <- fetchStaffMap entries
+                    checked (filter (shouldIncludeFixedStaffPayEntry staffById) entries) staffById
+                HourlyBreakdownZip -> fetchStaffMap entries >>= checked entries
+                HourlyWageTotalsZip -> fetchStaffMap entries >>= checked entries
+                ApprovedTimesheetsCsv -> pure []
+                StaffPayCsv -> pure []
+                PayrollEarningsCsv -> pure []
+  where
+    checked :: (?modelContext :: ModelContext) => [TimesheetEntry] -> Map.Map UUID Staff -> IO [ExportEntryFailure]
+    checked [] _ = pure []
+    checked entries staffById = entryFailuresOf <$> loadCheckedExportCalculations entries staffById
+    entryFailuresOf = \case
+        Left (ExportEntryFailures failures) -> failures
+        Left (ExportMessage _) -> []
+        Right _ -> []
 
 requestPayrollWorkbookXlsxExportWithDefinition ::
     (?context :: ControllerContext, ?modelContext :: ModelContext) =>

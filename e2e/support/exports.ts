@@ -23,6 +23,11 @@ export async function gotoExports(page: Page) {
     await ensureExportsSectionOpen(page);
 }
 
+export async function gotoExportsWeek(page: Page, anchorDate: string) {
+    await gotoWhenReady(page, `/Admin?showExports=true&anchorDate=${anchorDate}#exports`, '#admin-exports-section');
+    await ensureExportsSectionOpen(page);
+}
+
 export async function currentReportWeek(page: Page) {
     const form = page.locator('[data-payroll-workbook-configuration] form').first();
     const weekStart = await form.locator('input[name="rangeStart"]').inputValue();

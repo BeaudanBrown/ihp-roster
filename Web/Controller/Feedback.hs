@@ -6,6 +6,8 @@ import Application.Feedback.Management
 import qualified Application.Feedback.Mutations as Mutations
 import Application.Feedback.Notification (feedbackSubmittedMailKind)
 import Application.Feedback.ReadModel (fetchPublicFeedbackCards)
+import Application.Feedback.Submission (buildNewFeedbackItem,
+                                        validateNewFeedbackItem)
 import Application.Helper.Feedback (PrivateFeedbackCount (..),
                                     fetchPrivateFeedbackCount)
 import Application.Helper.FrontendContract.AppShell (ContentField,
@@ -26,7 +28,6 @@ import Application.Helper.SurfaceResource
 import Application.Helper.View (ToastOverlayPosition (..), errorToast,
                                 renderDialogOverlayClearOob, renderToastOob,
                                 successToast)
-import Data.Coerce (coerce)
 import qualified Data.Text as Text
 import Network.HTTP.Types.Status (status405)
 import qualified Network.Wai as Wai
@@ -159,29 +160,12 @@ instance Controller FeedbackController where
                 then respondHtml (renderNewFeedbackDialog feedbackItem)
                 else render NewView { .. }
 
-buildNewFeedbackItem :: (?context :: ControllerContext, ?request :: Request) => UserFeedbackItem
-buildNewFeedbackItem =
-    newRecord @UserFeedbackItem
-        |> set #venueId (coerce currentVenueId)
-        |> set #submittedByUserId (coerce effectiveCurrentUser.id)
-        |> set #title ""
-        |> set #feedbackType Bug
-        |> set #lifecycle Private
-        |> set #content ""
-
-buildSubmittedFeedbackItem :: (?context :: ControllerContext, ?request :: Request) => AppShellActionFields SubmitFeedback -> UserFeedbackItem
+buildSubmittedFeedbackItem :: (?context :: ControllerContext) => AppShellActionFields SubmitFeedback -> UserFeedbackItem
 buildSubmittedFeedbackItem fields =
-    buildNewFeedbackItem
-        |> set #feedbackType (surfaceFieldValue @FeedbackTypeField fields)
-        |> set #title (surfaceFieldValue @FeedbackTitleField fields)
-        |> normalizeTextField #title
-        |> validateField #title nonEmpty
-        |> validateField #title (boundedText 120)
-        |> set #content (surfaceFieldValue @ContentField fields)
-        |> normalizeTextField #content
-        |> validateField #content nonEmpty
-        |> validateField #content feedbackContentMinLength
-        |> validateField #content (boundedText 3000)
+    validateNewFeedbackItem
+        (surfaceFieldValue @FeedbackTypeField fields)
+        (surfaceFieldValue @FeedbackTitleField fields)
+        (surfaceFieldValue @ContentField fields)
 
 withEditableFeedback :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => Id UserFeedbackItem -> (UserFeedbackItem -> IO ResponseReceived) -> IO ResponseReceived
 withEditableFeedback itemId useFeedback = do
@@ -251,8 +235,3 @@ feedbackMutationErrorMessage = \case
     FeedbackInvalidContent -> "Enter a description between 3 and 3000 characters."
     FeedbackAlreadyVoted -> "Already voted."
     FeedbackVoteNotFound -> "Vote not found."
-
-feedbackContentMinLength :: Text -> ValidatorResult
-feedbackContentMinLength content
-    | Text.length content >= 3 = Success
-    | otherwise = Failure "Please enter at least 3 characters"

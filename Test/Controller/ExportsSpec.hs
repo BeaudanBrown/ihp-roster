@@ -1,5 +1,6 @@
 module Test.Controller.ExportsSpec where
 
+import Application.EmailDelivery (emailDeliveryJobKind)
 import Application.Fixture.PayrollFixtures (createAndApproveEntry,
                                             seedWeekDayNames)
 import Application.Helper.Export
@@ -27,7 +28,7 @@ import qualified Data.Text as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Data.Time.Calendar (Day, fromGregorian)
 import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay (..))
+import Data.Time.LocalTime (LocalTime (..), TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.FrameworkConfig
@@ -46,7 +47,8 @@ import Web.Exports.Mutations (exportJobTouchedResources)
 import Web.FrontController ()
 import Web.Routes
 import Web.Types
-import Web.View.Admin.ExportFailure (exportFailureDialog)
+import Web.View.Admin.ExportFailure (BlockedExportRequest (..),
+                                     exportFailureDialog)
 
 archiveEntryText :: FilePath -> Zip.Archive -> IO Text
 archiveEntryText path archive =
@@ -71,17 +73,36 @@ emailFixture = do
 tests :: Spec
 tests = aroundAll withDatabaseTestContext do
     describe "ExportsController" do
-        it "renders every blocked timesheet with an escaped reason and an edit link" $ withContext $ withCurrentControllerContext do
-            let firstId = Id "00000000-0000-0000-0000-000000000001" :: Id TimesheetEntry
-                secondId = Id "00000000-0000-0000-0000-000000000002" :: Id TimesheetEntry
-                failure entryId = ExportEntryFailure entryId (fromGregorian 2026 11 4) (Just "Staff <Name>") Nothing Nothing "Saved interval <invalid>"
-                rendered = cs (renderMarkupLazyText (renderDialogOverlay (exportFailureDialog [failure firstId, failure secondId]))) :: Text
-            rendered `shouldSatisfy` Text.isInfixOf (pathTo (EditTimesheetEntryAction firstId))
-            rendered `shouldSatisfy` Text.isInfixOf (pathTo (EditTimesheetEntryAction secondId))
-            rendered `shouldSatisfy` Text.isInfixOf "Staff &lt;Name&gt;"
-            rendered `shouldSatisfy` Text.isInfixOf "Saved interval &lt;invalid&gt;"
-            rendered `shouldSatisfy` Text.isInfixOf "No payroll file was generated."
-            rendered `shouldSatisfy` Text.isInfixOf "Do not change valid times"
+        it "renders the blocked export dialog without timesheet identifiers or internal reasons" $ withContext $ withCurrentControllerContext do
+            let request = BlockedExportRequest (fromGregorian 2026 11 2) (fromGregorian 2026 11 8) PayrollWorkbookXlsx Nothing []
+                rendered = cs (renderMarkupLazyText (renderDialogOverlay (exportFailureDialog request))) :: Text
+            rendered `shouldSatisfy` Text.isInfixOf "Payroll export blocked"
+            rendered `shouldSatisfy` Text.isInfixOf "Something in the timesheet data needs our attention. Send the details to Bepis support"
+            rendered `shouldSatisfy` Text.isInfixOf "Send to support"
+            rendered `shouldSatisfy` Text.isInfixOf "Close"
+            rendered `shouldSatisfy` Text.isInfixOf "hx-post=\"/SendBlockedExportToSupport\""
+            rendered `shouldSatisfy` Text.isInfixOf "hx-sync=\"#blocked-export-support-form:drop\""
+            rendered `shouldSatisfy` (not . Text.isInfixOf "EditTimesheetEntry")
+            rendered `shouldSatisfy` (not . Text.isInfixOf "contact support")
+            rendered `shouldSatisfy` (not . Text.isInfixOf "<textarea")
+        it "renders every blocked timesheet into a bounded private support report" \_ -> do
+            let venueId = textToId ("00000000-0000-0000-0000-0000000000a1" :: Text) :: Id Venue
+                staffId = unpackId (textToId ("00000000-0000-0000-0000-0000000000b1" :: Text) :: Id Staff)
+                entryId index = textToId ("00000000-0000-0000-0000-" <> Text.justifyRight 12 '0' (tshow index)) :: Id TimesheetEntry
+                day = fromGregorian 2026 11 4
+                start = LocalTime day (TimeOfDay 9 0 0)
+                end = LocalTime day (TimeOfDay 17 0 0)
+                failure index message = ExportEntryFailure (entryId index) day staffId (Just "Staff <Name>") (Just start) (Just end) message
+                report failures = ExportSupportReport venueId "Report Venue" "payroll_workbook_xlsx" "Default Payroll Workbook" (fromGregorian 2026 11 2) (fromGregorian 2026 11 8) "All approved timesheets in the period" failures
+                complete = renderExportSupportReport 3000 (report [failure (1 :: Int) "Saved interval <invalid> segment 42", failure 2 "Entry: wage sources are not ready"])
+            exportSupportReportTitle `shouldBe` "Payroll export blocked"
+            forM_ ["Report Venue (" <> tshow venueId <> ")", "2026-11-02 to 2026-11-08", "payroll_workbook_xlsx", "Default Payroll Workbook", "Affected timesheets: 2", tshow (entryId (1 :: Int)), tshow (entryId (2 :: Int)), "Staff <Name> (" <> tshow staffId <> ")", "2026-11-04 09:00:00 to 2026-11-04 17:00:00", "Saved interval <invalid> segment 42", "wage sources are not ready"] \expected ->
+                complete `shouldSatisfy` Text.isInfixOf expected
+            let truncated = renderExportSupportReport 3000 (report [failure index (Text.replicate 1500 "x") | index <- [1 .. 40 :: Int]])
+            Text.length truncated `shouldSatisfy` (<= 3000)
+            truncated `shouldSatisfy` Text.isInfixOf "Affected timesheets: 40"
+            truncated `shouldSatisfy` Text.isInfixOf (tshow (entryId (1 :: Int)))
+            truncated `shouldSatisfy` Text.isInfixOf "more affected timesheets omitted"
         it "emails a full selected template without settings, refreshes stale recipients and deduplicates confirmation retries" $ withContext do
             withCleanDb do
                 (venue, admin, template, group) <- emailFixture
@@ -1496,7 +1517,7 @@ tests = aroundAll withDatabaseTestContext do
                 staffUser <- createUserRecord "blocked-payroll-workbook-staff@example.com" "staff" True
                 staff <- createStaffRecord venue (Just staffUser) "Source" "Blocked"
                 let approvedAt = UTCTime (fromGregorian 2025 1 12) (secondsToDiffTime 0)
-                _ <- createAndApproveEntry venue staff defaultWeekEpoch admin approvedAt
+                entry <- createAndApproveEntry venue staff defaultWeekEpoch admin approvedAt
                     [ set #shiftTypeId (unpackId shiftType.id)
                     , setTestStartTime (TimeOfDay 9 0 0)
                     , setTestEndTime (TimeOfDay 12 0 0)
@@ -1516,8 +1537,11 @@ tests = aroundAll withDatabaseTestContext do
 
                 response `responseStatusShouldBe` status200
                 response `responseBodyShouldContain` "Payroll export blocked"
-                response `responseBodyShouldContain` "Source Blocked"
-                response `responseBodyShouldContain` "No payroll file was generated."
+                response `responseBodyShouldContain` "Something in the timesheet data needs our attention."
+                response `responseBodyShouldContain` "Send to support"
+                response `responseBodyShouldNotContain` "Source Blocked"
+                response `responseBodyShouldNotContain` tshow entry.id
+                response `responseBodyShouldNotContain` "no longer available"
                 fragment <- withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
                         callActionWithParams CreateExportJobAction
@@ -1525,8 +1549,48 @@ tests = aroundAll withDatabaseTestContext do
                             , ("rangeStart", "2025-01-06"), ("rangeEnd", "2025-01-12") ]
                 lookup "HX-Retarget" (responseHeaders fragment) `shouldBe` Just (cs ("#" <> dialogOverlayMountId))
                 lookup "HX-Reswap" (responseHeaders fragment) `shouldBe` Just "innerHTML"
-                fragment `responseBodyShouldContain` "Source Blocked"
-                fragment `responseBodyShouldContain` "EditTimesheetEntry"
+                fragment `responseBodyShouldContain` "SendBlockedExportToSupport"
+                fragment `responseBodyShouldNotContain` "Source Blocked"
+                fragment `responseBodyShouldNotContain` "EditTimesheetEntry"
+                fragment `responseBodyShouldNotContain` tshow entry.id
+                fragment `responseBodyShouldNotContain` tshow staff.id
+
+                _ <- createUserRecordWithPlatformRole "blocked-export-support@example.com" "staff" (Just SuperAdmin) True
+                worker <- createUserRecord "blocked-export-worker@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue worker Worker
+                let supportParams =
+                        [ ("selectionRangeStart", "2025-01-06"), ("selectionRangeEnd", "2025-01-12")
+                        , ("selectionExportType", cs (exportJobTypeToText PayrollWorkbookXlsx))
+                        , ("payrollWorkbookConfigurationId", ""), ("selectedTimesheetEntries", "[]") ]
+                    sendToSupport user = withPasskeyVerifiedUserAndCurrentVenue user venue.id do
+                        withRequestHeaders [("HX-Request", "true")] (callActionWithParams SendBlockedExportToSupportAction supportParams)
+                _ <- sendToSupport worker
+                query @UserFeedbackItem |> fetchCount >>= (`shouldBe` 0)
+
+                sent <- sendToSupport admin
+                sent `responseStatusShouldBe` status200
+                sent `responseBodyShouldContain` "Sent to Bepis support."
+                sent `responseBodyShouldNotContain` tshow entry.id
+                sent `responseBodyShouldNotContain` "no longer available"
+                items <- query @UserFeedbackItem |> fetch
+                case items of
+                    [item] -> do
+                        item.lifecycle `shouldBe` Private
+                        item.feedbackType `shouldBe` Bug
+                        item.venueId `shouldBe` unpackId venue.id
+                        item.submittedByUserId `shouldBe` unpackId admin.id
+                        item.title `shouldBe` "Payroll export blocked"
+                        forM_ ["Blocked Payroll Workbook Venue (" <> tshow venue.id <> ")", "Period: 2025-01-06 to 2025-01-12", "Export type: payroll_workbook_xlsx", "Default Payroll Workbook", "All approved timesheets", "Timesheet " <> tshow entry.id, "Source Blocked (" <> tshow staff.id <> ")", "Date: " <> tshow entry.operationalDate, "Xero earnings rate that is no longer available"] \expected ->
+                            item.content `shouldSatisfy` Text.isInfixOf expected
+                    _ -> expectationFailure ("Expected one support report, found " <> cs (tshow (length items)))
+                query @AppJob |> filterWhere (#jobKind, emailDeliveryJobKind) |> fetchCount >>= (`shouldBe` 1)
+
+                -- Repeated clicks converge on the first private report and notification.
+                again <- sendToSupport admin
+                again `responseBodyShouldContain` "Sent to Bepis support."
+                query @UserFeedbackItem |> fetchCount >>= (`shouldBe` 1)
+                query @AppJob |> filterWhere (#jobKind, emailDeliveryJobKind) |> fetchCount >>= (`shouldBe` 1)
+
                 exportJobs <- query @ExportJob |> fetch
                 exportJobs `shouldBe` []
 

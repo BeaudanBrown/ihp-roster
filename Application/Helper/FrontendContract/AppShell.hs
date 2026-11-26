@@ -23,6 +23,7 @@ module Application.Helper.FrontendContract.AppShell
     , RefreshTimesheetSelectionDialog
     , ChangeTimesheetSelectionGroup
     , GenerateSelectedTimesheetExport
+    , SendBlockedExportToSupport
     , SelectionRangeStartField
     , SelectionRangeEndField
     , SelectionExportTypeField
@@ -189,6 +190,7 @@ data SelectionRunUpdatedAtField
 data RefreshTimesheetSelectionDialog
 data ChangeTimesheetSelectionGroup
 data GenerateSelectedTimesheetExport
+data SendBlockedExportToSupport
 data SelectionRangeStartField
 data SelectionRangeEndField
 data SelectionExportTypeField
@@ -403,6 +405,7 @@ type AppShellContract =
               ]
          , AppShellAction ChangeTimesheetSelectionGroup TimesheetSelectionFields TimesheetSelectionSubmitOptions
          , AppShellAction GenerateSelectedTimesheetExport TimesheetSelectionFields TimesheetSelectionSubmitOptions
+         , AppShellAction SendBlockedExportToSupport TimesheetSelectionFields BlockedExportSupportSubmitOptions
          , AppShellAction OpenXeroShiftSelection '[] DialogLauncherOptions
          , AppShellAction RefreshXeroShiftSelection XeroShiftSelectionFields
              '[ AppShellHtmxMethod 'AppShellPost
@@ -672,6 +675,15 @@ type XeroShiftSelectionSubmitOptions =
      , AppShellHtmxTarget DialogOverlayMount
      , AppShellHtmxSwap "innerHTML"
      , AppShellHtmxSync "#timesheet-selection-form:drop"
+     , AppShellHtmxPushUrl 'AppShellPushUrlFalse
+     ]
+
+-- One click files a support report: never cancel or repeat an in-flight send.
+type BlockedExportSupportSubmitOptions =
+    '[ AppShellHtmxMethod 'AppShellPost
+     , AppShellHtmxTarget DialogOverlayMount
+     , AppShellHtmxSwap "innerHTML"
+     , AppShellHtmxSync "#blocked-export-support-form:drop"
      , AppShellHtmxPushUrl 'AppShellPushUrlFalse
      ]
 

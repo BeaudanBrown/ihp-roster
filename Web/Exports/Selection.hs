@@ -24,6 +24,7 @@ import Web.Exports.Mutations (requestSelectedExportMutation)
 import Web.Exports.Responses (respondWithExportFailure)
 import Web.Exports.Review (renderExportReviewForm, withExportReview)
 import Web.TimesheetSelection (fetchTimesheetSelectionRows)
+import Web.View.Admin.ExportFailure (BlockedExportRequest (..))
 import Web.View.TimesheetSelection
 
 -- HTTP transport is confined to this workflow; Application consumes only the
@@ -107,7 +108,13 @@ generateSelectedExport complete =
                 Left failure -> showSelection False (Just (renderTimesheetSelectionFailure failure)) request
                 Right selection -> requestSelectedExportMutation selection request.exportType (Id <$> request.configurationId) request.rangeStart request.rangeEnd >>= \case
                     Left (ExportMessage message) -> showSelection False (Just message) request
-                    Left failure@(ExportEntryFailures _) -> respondWithExportFailure failure
+                    Left failure@(ExportEntryFailures _) -> respondWithExportFailure BlockedExportRequest
+                        { blockedExportRangeStart = request.rangeStart
+                        , blockedExportRangeEnd = request.rangeEnd
+                        , blockedExportType = request.exportType
+                        , blockedExportConfigurationId = request.configurationId
+                        , blockedExportSelection = request.tokens
+                        } failure
                     Right result -> complete result.liveMutationValue
 
 showSelection :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => Bool -> Maybe Text -> ExportSelectionRequest -> IO ResponseReceived

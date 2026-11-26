@@ -49,6 +49,7 @@ Application/Feedback/Management.hs	production	runtime	Main	Reachable from Main
 Application/Feedback/Mutations.hs	production	runtime	Main	Reachable from Main
 Application/Feedback/Notification.hs	production	runtime	Main	Reachable from Main
 Application/Feedback/ReadModel.hs	production	runtime	Main	Reachable from Main
+Application/Feedback/Submission.hs	production	runtime	Main	Reachable from Main
 Application/Fixture.hs	development	fixture	-	Seed, profile, or test fixture outside deployed runtime closure
 Application/Fixture/DevFixtures.hs	development	development-fixture	-	Synthetic local development data only
 Application/Fixture/DevFixtures/Deterministic.hs	development	development-fixture	-	Synthetic local development data only
@@ -525,6 +526,7 @@ Web/Exports/PayrollReports.hs	production	runtime	Main	Reachable from Main
 Web/Exports/Responses.hs	production	runtime	Main	Reachable from Main
 Web/Exports/Review.hs	production	runtime	Main	Reachable from Main
 Web/Exports/Selection.hs	production	runtime	Main	Reachable from Main
+Web/Exports/Support.hs	production	runtime	Main	Reachable from Main
 Web/Exports/WorkbookConfigurations.hs	production	runtime	Main	Reachable from Main
 Web/FrontController.hs	production	runtime	Main	Reachable from Main
 Web/LeaveRequests/Archive.hs	production	runtime	Main	Reachable from Main

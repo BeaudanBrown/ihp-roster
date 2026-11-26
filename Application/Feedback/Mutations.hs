@@ -1,6 +1,6 @@
 module Application.Feedback.Mutations
     ( editFeedback, publishFeedback, archiveFeedback, restoreFeedback, submitFeedback
-    , voteFeedback, unvoteFeedback ) where
+    , submitSupportReport, voteFeedback, unvoteFeedback ) where
 
 import qualified Application.Feedback.Domain as Domain
 import Application.Feedback.Notification (enqueueFeedbackNotificationJobs)
@@ -12,6 +12,7 @@ import Application.Helper.SurfaceResource
 import Control.Monad (void)
 import qualified Data.Aeson as Aeson
 import qualified Data.Set as Set
+import qualified Database.PostgreSQL.Simple as PG
 import Generated.Types
 import IHP.ControllerPrelude
 import Web.SurfaceInvalidation (withDurableLiveMutation,
@@ -20,7 +21,43 @@ import Web.SurfaceInvalidation (withDurableLiveMutation,
 type FeedbackMutationContext = (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request)
 
 submitFeedback :: FeedbackMutationContext => UserFeedbackItem -> IO (LiveMutationResult [AppJob])
-submitFeedback item = withDurableLiveMutation "feedback.submit" do
+submitFeedback item = withDurableLiveMutation "feedback.submit" (createSubmittedFeedback item)
+
+-- | One-click support reports composed by Bepis. Repeated or concurrent clicks
+-- with identical details from the same account and venue converge on the
+-- first Private item, so support receives one item and one notification.
+-- Returns Nothing when an identical recent report already exists.
+submitSupportReport :: FeedbackMutationContext => UserFeedbackItem -> IO (LiveMutationResult (Maybe [AppJob]))
+submitSupportReport item = withDurableLiveMutationOutcome publication do
+    -- QueryBuilder cannot serialize check-then-insert. The bounded key covers
+    -- one submitting account; the lock is released with the transaction.
+    _ :: [PG.Only Bool] <- unsafeSqlQuery
+        "SELECT TRUE FROM (SELECT pg_advisory_xact_lock(hashtext(?))) AS feedback_support_report_lock"
+        (PG.Only ("feedback-support-report:" <> tshow item.submittedByUserId))
+    since <- addUTCTime (negate supportReportDuplicateWindow) <$> getCurrentTime
+    duplicate <- query @UserFeedbackItem
+        |> filterWhere (#venueId, item.venueId)
+        |> filterWhere (#submittedByUserId, item.submittedByUserId)
+        |> filterWhere (#lifecycle, Private)
+        |> filterWhere (#title, item.title)
+        |> filterWhere (#content, item.content)
+        |> filterWhereGreaterThan (#createdAt, since)
+        |> fetchExists
+    if duplicate
+        then pure (liveMutationResult Nothing [])
+        else do
+            created <- createSubmittedFeedback item
+            pure (liveMutationResult (Just created.liveMutationValue) (Set.toList created.liveMutationTouchedResources))
+  where
+    publication result
+        | Set.null result.liveMutationTouchedResources = Nothing
+        | otherwise = Just ("feedback.submit", result.liveMutationTouchedResources)
+
+supportReportDuplicateWindow :: NominalDiffTime
+supportReportDuplicateWindow = 10 * 60
+
+createSubmittedFeedback :: FeedbackMutationContext => UserFeedbackItem -> IO (LiveMutationResult [AppJob])
+createSubmittedFeedback item = do
     saved <- createRecord item
     jobs <- enqueueFeedbackNotificationJobs saved
     recordFeedbackAudit FeedbackSubmittedAudit saved

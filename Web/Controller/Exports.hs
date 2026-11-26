@@ -1,7 +1,6 @@
 module Web.Controller.Exports where
 
 import Application.Helper.Export
-import Application.Helper.Export.Failure (ExportFailure (..))
 import qualified Application.Helper.FrontendContract.AppShell as AppShell
 import Application.Helper.FrontendContract.AppShell.Request (parseAppShellActionParams)
 import qualified Application.Helper.FrontendContract.Surface.Admin as Surface
@@ -25,11 +24,13 @@ import Web.Exports.Mutations (deletePayrollWorkbookConfigurationMutation,
 import Web.Exports.PayrollReports
 import Web.Exports.Responses
 import Web.Exports.Review (renderExportReviewForm, withExportReview)
+import Web.Exports.Support (sendBlockedExportToSupport)
 import Web.Exports.Selection (changeExportSelectionGroup,
                               confirmExportSelection, generateSelectedExport,
                               openExportSelection, refreshExportSelection)
 import Web.Exports.WorkbookConfigurations (createSavedWorkbookFromRequest,
                                            editSavedWorkbookFromRequest)
+import Web.View.Admin.ExportFailure (BlockedExportRequest (..))
 import Web.View.Admin.PayrollWorkbookConfigurationDialog
 
 exportDownloadUrl :: ExportJob -> Text
@@ -42,7 +43,7 @@ respondWithExportGenerationError ::
     (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) =>
     Text ->
     IO ResponseReceived
-respondWithExportGenerationError = respondWithExportFailure . ExportMessage
+respondWithExportGenerationError = respondWithExportMessage
 
 respondWithGeneratedExportDownload ::
     (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) =>
@@ -70,8 +71,15 @@ generateFixedExportDownload exportType rangeStart rangeEnd maybeConfigurationId 
         (_, Nothing) -> requestFixedExportMutation exportType rangeStart rangeEnd >>= complete
   where
     complete = \case
-        Left failure -> respondWithExportFailure failure
+        Left failure -> respondWithExportFailure blockedRequest failure
         Right result -> respondWithGeneratedExportDownload result.liveMutationValue
+    blockedRequest = BlockedExportRequest
+        { blockedExportRangeStart = rangeStart
+        , blockedExportRangeEnd = rangeEnd
+        , blockedExportType = exportType
+        , blockedExportConfigurationId = unpackId <$> maybeConfigurationId
+        , blockedExportSelection = []
+        }
 
 data PayrollWorkbookConfigurationDraftOperation
     = AddDraftSheet
@@ -197,6 +205,11 @@ instance Controller ExportsController where
         ensureExportPost
         ensureVenueWritable
         generateSelectedExport respondWithGeneratedExportDownload
+
+    action currentAction@SendBlockedExportToSupportAction = runBepis currentAction BepisMutationAction do
+        ensureExportPost
+        ensureVenueWritable
+        sendBlockedExportToSupport
 
     action currentAction@CreateExportJobAction = runBepis currentAction BepisExportAction do
         ensureVenueWritable

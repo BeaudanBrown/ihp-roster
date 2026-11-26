@@ -138,6 +138,7 @@ data ExportsController
     | SelectTimesheetExportGroupAction { selectionDay :: Maybe Text }
     | ClearTimesheetExportGroupAction { selectionDay :: Maybe Text }
     | GenerateSelectedTimesheetExportAction
+    | SendBlockedExportToSupportAction
     | NewPayrollWorkbookConfigurationAction { anchorDate :: !Text }
     | EditPayrollWorkbookConfigurationAction { payrollWorkbookConfigurationId :: !(Id PayrollWorkbookConfiguration), anchorDate :: !Text }
     | CreatePayrollWorkbookConfigurationAction
