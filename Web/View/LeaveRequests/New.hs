@@ -117,7 +117,8 @@ renderLeaveFieldError :: LeaveRequest -> Text -> Html
 renderLeaveFieldError leaveRequest fieldName =
     case lookup fieldName leaveRequest.meta.annotations of
         Just (TextViolation msg) -> [hsx|<div class="invalid-feedback d-block">{msg}</div>|]
-        Just (HtmlViolation msg) -> [hsx|<div class="invalid-feedback d-block">{msg}</div>|]
+        -- HtmlViolation text is markup already escaped by its HSX producer.
+        Just (HtmlViolation msg) -> [hsx|<div class="invalid-feedback d-block">{preEscapedToHtml msg}</div>|]
         Nothing -> mempty
 
 leaveHasErrorFor :: LeaveRequest -> Text -> Bool

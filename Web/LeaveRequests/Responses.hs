@@ -43,7 +43,7 @@ respondWithLeaveSubmissionResult responseContext = \case
             setErrorMessage "This staff member is no longer active."
             redirectToPath (leaveFallbackPath responseContext)
         LeaveSubmissionInvalidConfirmation -> renderInvalid (attachFailure #startDate invalidConfirmationMessage valid)
-        LeaveSubmissionBlocked conflicts Nothing -> renderInvalid (attachFailure #startDate (policyRejection valid conflicts) valid)
+        LeaveSubmissionBlocked conflicts Nothing -> renderInvalid (attachFailureHtml #startDate (renderPolicyRejection valid conflicts) valid)
         LeaveSubmissionBlocked conflicts (Just token) -> respondWithPolicyConfirmation (SubmitDraft responseContext) staff valid conflicts token
         LeaveSubmissionCreated result ->
             if isHtmxRequest
@@ -70,7 +70,7 @@ respondWithPolicyConfirmation operation staff draft conflicts token = do
         then do
             setHeader ("HX-Retarget", cs ("#" <> dialogOverlayMountId))
             setHeader ("HX-Reswap", "innerHTML")
-            respondHtml (renderDialogOverlayBodyOnly "Confirm unavailability exception" "" body)
+            respondHtml (renderDialogOverlayBodyOnly policyHeading "" body)
         else render (LeavePolicyPage body)
 
 respondWithSelfServiceLeaveDeletionResult :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => Staff -> Maybe (LiveMutationResult LeaveRequest) -> IO ResponseReceived
@@ -155,7 +155,7 @@ respondWithLeaveReviewResult decision draft = \case
         staff <- fetch (Id draft.staffId :: Id Staff)
         respondWithPolicyConfirmation ReinstateRequest staff draft conflicts token
     LeaveReviewBlocked conflicts Nothing -> do
-        setErrorMessage (policyRejection draft conflicts)
+        setErrorMessage (policyRejectionText draft conflicts)
         redirectTo LeaveRequestsAction
     LeaveReviewInvalidConfirmation -> do
         setErrorMessage invalidConfirmationMessage

@@ -36,7 +36,9 @@ import Web.LeaveRequests.Mutations (LeaveReviewDecision (..),
                                     leaveReviewTouchedResources)
 import Web.Routes
 import Web.Types
+import Web.LeaveRequests.Policy (LeavePolicyConflicts (..))
 import Web.View.LeaveRequests.Index (leavePendingCountFragmentId, leaveApprovedCountFragmentId, leaveDeniedCountFragmentId, leaveArchiveCountFragmentId)
+import Web.View.LeaveRequests.Policy (PolicyAudience (..), PolicyRow (..), policyRows)
 
 leaveTabCountShouldBe :: Response -> Text -> Text -> Int -> Expectation
 leaveTabCountShouldBe response label countId count = do
@@ -312,7 +314,10 @@ tests = aroundAll withDatabaseTestContext do
                 blockedResponse `responseStatusShouldBe` status200
                 blockedResponse `responseBodyShouldContain` "Annual fire inspection"
                 blockedResponse `responseBodyShouldContain` "Need this date"
-                blockedResponse `responseBodyShouldNotContain` "Add request anyway"
+                blockedResponse `responseBodyShouldContain` "Venue limits exceeded"
+                blockedResponse `responseBodyShouldContain` "<th scope=\"col\">Unavailable staff</th>"
+                blockedResponse `responseBodyShouldNotContain` "&lt;table"
+                blockedResponse `responseBodyShouldNotContain` "Add anyway"
                 query @LeaveRequest |> filterWhere (#staffId, unpackId staff.id) |> fetchCount >>= (`shouldBe` 0)
 
                 beforeResponse <- withUserAndCurrentVenue worker venue.id do
@@ -325,6 +330,26 @@ tests = aroundAll withDatabaseTestContext do
                             ]
                 beforeResponse `responseStatusShouldBe` status200
                 query @LeaveRequest |> filterWhere (#staffId, unpackId staff.id) |> fetchCount >>= (`shouldBe` 1)
+
+        it "tabulates policy conflicts by day, merging identical consecutive rows per audience" $ withContext do
+            let day = fromGregorian 2099 11
+                draft = newRecord @LeaveRequest |> set #startDate (day 9) |> set #endDate (day 16)
+                blackout = newRecord @UnavailabilityBlackout |> set #startDate (day 1) |> set #endDate (day 11) |> set #reason "Stocktake"
+                conflicts = LeavePolicyConflicts [blackout] [(day 10, 3, 2), (day 11, 3, 2), (day 12, 3, 2), (day 13, 4, 2), (day 15, 3, 2)]
+                row first lastDay blackoutCell capacityCell = PolicyRow (day first) (day lastDay) blackoutCell capacityCell
+            policyRows ManagerPolicyAudience draft conflicts `shouldBe`
+                [ row 9 9 "Stocktake" "—"
+                , row 10 11 "Stocktake" "3 (maximum 2)"
+                , row 12 12 "—" "3 (maximum 2)"
+                , row 13 13 "—" "4 (maximum 2)"
+                , row 15 15 "—" "3 (maximum 2)"
+                ]
+            policyRows StaffPolicyAudience draft conflicts `shouldBe`
+                [ row 9 9 "Stocktake" "—"
+                , row 10 11 "Stocktake" "Daily maximum reached"
+                , row 12 13 "—" "Daily maximum reached"
+                , row 15 15 "—" "Daily maximum reached"
+                ]
 
         it "previews scoped exceptions without writing, retains the draft and consumes confirmation only once" $ withContext do
             withCleanDb do
@@ -364,17 +389,19 @@ tests = aroundAll withDatabaseTestContext do
                         callActionWithParams CreateLeaveRequestAction requestParams
                 supportResponse `responseStatusShouldBe` status200
                 supportResponse `responseBodyShouldContain` "Mandatory training day"
-                managerResponse `responseBodyShouldContain` "2 unavailable (maximum 1)"
-                managerResponse `responseBodyShouldContain` "Add request anyway"
+                managerResponse `responseBodyShouldContain` "Venue limits exceeded"
+                managerResponse `responseBodyShouldContain` "Target Staff</strong> · "
+                managerResponse `responseBodyShouldContain` "2 (maximum 1)"
+                managerResponse `responseBodyShouldContain` "Add anyway"
                 managerResponse `responseBodyShouldContain` "Back to edit"
-                supportResponse `responseBodyShouldContain` "Add request anyway"
+                supportResponse `responseBodyShouldContain` "Add anyway"
                 token <- confirmationTokenFrom managerResponse
                 let decision edit = [("policyToken", cs token), ("returnToEdit", edit)]
                 back <- withPasskeyVerifiedUserAndCurrentVenue manager venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
                         callActionWithParams CreateLeaveRequestAction (requestParams <> decision "true")
                 back `responseBodyShouldContain` "Manager entry"
-                back `responseBodyShouldNotContain` "Add request anyway"
+                back `responseBodyShouldNotContain` "Add anyway"
                 wrongActor <- withPasskeyVerifiedUserAndCurrentVenue superAdmin venue.id do
                     callActionWithParams CreateLeaveRequestAction (requestParams <> decision "false")
                 wrongActor `responseBodyShouldContain` "no longer valid"
@@ -418,12 +445,14 @@ tests = aroundAll withDatabaseTestContext do
                             callActionWithParams (ApproveLeaveRequestAction draft.id) params
                     confirm token = submit [("policyToken", cs token), ("returnToEdit", "false")]
                 preview <- submit []
-                preview `responseBodyShouldContain` "2 unavailable (maximum 1)"
+                preview `responseBodyShouldContain` "2 (maximum 1)"
+                preview `responseBodyShouldContain` "Approve anyway"
+                preview `responseBodyShouldContain` "Back to review"
                 oldToken <- confirmationTokenFrom preview
                 other <- createStaffRecord venue Nothing "Other" "Person"
                 _ <- createLeaveRequestRecord venue other day end LeaveRequestStatusEnumApproved
                 worse <- confirm oldToken
-                worse `responseBodyShouldContain` "3 unavailable (maximum 1)"
+                worse `responseBodyShouldContain` "3 (maximum 1)"
                 before <- fetch draft.id
                 before.status `shouldBe` LeaveRequestStatusEnumDenied
                 token <- confirmationTokenFrom worse
@@ -1022,6 +1051,9 @@ tests = aroundAll withDatabaseTestContext do
                         confirmation <- callActionWithParams (ShowStaffLeaveDeleteConfirmationAction active.id) managerParams
                         confirmation `responseBodyShouldContain` "/DeleteStaffLeaveRequest"
                         confirmation `responseBodyShouldContain` "responseContext=manager"
+                        confirmation `responseBodyShouldContain` "Delete unavailable period?"
+                        confirmation `responseBodyShouldNotContain` "availability block"
+                        confirmation `responseBodyShouldNotContain` "assigned shifts"
                         response <- callActionWithParams (DeleteStaffLeaveRequestAction active.id) managerParams
                         response `responseStatusShouldBe` status200
                         response `responseBodyShouldContain` "Unavailable period deleted"

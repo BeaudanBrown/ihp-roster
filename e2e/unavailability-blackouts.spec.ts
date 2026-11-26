@@ -49,7 +49,7 @@ test.describe('Unavailability submission blackouts', () => {
         const createdRequests = () => querySql(`SELECT status FROM leave_requests WHERE venue_id = ${venue}
             AND staff_id = '${worker}' AND notes = ${sqlString(notes)}`);
         const form = page.locator('#self-service-leave-form');
-        const confirmation = page.getByRole('dialog').filter({ hasText: 'Confirm unavailability exception' });
+        const confirmation = page.getByRole('dialog').filter({ hasText: 'Venue limits exceeded' });
         try {
             runSql(`UPDATE venue_config SET (unavailable_staff_warning_threshold, unavailable_staff_daily_maximum) = (NULL, 1)
                 WHERE venue_id = ${venue};
@@ -64,8 +64,9 @@ test.describe('Unavailability submission blackouts', () => {
             await form.locator('textarea[name="notes"]').fill(notes);
             await form.getByRole('button', { name: 'Add unavailable time' }).click();
             await expect(confirmation).toContainText(reason);
-            await expect(confirmation).toContainText('2 unavailable (maximum 1)');
-            await expect(confirmation).toContainText('E2E Manager');
+            const policyRow = confirmation.getByRole('row').filter({ hasText: reason });
+            await expect(policyRow.getByRole('cell')).toHaveText(['10/11/2099', reason, '2 (maximum 1)']);
+            await expect(confirmation).toContainText('E2E Manager · 10/11/2099 to 11/11/2099');
             expect(createdRequests()).toBe('');
             await confirmation.getByRole('button', { name: 'Back to edit' }).click();
             await expect(form.locator('input[name="startDate"]')).toHaveValue(start);
@@ -73,7 +74,7 @@ test.describe('Unavailability submission blackouts', () => {
             await expect(form.locator('textarea[name="notes"]')).toHaveValue(notes);
             expect(createdRequests()).toBe('');
             await form.getByRole('button', { name: 'Add unavailable time' }).click();
-            await confirmation.getByRole('button', { name: 'Add request anyway' }).click();
+            await confirmation.getByRole('button', { name: 'Add anyway' }).click();
             await expect.poll(createdRequests).toBe('pending'); // Exactly one row, not two Pending rows.
             expect(querySql(`SELECT count(*) FROM unavailability_blackouts WHERE venue_id = ${venue}
                 AND start_date = '${start}' AND end_date = '${start}' AND reason = ${sqlString(reason)}`)).toBe('1');
@@ -181,7 +182,12 @@ test.describe('Unavailability submission blackouts', () => {
             const blockedResponse = await blockedResponsePromise;
             expect(blockedResponse.status(), await blockedResponse.text()).toBe(200);
             await blockedResponse.finished();
-            await expect(workerPage.locator('#self-service-leave-form-fragment')).toContainText(initialReason);
+            const workerFormFragment = workerPage.locator('#self-service-leave-form-fragment');
+            await expect(workerFormFragment).toContainText('Venue limits exceeded');
+            const rejectionRow = workerFormFragment.getByRole('row').filter({ hasText: initialReason });
+            await expect(rejectionRow.getByRole('cell').first()).toHaveText('10/10/2099');
+            await expect(workerFormFragment.getByRole('button', { name: 'Add anyway' })).toHaveCount(0);
+            await expect(workerForm.locator('input[name="startDate"]')).toHaveValue('2099-10-10');
 
             const blackoutCard = adminPage.locator('[data-blackout-id]').filter({ hasText: initialReason });
             await blackoutCard.getByText('Edit period').click();

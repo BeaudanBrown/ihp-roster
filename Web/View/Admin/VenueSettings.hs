@@ -196,7 +196,7 @@ renderUnavailableStaffWarningThresholdForm venueConfig =
         [hsx|
         <div class="admin-setting-row-copy">
             <div class="fw-semibold">Daily unavailability</div>
-            <p class="small app-muted mb-0">Warn managers when the count reaches Warn at. Above Maximum per day, adding another person requires manager confirmation. Leave either blank to disable it. Existing requests stay unchanged.</p>
+            <p class="small app-muted mb-0">Visual warning when the unavailable staff reaches Warn at. Prevent staff submitting unavailability when the unavailable staff reaches Maximum per day. Leave blank to disable.</p>
         </div>
         <div class="admin-setting-row-control">
             <label class="form-label small mb-1" for="venue-unavailable-staff-warning-threshold">Warn at</label>

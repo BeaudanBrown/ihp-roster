@@ -243,7 +243,6 @@ renderLeaveDeleteConfirmation leaveRequest formId deleteForm =
             "Delete unavailable period?"
             [hsx|
                 <p class="mb-0">Delete the unavailable period {renderDateRangeText leaveRequest}?</p>
-                {approvedDeletionNote}
             |]
             formId
             deleteForm)
@@ -251,10 +250,6 @@ renderLeaveDeleteConfirmation leaveRequest formId deleteForm =
             , confirmationDialogApproveTone = ConfirmationDanger
             , confirmationDialogLoadingLabel = "Deleting…"
             }
-  where
-    approvedDeletionNote = when (leaveRequest.status == LeaveRequestStatusEnumApproved) [hsx|
-        <p class="mt-2 mb-0">This removes the availability block. It won’t change any assigned shifts.</p>
-    |]
 
 createSelfServiceLeaveRequestPath :: Text
 createSelfServiceLeaveRequestPath =
