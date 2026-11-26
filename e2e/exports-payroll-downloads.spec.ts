@@ -5,12 +5,15 @@ import {
     currentReportWeek,
     generatePayrollReport,
     gotoExports,
+    gotoExportsWeek,
     payrollReportCard,
     readZipEntryText,
     shiftExportWeek,
 } from './support/exports';
 import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from './support/passkeys';
-import { querySql, runSql } from './support/database';
+import { querySql, runSql, sqlString } from './support/database';
+import { gotoWhenReady } from './support/runtime';
+import { resetTimesheetDisplayPreferences } from './support/timesheets';
 
 test.use({ baseURL: webauthnBaseURL });
 
@@ -104,8 +107,11 @@ test.describe('Payroll export downloads', () => {
         expect(await review.headerValue('hx-request')).toBe('true');
         const warningDialog = page.getByRole('dialog', { name: 'Unapproved timesheets in this export period' });
         await expect(warningDialog).toBeVisible();
-        await expect(warningDialog).toContainText('will not be included in the export');
+        await expect(warningDialog).toContainText('These timesheets are unapproved and will not be included in the export.');
+        await expect(warningDialog).not.toContainText('Continue with the approved timesheets only?');
         await expect(warningDialog.locator('li')).toHaveCount(1);
+        await expect(warningDialog.locator('li').getByRole('button', { name: 'Approve', exact: true })).toHaveCount(1);
+        await expect(warningDialog.getByRole('button', { name: 'Approve all', exact: true })).toHaveCount(1);
         await page.screenshot({ path: testInfo.outputPath('unapproved-export-warning.png') });
         await warningDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
         await expect(warningDialog).toHaveCount(0);
@@ -172,6 +178,91 @@ test.describe('Payroll export downloads', () => {
         expect(await readZipEntryText(filteredDownload, 'xl/worksheets/sheet1.xml'))
             .toEqual(await readZipEntryText(standardDownload, 'xl/worksheets/sheet1.xml'));
 
+    });
+
+    test('review approves rows in place, keeps refused rows, refreshes live views, and continues', async ({ page, context }, testInfo) => {
+        test.setTimeout(E2E_TIMEOUT.payrollWorkflowTest);
+        const venueId = 'a1000000-0000-0000-0000-000000000001';
+        // A dedicated future week keeps the seeded current-week review intact.
+        const anchor = querySql(`SELECT (date_trunc('week', CURRENT_DATE)::date + 21)::text`);
+        await gotoExportsWeek(page, anchor);
+        const week = await currentReportWeek(page);
+        const day = (offset: number) => querySql(`SELECT (${sqlString(week.weekStart)}::date + ${offset})::text`);
+        // psql prints the command tag after RETURNING output.
+        const insertReturningId = (sql: string) => querySql(sql).split('\n')[0];
+        const shiftTypeId = insertReturningId(`
+            INSERT INTO shift_types (venue_id, name, sort_order, pay_assignment_mode, is_active)
+            VALUES ('${venueId}', 'E2E review unpaid', 99, 'staff_default', TRUE)
+            RETURNING id`);
+        const insertEntry = (staffId: string, entryShiftTypeId: string, offset: number, start: string, end: string) => insertReturningId(`
+            INSERT INTO timesheet_entries (venue_id, staff_id, shift_type_id, starts_at, ends_at, timezone, operational_date, is_approved)
+            VALUES ('${venueId}', '${staffId}', '${entryShiftTypeId}',
+                (${sqlString(day(offset))}::date + TIME '${start}') AT TIME ZONE 'Australia/Melbourne',
+                (${sqlString(day(offset))}::date + TIME '${end}') AT TIME ZONE 'Australia/Melbourne',
+                'Australia/Melbourne', ${sqlString(day(offset))}::date, FALSE)
+            RETURNING id`);
+        const first = insertEntry('a1000000-0000-0000-0000-000000000031', 'a1000000-0000-0000-0000-000000000131', 0, '08:00', '12:00');
+        const second = insertEntry('a1000000-0000-0000-0000-000000000031', 'a1000000-0000-0000-0000-000000000131', 1, '13:00', '17:00');
+        // A roster-only Trial on a staff-default shift type has no pay facts.
+        const refused = insertEntry('a1000000-0000-0000-0000-000000000035', shiftTypeId, 2, '09:00', '11:00');
+        const isApproved = (id: string) => querySql(`SELECT is_approved FROM timesheet_entries WHERE id = '${id}'`) === 't';
+        resetTimesheetDisplayPreferences('e2e-admin@example.com');
+        const timesheetPage = await context.newPage();
+        try {
+            await gotoWhenReady(timesheetPage, `/ShowTimesheetWindow?anchorDate=${week.weekStart}`, '#timesheet-week-shell');
+            const firstCard = timesheetPage.locator(`[data-timesheet-operational-date="${day(0)}"] .timesheet-entry-card`).filter({ hasText: 'Alpha Crew' });
+            await expect(firstCard).toHaveAttribute('data-timesheet-entry-approved', 'false');
+
+            await gotoExportsWeek(page, anchor);
+            await payrollReportCard(page, 'Payroll Workbook').getByRole('button', { name: 'Download', exact: true }).click();
+            const dialog = page.getByRole('dialog', { name: 'Unapproved timesheets in this export period' });
+            await expect(dialog).toBeVisible();
+            const row = (id: string) => dialog.locator(`li[data-unapproved-timesheet-id="${id}"]`);
+            await expect(dialog.locator('li')).toHaveCount(3);
+            const continueButton = dialog.getByRole('button', { name: 'Continue anyway', exact: true });
+            await expect(continueButton).toBeVisible();
+
+            const exportsUrl = page.url();
+            await row(first).getByRole('button', { name: 'Approve', exact: true }).click();
+            await expect(row(first)).toHaveCount(0);
+            await expect(dialog.locator('li')).toHaveCount(2);
+            await expect(page).toHaveURL(exportsUrl);
+            await expect(continueButton).toBeVisible();
+            expect(isApproved(first)).toBe(true);
+            await expect(firstCard).toHaveAttribute('data-timesheet-entry-approved', 'true', { timeout: E2E_TIMEOUT.liveUpdate });
+
+            await row(refused).getByRole('button', { name: 'Approve', exact: true }).click();
+            await expect(row(refused).getByRole('alert')).toContainText('This Timesheet approval is still blocked by current pay facts or Xero mappings.');
+            await expect(dialog.locator('li')).toHaveCount(2);
+            expect(isApproved(refused)).toBe(false);
+
+            await dialog.getByRole('button', { name: 'Approve all', exact: true }).click();
+            await expect(row(second)).toHaveCount(0);
+            await expect(row(refused).getByRole('alert')).toContainText('still blocked');
+            expect(isApproved(second)).toBe(true);
+            await page.screenshot({ path: testInfo.outputPath('unapproved-export-review-refusal.png') });
+
+            // Repair the refused entry's pay facts, then clear the review.
+            runSql(`UPDATE timesheet_entries SET shift_type_id = 'a1000000-0000-0000-0000-000000000131' WHERE id = '${refused}'`);
+            await row(refused).getByRole('button', { name: 'Approve', exact: true }).click();
+            await expect(dialog.locator('li')).toHaveCount(0);
+            await expect(dialog).toContainText('No unapproved timesheets remain.');
+            await expect(dialog.getByRole('button', { name: 'Approve all', exact: true })).toHaveCount(0);
+            await expect(dialog.getByRole('button', { name: 'Continue anyway', exact: true })).toHaveCount(0);
+            const finalContinue = dialog.getByRole('button', { name: 'Continue', exact: true });
+            await expect(finalContinue).toBeVisible();
+            await page.screenshot({ path: testInfo.outputPath('unapproved-export-review-cleared.png') });
+            const download = page.waitForEvent('download', { timeout: E2E_TIMEOUT.assertion });
+            await finalContinue.click();
+            expect((await download).suggestedFilename()).toBe(`payroll-workbook-${week.weekStart}-to-${week.weekEnd}.xlsx`);
+        } finally {
+            await timesheetPage.close();
+            runSql(`
+                UPDATE timesheet_entries SET deleted_at = NOW(), delete_reason = 'e2e_cleanup', updated_at = NOW()
+                WHERE id IN ('${first}', '${second}', '${refused}') AND deleted_at IS NULL;
+                UPDATE shift_types SET is_active = FALSE WHERE id = '${shiftTypeId}';
+            `);
+        }
     });
 
     test('venue admin creates, edits, generates, and deletes ordered Payroll Workbook exports', async ({ page }) => {

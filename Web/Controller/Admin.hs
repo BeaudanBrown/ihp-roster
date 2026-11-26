@@ -400,6 +400,14 @@ instance Controller AdminController where
         ensureVenueWritable
         requireCurrentVenueOwnerForXero (submitXeroTimesheetPreparationAction xeroTimesheetPreparationRunId)
 
+    action currentAction@ApproveXeroReviewTimesheetAction { xeroTimesheetPreparationRunId, timesheetEntryId } = runBepis currentAction BepisMutationAction do
+        ensureVenueWritable
+        requireCurrentVenueOwnerForXero (approveXeroReviewTimesheetAction xeroTimesheetPreparationRunId timesheetEntryId)
+
+    action currentAction@ApproveAllXeroReviewTimesheetsAction { xeroTimesheetPreparationRunId } = runBepis currentAction BepisMutationAction do
+        ensureVenueWritable
+        requireCurrentVenueOwnerForXero (approveAllXeroReviewTimesheetsAction xeroTimesheetPreparationRunId)
+
     action currentAction@UpdateRosterEndTimesEnabledAction = runBepis currentAction BepisMutationAction do
         ensureVenueWritable
         venueConfig <- fetchVenueConfig

@@ -187,6 +187,12 @@ link. Chooser cards have no pay or approval controls.
 - Approval enters the shared strict wage-source boundary and is all-or-nothing.
   Approved/final reads consume sealed immutable ledger facts and never
   recalculate mutable rates.
+- Export and Xero unapproved-Timesheet reviews approve listed rows through
+  `approveTimesheetsForPayrollReview` in `EntryWorkflow.hs`: the same manager
+  mode, writability, workflow, mutation, audit and durable live publication as
+  the Timesheet page Approve, with each refusal returned as row copy (timing
+  repair, calendar changed, approval engine still-blocked/provider-write/entry
+  unavailable, or the manager-mode/read-only authority message).
 - Xero and exports consume approved sealed facts; no subsystem may introduce a
   parallel payroll calculation path. Export and Xero source snapshots are immutable
   audit history, but they never lock the Timesheet entry. A core edit resets approval;

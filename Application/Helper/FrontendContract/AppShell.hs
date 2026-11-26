@@ -28,6 +28,12 @@ module Application.Helper.FrontendContract.AppShell
     , SelectionRangeEndField
     , SelectionExportTypeField
     , SelectedTimesheetEntriesField
+    , ApproveExportReviewTimesheet
+    , ApproveAllExportReviewTimesheets
+    , ApproveXeroReviewTimesheet
+    , ApproveAllXeroReviewTimesheets
+    , ExportReviewFilteredField
+    , ReviewTimesheetEntryIdsField
     , OpenPayrollWorkbookConfigurationDeleteDialog
     , DeletePayrollWorkbookConfigurationOverlay
     , ConfirmDisablePayrollReportsField
@@ -195,6 +201,12 @@ data SelectionRangeStartField
 data SelectionRangeEndField
 data SelectionExportTypeField
 data SelectedTimesheetEntriesField
+data ApproveExportReviewTimesheet
+data ApproveAllExportReviewTimesheets
+data ApproveXeroReviewTimesheet
+data ApproveAllXeroReviewTimesheets
+data ExportReviewFilteredField
+data ReviewTimesheetEntryIdsField
 data OpenPayrollWorkbookConfigurationDeleteDialog
 data DeletePayrollWorkbookConfigurationOverlay
 data ConfirmDisablePayrollReportsField
@@ -406,6 +418,21 @@ type AppShellContract =
          , AppShellAction ChangeTimesheetSelectionGroup TimesheetSelectionFields TimesheetSelectionSubmitOptions
          , AppShellAction GenerateSelectedTimesheetExport TimesheetSelectionFields TimesheetSelectionSubmitOptions
          , AppShellAction SendBlockedExportToSupport TimesheetSelectionFields BlockedExportSupportSubmitOptions
+         , AppShellAction ApproveExportReviewTimesheet ExportReviewContinuationFields ReviewApprovalSubmitOptions
+         , AppShellAction ApproveAllExportReviewTimesheets
+            '[ Field SelectionRangeStartField 'WireDay
+             , Field SelectionRangeEndField 'WireDay
+             , Field SelectionExportTypeField ('WireClosed ExportJobType)
+             , OptionalField PayrollWorkbookConfigurationIdField 'WireUUID
+             , Field ExportReviewFilteredField 'WireBool
+             , Field ReviewTimesheetEntryIdsField ('WireList 'WireUUID)
+             ]
+            ReviewApprovalSubmitOptions
+         , AppShellAction ApproveXeroReviewTimesheet '[] ReviewApprovalSubmitOptions
+         , AppShellAction ApproveAllXeroReviewTimesheets
+            '[ Field ReviewTimesheetEntryIdsField ('WireList 'WireUUID)
+             ]
+            ReviewApprovalSubmitOptions
          , AppShellAction OpenXeroShiftSelection '[] DialogLauncherOptions
          , AppShellAction RefreshXeroShiftSelection XeroShiftSelectionFields
              '[ AppShellHtmxMethod 'AppShellPost
@@ -675,6 +702,24 @@ type XeroShiftSelectionSubmitOptions =
      , AppShellHtmxTarget DialogOverlayMount
      , AppShellHtmxSwap "innerHTML"
      , AppShellHtmxSync "#timesheet-selection-form:drop"
+     , AppShellHtmxPushUrl 'AppShellPushUrlFalse
+     ]
+
+-- Export review approvals carry the continuation they redraw, never a selection.
+type ExportReviewContinuationFields =
+    '[ Field SelectionRangeStartField 'WireDay
+     , Field SelectionRangeEndField 'WireDay
+     , Field SelectionExportTypeField ('WireClosed ExportJobType)
+     , OptionalField PayrollWorkbookConfigurationIdField 'WireUUID
+     , Field ExportReviewFilteredField 'WireBool
+     ]
+
+-- In-dialog approvals redraw the dialog; ignore clicks while one is in flight.
+type ReviewApprovalSubmitOptions =
+    '[ AppShellHtmxMethod 'AppShellPost
+     , AppShellHtmxTarget DialogOverlayMount
+     , AppShellHtmxSwap "innerHTML"
+     , AppShellHtmxSync "#dialog-overlay-mount:drop"
      , AppShellHtmxPushUrl 'AppShellPushUrlFalse
      ]
 

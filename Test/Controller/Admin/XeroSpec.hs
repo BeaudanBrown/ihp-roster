@@ -1,6 +1,7 @@
 module Test.Controller.Admin.XeroSpec where
 
 import Application.Async.Queue (EnqueueAppJobResult (EnqueuedAppJob))
+import qualified Application.Fixture as Fixture
 import Application.Fixture.PayrollFixtures (approveEntryWithVersions,
                                             createAndApproveEntry)
 import qualified Application.Helper.FrontendContract.Surface.Admin.Live as AdminLive
@@ -2406,6 +2407,81 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                         |> fetchOneOrNothing
                 accountSelectionAfter `shouldBe` accountSelectionBefore
                 query @XeroTimesheetPreparationDecision |> fetchCount `shouldReturn` 0
+
+        it "approves reviewed pay-period rows in place, keeps refused rows, and relabels the continuation" $ withContext do
+            withCleanDb do
+                fixture <- Preview.createPreviewFixture "weekly"
+                    [ Preview.EntrySpec 0 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)
+                    , Preview.EntrySpec 1 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)
+                    ]
+                run <- createPreparationRunForFixture fixture ReadyForPreview
+                -- Return the fixture's approvable entries to the unapproved state
+                -- the ordinary Unapprove action leaves behind.
+                [first, second] <- forM (List.sortOn (.operationalDate) fixture.entries) \entry ->
+                    entry
+                        |> set #isApproved False
+                        |> set #activePayCalculationId Nothing
+                        |> set #legacyPayBackfillPending False
+                        |> set #staffPayVersionId Nothing
+                        |> set #shiftTypePayVersionId Nothing
+                        |> set #approvedAt Nothing
+                        |> set #approvedByUserId Nothing
+                        |> updateRecord
+                -- Roster-only staff on a staff-default shift type have no pay
+                -- facts, so the ordinary approval engine refuses this entry.
+                blocked <- createStaffRecord fixture.venue Nothing "Blocked" "Worker"
+                    >>= updateRecord . set #payAssignmentMode RosterOnly . set #defaultAwardLevelId Nothing . set #importedXeroPayItemId Nothing
+                unpaidShiftType <- newRecord @ShiftType
+                    |> set #venueId (unpackId fixture.venue.id)
+                    |> set #name ("Unpaid review" :: Text)
+                    |> set #sortOrder 1
+                    |> set #isActive True
+                    |> createRecord
+                refused <- Fixture.createTimesheetEntryRecordForShiftType fixture.venue blocked unpaidShiftType (addDays 2 fixture.periodStart)
+                let callWith params action =
+                        withPasskeyVerifiedUserAndCurrentVenue fixture.owner fixture.venue.id do
+                            withRequestHeaders [("HX-Request", "true")] do
+                                callActionWithParams action params
+                    rowMarker entry = "data-unapproved-timesheet-id=\"" <> tshow entry.id
+                    idsParam entries = ("reviewTimesheetEntryIds", cs (Aeson.encode (map (.id) entries)))
+                    refusalMessage = "This Timesheet approval is still blocked by current pay facts or Xero mappings."
+                    approvalEvents = query @LiveInvalidationEvent |> filterWhere (#source, "timesheet.approve" :: Text) |> fetchCount
+
+                rowApproved <- callWith [] (ApproveXeroReviewTimesheetAction run.id first.id)
+                rowApproved `responseStatusShouldBe` status200
+                rowApproved `responseBodyShouldContain` "Unapproved timesheets in this pay period"
+                rowApproved `responseBodyShouldContain` "These timesheets are unapproved and will not be uploaded to Xero."
+                rowApproved `responseBodyShouldNotContain` "Continue with the approved timesheets only?"
+                rowApproved `responseBodyShouldContain` "Approve all"
+                rowApproved `responseBodyShouldContain` ("/ApproveXeroReviewTimesheet?xeroTimesheetPreparationRunId=" <> tshow run.id <> "&amp;timesheetEntryId=" <> tshow second.id)
+                rowApproved `responseBodyShouldNotContain` rowMarker first
+                rowApproved `responseBodyShouldContain` rowMarker second
+                rowApproved `responseBodyShouldContain` "Continue anyway"
+                rowApproved `responseBodyShouldContain` ("/ConfirmXeroTimesheetPreparationSubmission?xeroTimesheetPreparationRunId=" <> tshow run.id)
+                (.isApproved) <$> fetch first.id >>= (`shouldBe` True)
+                approvalEvents >>= (`shouldBe` 1)
+
+                allApproved <- callWith [idsParam [second, refused]] (ApproveAllXeroReviewTimesheetsAction run.id)
+                allApproved `responseStatusShouldBe` status200
+                allApproved `responseBodyShouldNotContain` rowMarker second
+                allApproved `responseBodyShouldContain` rowMarker refused
+                allApproved `responseBodyShouldContain` refusalMessage
+                allApproved `responseBodyShouldContain` "Continue anyway"
+                (.isApproved) <$> fetch second.id >>= (`shouldBe` True)
+                (.isApproved) <$> fetch refused.id >>= (`shouldBe` False)
+                approvalEvents >>= (`shouldBe` 2)
+
+                deletedAt <- getCurrentTime
+                _ <- refused |> set #deletedAt (Just deletedAt) |> updateRecord
+                cleared <- callWith [] (ApproveXeroReviewTimesheetAction run.id refused.id)
+                cleared `responseStatusShouldBe` status200
+                cleared `responseBodyShouldContain` "No unapproved timesheets remain."
+                cleared `responseBodyShouldNotContain` "Continue anyway"
+                cleared `responseBodyShouldContain` "class=\"btn btn-primary\" form=\"confirm-xero-unapproved-timesheets-form\""
+                approvalEvents >>= (`shouldBe` 2)
+                refreshedRun <- fetch run.id
+                refreshedRun.status `shouldBe` run.status
+                query @XeroSubmissionRun |> fetchCount `shouldReturn` 0
 
         it "automatically repairs only selected approvals and retains valid selection identities without repairing passive reads" $ withContext do
             withCleanDb do

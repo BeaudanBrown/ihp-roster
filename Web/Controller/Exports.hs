@@ -23,7 +23,9 @@ import Web.Exports.Mutations (deletePayrollWorkbookConfigurationMutation,
                               requestFixedExportWithPayrollWorkbookDefinitionMutation)
 import Web.Exports.PayrollReports
 import Web.Exports.Responses
-import Web.Exports.Review (renderExportReviewForm, withExportReview)
+import Web.Exports.Review (ExportReviewRequest (..),
+                           approveAllExportReviewTimesheets,
+                           approveExportReviewTimesheet, withExportReview)
 import Web.Exports.Support (sendBlockedExportToSupport)
 import Web.Exports.Selection (changeExportSelectionGroup,
                               confirmExportSelection, generateSelectedExport,
@@ -211,6 +213,16 @@ instance Controller ExportsController where
         ensureVenueWritable
         sendBlockedExportToSupport
 
+    -- Review approvals use the ordinary Timesheet approval authority and report
+    -- its refusals on the reviewed rows; see 'approveTimesheetsForPayrollReview'.
+    action currentAction@ApproveExportReviewTimesheetAction { timesheetEntryId } = runBepis currentAction BepisMutationAction do
+        ensureExportPost
+        approveExportReviewTimesheet timesheetEntryId
+
+    action currentAction@ApproveAllExportReviewTimesheetsAction = runBepis currentAction BepisMutationAction do
+        ensureExportPost
+        approveAllExportReviewTimesheets
+
     action currentAction@CreateExportJobAction = runBepis currentAction BepisExportAction do
         ensureVenueWritable
         case AdminAction.parseCreateExportJobActionParams of
@@ -221,7 +233,7 @@ instance Controller ExportsController where
                 let rangeStart = surfaceFieldValue @Surface.RangeStart fields
                 let rangeEnd = surfaceFieldValue @Surface.RangeEnd fields
                 let maybeConfigurationId = Id <$> surfaceFieldValue @Surface.PayrollWorkbookConfigurationId fields
-                withExportReview rangeStart rangeEnd (renderExportReviewForm False rangeStart rangeEnd exportType (unpackId <$> maybeConfigurationId))
+                withExportReview (ExportReviewRequest False rangeStart rangeEnd exportType (unpackId <$> maybeConfigurationId))
                     (generateFixedExportDownload exportType rangeStart rangeEnd maybeConfigurationId)
 
     action currentAction@NewPayrollWorkbookConfigurationAction { anchorDate = anchorDateParam } = runBepis currentAction BepisFormAction do

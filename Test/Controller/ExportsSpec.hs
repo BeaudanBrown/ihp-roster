@@ -347,6 +347,10 @@ tests = aroundAll withDatabaseTestContext do
                     warning `responseBodyShouldContain` "Unapproved Worker"
                     warning `responseBodyShouldNotContain` "Foreign Worker"
                     warning `responseBodyShouldContain` "Continue anyway"
+                    warning `responseBodyShouldContain` "These timesheets are unapproved and will not be included in the export."
+                    warning `responseBodyShouldNotContain` "Continue with the approved timesheets only?"
+                    warning `responseBodyShouldContain` ("/ApproveExportReviewTimesheet?timesheetEntryId=" <> tshow draft.id)
+                    warning `responseBodyShouldContain` "Approve all"
                     warning `responseBodyShouldContain` "Cancel"
                     warning `responseBodyShouldContain` "hx-post=\"/ConfirmTimesheetExportDownload\""
                     lookup "HX-Retarget" (responseHeaders warning) `shouldBe` Just (cs ("#" <> dialogOverlayMountId))
@@ -367,6 +371,101 @@ tests = aroundAll withDatabaseTestContext do
                 job <- query @ExportJob |> fetchOne
                 sources <- query @ExportJobEntry |> filterWhere (#exportJobId, unpackId job.id) |> fetch
                 map (.timesheetEntryId) sources `shouldBe` [unpackId approved.id]
+
+        it "approves reviewed export rows in place, keeps refused rows, and relabels the continuation" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Export review approval"
+                admin <- createUserRecord "export-review-approval@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue admin VenueAdmin
+                importedPayItem <- createImportedXeroPayItemRecord venue admin "Review approval" "review-approval" 30
+                payable <- createStaffRecord venue Nothing "Payable" "Worker"
+                    >>= updateRecord . set #payAssignmentMode XeroRate . set #importedXeroPayItemId (Just importedPayItem.id)
+                blocked <- createStaffRecord venue Nothing "Blocked" "Worker"
+                first <- createTimesheetEntryRecord venue payable (fromGregorian 2025 1 7)
+                second <- createTimesheetEntryRecord venue payable (fromGregorian 2025 1 8)
+                refused <- createTimesheetEntryRecord venue blocked (fromGregorian 2025 1 9)
+                outside <- createTimesheetEntryRecord venue payable (fromGregorian 2025 1 14)
+                foreignVenue <- createVenueWithConfig "Foreign review approval"
+                foreignStaff <- createStaffRecord foreignVenue Nothing "Foreign" "Worker"
+                foreignEntry <- createTimesheetEntryRecord foreignVenue foreignStaff (fromGregorian 2025 1 7)
+                let continuation =
+                        [ ("selectionRangeStart", "2025-01-06"), ("selectionRangeEnd", "2025-01-12")
+                        , ("selectionExportType", "approved_timesheets_csv"), ("exportReviewFiltered", "false")
+                        ]
+                    idsParam entries = ("reviewTimesheetEntryIds", cs (Aeson.encode (map (.id) entries)))
+                    approvalEvents = query @LiveInvalidationEvent |> filterWhere (#source, "timesheet.approve" :: Text) |> fetchCount
+                withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        rowApproved <- callActionWithParams (ApproveExportReviewTimesheetAction first.id) continuation
+                        rowApproved `responseStatusShouldBe` status200
+                        rowApproved `responseBodyShouldContain` "Unapproved timesheets in this export period"
+                        rowApproved `responseBodyShouldNotContain` ("data-unapproved-timesheet-id=\"" <> tshow first.id)
+                        rowApproved `responseBodyShouldContain` ("data-unapproved-timesheet-id=\"" <> tshow second.id)
+                        rowApproved `responseBodyShouldContain` "Continue anyway"
+                        rowApproved `responseBodyShouldContain` "hx-post=\"/ConfirmTimesheetExportDownload\""
+                        lookup "HX-Redirect" (responseHeaders rowApproved) `shouldBe` Nothing
+                        (.isApproved) <$> fetch first.id >>= (`shouldBe` True)
+                        approvalEvents >>= (`shouldBe` 1)
+
+                        refusedRow <- callActionWithParams (ApproveExportReviewTimesheetAction refused.id) continuation
+                        refusedRow `responseStatusShouldBe` status200
+                        refusedRow `responseBodyShouldContain` ("data-unapproved-timesheet-id=\"" <> tshow refused.id)
+                        refusedRow `responseBodyShouldContain` "This Timesheet approval is still blocked by current pay facts or Xero mappings."
+                        (.isApproved) <$> fetch refused.id >>= (`shouldBe` False)
+
+                        allApproved <- callActionWithParams ApproveAllExportReviewTimesheetsAction
+                            (continuation <> [idsParam [second, refused, outside, foreignEntry]])
+                        allApproved `responseStatusShouldBe` status200
+                        allApproved `responseBodyShouldNotContain` ("data-unapproved-timesheet-id=\"" <> tshow second.id)
+                        allApproved `responseBodyShouldContain` ("data-unapproved-timesheet-id=\"" <> tshow refused.id)
+                        allApproved `responseBodyShouldContain` "This Timesheet approval is still blocked by current pay facts or Xero mappings."
+                        allApproved `responseBodyShouldContain` "Continue anyway"
+                        (.isApproved) <$> fetch second.id >>= (`shouldBe` True)
+                        (.isApproved) <$> fetch outside.id >>= (`shouldBe` False)
+                        (.isApproved) <$> fetch foreignEntry.id >>= (`shouldBe` False)
+                        approvalEvents >>= (`shouldBe` 2)
+
+                        _ <- blocked |> set #payAssignmentMode XeroRate |> set #importedXeroPayItemId (Just importedPayItem.id) |> updateRecord
+                        cleared <- callActionWithParams ApproveAllExportReviewTimesheetsAction
+                            (map (\(name, value) -> if name == "exportReviewFiltered" then (name, "true") else (name, value)) continuation <> [idsParam [refused]])
+                        cleared `responseStatusShouldBe` status200
+                        cleared `responseBodyShouldContain` "No unapproved timesheets remain."
+                        cleared `responseBodyShouldNotContain` "Continue anyway"
+                        cleared `responseBodyShouldContain` "class=\"btn btn-primary\" form=\"confirm-export-unapproved-timesheets-form\""
+                        cleared `responseBodyShouldNotContain` "Approve all"
+                        cleared `responseBodyShouldContain` "hx-post=\"/ConfirmTimesheetExportSelection\""
+                        (.isApproved) <$> fetch refused.id >>= (`shouldBe` True)
+                query @ExportJob |> fetchCount >>= (`shouldBe` 0)
+
+        it "reports approval authority refusals and malformed continuation fields on export review approvals" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Export review authority"
+                admin <- createUserRecord "export-review-authority@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue admin VenueAdmin
+                _ <- createStaffRecord venue (Just admin) "Linked" "Admin"
+                _ <- newRecord @UserPreference |> set #userId (unpackId admin.id) |> set #managerModeEnabled False |> createRecord
+                staff <- createStaffRecord venue Nothing "Pending" "Worker"
+                entry <- createTimesheetEntryRecord venue staff (fromGregorian 2025 1 7)
+                let continuation =
+                        [ ("selectionRangeStart", "2025-01-06"), ("selectionRangeEnd", "2025-01-12")
+                        , ("selectionExportType", "approved_timesheets_csv"), ("exportReviewFiltered", "false")
+                        ]
+                withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        refused <- callActionWithParams (ApproveExportReviewTimesheetAction entry.id) continuation
+                        refused `responseStatusShouldBe` status200
+                        refused `responseBodyShouldContain` ("data-unapproved-timesheet-id=\"" <> tshow entry.id)
+                        refused `responseBodyShouldContain` "Turn on Manager mode to use management actions."
+                        malformed <- callActionWithParams (ApproveAllExportReviewTimesheetsAction)
+                            (continuation <> [("reviewTimesheetEntryIds", "[\"not-a-uuid\"]")])
+                        malformed `responseStatusShouldBe` status200
+                        malformed `responseBodyShouldNotContain` "Unapproved timesheets in this export period"
+                        missing <- callActionWithParams (ApproveExportReviewTimesheetAction entry.id) []
+                        missing `responseStatusShouldBe` status200
+                        missing `responseBodyShouldContain` "is required by the Surface request contract"
+                (.isApproved) <$> fetch entry.id >>= (`shouldBe` False)
+                query @TimesheetEntryVersion |> fetchCount >>= (`shouldBe` 0)
+                query @LiveInvalidationEvent |> filterWhere (#source, "timesheet.approve" :: Text) |> fetchCount >>= (`shouldBe` 0)
 
         forM_ [ConfirmTimesheetExportDownloadAction, ConfirmTimesheetExportSelectionAction] \confirmation -> do
             it ("rejects missing/malformed continuation fields for " <> cs (tshow confirmation)) $ withContext do

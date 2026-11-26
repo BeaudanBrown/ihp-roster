@@ -1,5 +1,7 @@
 module Web.Controller.Admin.Xero.Timesheets
     ( applyXeroTimesheetPreparationStaffDecisionAction
+    , approveAllXeroReviewTimesheetsAction
+    , approveXeroReviewTimesheetAction
     , approveXeroTimesheetPreparationPayItemsAction
     , confirmXeroTimesheetPreparationSubmissionAction
     , continueXeroTimesheetPreparationStaffStepAction
@@ -24,6 +26,8 @@ import Application.Error.Boundary (appErrorRequestKind, respondWithAppErrorAndSt
 import Application.Error.Domain (projectDomainError)
 import Application.Helper.FrontendContract.AppShell (AccountCodeField,
                                                      ApplyXeroTimesheetPreparationStaffDecisionOverlay,
+                                                     ApproveAllXeroReviewTimesheets,
+                                                     ApproveXeroReviewTimesheet,
                                                      ApproveXeroTimesheetPreparationPayItemsOverlay,
                                                      ConfirmXeroTimesheetPreparationSubmissionOverlay,
                                                      ContinueXeroTimesheetPreparationStaffOverlay,
@@ -34,6 +38,7 @@ import Application.Helper.FrontendContract.AppShell (AccountCodeField,
                                                      PeriodKeyField,
                                                      RefreshXeroProblemTimesheetApprovalOverlay,
                                                      RefreshXeroTimesheetPreparationOverlay,
+                                                     ReviewTimesheetEntryIdsField,
                                                      RunXeroTimesheetPreparationOverlay,
                                                      RunXeroTimesheetPreparationSubmissionOverlay,
                                                      SelectXeroTimesheetPreparationPeriodOverlay,
@@ -48,6 +53,7 @@ import Application.Helper.FrontendContract.Surface.Request (surfaceRequestFieldE
 import Application.Helper.FrontendContract.Surface.Values (surfaceFieldValue)
 import Application.Helper.View (ToastOverlayPosition (ToastBottomCenter),
                                 renderToastOverlayHostOob)
+import Application.Helper.TimesheetReview (UnapprovedTimesheetView (..))
 import Application.Helper.XeroAdminTypes (XeroTimesheetIssueView (..),
                                           XeroTimesheetPreparationState (XeroPreparationSubmitted, XeroPreparationFailed, XeroPreparationNeedsReconnect),
                                           XeroTimesheetPreparationView (..),
@@ -71,7 +77,10 @@ import qualified Data.Text as Text
 import qualified Application.Xero.Timesheets.Prepare as Prepare
 import Web.Controller.Admin.Xero.SelectionResponse (respondWithPreparationShiftSelection)
 import Web.Controller.Admin.Xero.Responses
+import Network.HTTP.Types.Status (status405)
+import qualified Network.Wai as Wai
 import Web.Controller.Prelude
+import Web.Timesheets.EntryWorkflow (approveTimesheetsForPayrollReview)
 import Web.View.Admin.Xero.TimesheetPreparation
 
 openXeroTimesheetPreparationAction ::
@@ -327,6 +336,50 @@ approveXeroTimesheetPreparationPayItemsAction runId =
             result <- resolvePreparationResult (Prepare.approveXeroPreparationPayItemDecisions runId maybeAccountCode)
             respondWithPreparationDialog result
 
+approveXeroReviewTimesheetAction ::
+    (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) =>
+    Id XeroTimesheetPreparationRun ->
+    Id TimesheetEntry ->
+    IO ResponseReceived
+approveXeroReviewTimesheetAction runId entryId = do
+    ensureReviewApprovalPost
+    case parseAppShellActionParams @ApproveXeroReviewTimesheet of
+        Left errors -> respondWithPreparationErrorToast (surfaceRequestFieldErrorsMessage errors)
+        Right _ -> approveReviewTimesheetsAndRedraw runId [entryId]
+
+approveAllXeroReviewTimesheetsAction ::
+    (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) =>
+    Id XeroTimesheetPreparationRun ->
+    IO ResponseReceived
+approveAllXeroReviewTimesheetsAction runId = do
+    ensureReviewApprovalPost
+    case parseAppShellActionParams @ApproveAllXeroReviewTimesheets of
+        Left errors -> respondWithPreparationErrorToast (surfaceRequestFieldErrorsMessage errors)
+        Right fields -> approveReviewTimesheetsAndRedraw runId (map Id (surfaceFieldValue @ReviewTimesheetEntryIdsField fields))
+
+ensureReviewApprovalPost :: (?request :: Request, ?respond :: Respond) => IO ()
+ensureReviewApprovalPost = unless (Wai.requestMethod ?request == "POST") $
+    respondAndExit (Wai.responseLBS status405 [("Allow", "POST"), ("Content-Type", "text/plain")] "Use POST to approve timesheets.")
+
+-- Requested ids only select among the run period's venue-scoped unapproved
+-- rows; the approval itself is the ordinary Timesheet approval workflow.
+approveReviewTimesheetsAndRedraw ::
+    (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) =>
+    Id XeroTimesheetPreparationRun ->
+    [Id TimesheetEntry] ->
+    IO ResponseReceived
+approveReviewTimesheetsAndRedraw runId requestedIds =
+    resolvePreparationResult (loadXeroTimesheetPreparationView runId) >>= \case
+        Left message -> respondWithPreparationDialog (Left message)
+        Right view -> do
+            refusals <- approveTimesheetsForPayrollReview
+                (filter ((`elem` requestedIds) . (.id)) (map (.unapprovedTimesheetEntry) view.preparationUnapprovedTimesheets))
+            resolvePreparationResult (loadXeroTimesheetPreparationView runId) >>= \case
+                Left message -> respondWithPreparationDialog (Left message)
+                Right refreshed
+                    | isHtmxRequest -> respondHtml (renderXeroUnapprovedTimesheetsConfirmation refusals refreshed)
+                    | otherwise -> redirectTo XeroAction
+
 showXeroTimesheetPreparationSummaryAction ::
     (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) =>
     Id XeroTimesheetPreparationRun ->
@@ -438,7 +491,7 @@ respondWithPreparationPeriodSelection ::
     IO ResponseReceived
 respondWithPreparationPeriodSelection (Right view)
     | isHtmxRequest && not (null view.preparationUnapprovedTimesheets) =
-        respondHtml (renderXeroUnapprovedTimesheetsConfirmation view)
+        respondHtml (renderXeroUnapprovedTimesheetsConfirmation [] view)
 respondWithPreparationPeriodSelection result = respondWithPreparationDialog result
 
 respondWithPreparationDialog ::

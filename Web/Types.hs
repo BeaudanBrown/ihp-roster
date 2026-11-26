@@ -139,6 +139,8 @@ data ExportsController
     | ClearTimesheetExportGroupAction { selectionDay :: Maybe Text }
     | GenerateSelectedTimesheetExportAction
     | SendBlockedExportToSupportAction
+    | ApproveExportReviewTimesheetAction { timesheetEntryId :: !(Id TimesheetEntry) }
+    | ApproveAllExportReviewTimesheetsAction
     | NewPayrollWorkbookConfigurationAction { anchorDate :: !Text }
     | EditPayrollWorkbookConfigurationAction { payrollWorkbookConfigurationId :: !(Id PayrollWorkbookConfiguration), anchorDate :: !Text }
     | CreatePayrollWorkbookConfigurationAction
@@ -213,6 +215,8 @@ data AdminController
     | ConfirmXeroTimesheetPreparationSubmissionAction { xeroTimesheetPreparationRunId :: !(Id XeroTimesheetPreparationRun) }
     | RunXeroTimesheetPreparationSubmissionAction { xeroTimesheetPreparationRunId :: !(Id XeroTimesheetPreparationRun) }
     | SubmitXeroTimesheetPreparationAction { xeroTimesheetPreparationRunId :: !(Id XeroTimesheetPreparationRun) }
+    | ApproveXeroReviewTimesheetAction { xeroTimesheetPreparationRunId :: !(Id XeroTimesheetPreparationRun), timesheetEntryId :: !(Id TimesheetEntry) }
+    | ApproveAllXeroReviewTimesheetsAction { xeroTimesheetPreparationRunId :: !(Id XeroTimesheetPreparationRun) }
     | UpdateRosterEndTimesEnabledAction
     | UpdateDefaultStaffPayRateAction
     | UpdateMinutePrecisionShiftTimesEnabledAction

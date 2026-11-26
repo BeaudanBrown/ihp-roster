@@ -72,7 +72,7 @@ requireTimesheetCalendarResult = \case
 respondTimesheetCalendarRefresh :: (?request :: Request, ?respond :: Respond) => IO value
 respondTimesheetCalendarRefresh =
     respondAndStop (Wai.responseLBS status409 [("Content-Type", "text/plain"), ("HX-Refresh", "true")]
-        "The roster calendar changed. Review the refreshed window and try again.")
+        (cs timesheetCalendarChangedMessage))
 
 markStaleTimesheetCalendarResponseForRefresh :: (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO ()
 markStaleTimesheetCalendarResponseForRefresh =
@@ -93,7 +93,7 @@ requireCurrentTimesheetCalendarValues :: (?respond :: Respond, ?context :: Contr
 requireCurrentTimesheetCalendarValues anchorDate expectedRevision = do
     venueConfig <- fetchVenueConfig
     when (venueConfig.rosterCalendarRevision /= expectedRevision) do
-        setErrorMessage "The roster calendar changed. Review the refreshed window and try again."
+        setErrorMessage timesheetCalendarChangedMessage
         earlyReturn $ redirectToPath (timesheetWindowUrlWithFilters anchorDate timesheetFiltersFromRequest)
     pure (timesheetWeekScopeForAnchor venueConfig anchorDate)
 
@@ -142,7 +142,7 @@ respondWithTimesheetRosterPrefillOutcome context = \case
 
 respondWithTimesheetReviewOutcome :: (?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => TimesheetRequestContext -> TimesheetReviewOutcome -> IO ResponseReceived
 respondWithTimesheetReviewOutcome context = \case
-    TimesheetReviewTimingInvalid -> respondAndStop (Wai.responseLBS status409 [("Content-Type", "text/plain")] "Repair the Timesheet timing before approval.")
+    TimesheetReviewTimingInvalid -> respondAndStop (Wai.responseLBS status409 [("Content-Type", "text/plain")] (cs timesheetTimingRepairMessage))
     TimesheetReviewFailed failure -> do
         setErrorMessage (appErrorSafeMessage failure)
         redirectToPath (timesheetWindowUrlWithFilters context.timesheetScope.timesheetWindowStart context.timesheetFilters)

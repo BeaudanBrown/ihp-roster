@@ -25,6 +25,8 @@ module Web.View.Admin.Xero.TimesheetPreparation
     ) where
 
 import Application.Helper.FrontendContract.AppShell (AccountCodeField,
+                                                     ApproveAllXeroReviewTimesheets,
+                                                     ApproveXeroReviewTimesheet,
                                                      ApproveXeroTimesheetPreparationPayItemsOverlay,
                                                      ConfirmXeroTimesheetPreparationSubmissionOverlay,
                                                      ContinueXeroTimesheetPreparationStaffOverlay,
@@ -33,6 +35,7 @@ import Application.Helper.FrontendContract.AppShell (AccountCodeField,
                                                      PeriodKeyField,
                                                      RefreshXeroProblemTimesheetApprovalOverlay,
                                                      RefreshXeroTimesheetPreparationOverlay,
+                                                     ReviewTimesheetEntryIdsField,
                                                      RunXeroTimesheetPreparationOverlay,
                                                      SelectXeroTimesheetPreparationPeriodOverlay)
 import Application.Helper.FrontendContract.AppShell.Request (AppShellActionFields,
@@ -49,7 +52,8 @@ import qualified Application.Helper.FrontendContract.Surface.Admin as Surface
 import Application.Helper.FrontendContract.Surface.Runtime (renderFrontendSurfaceMount)
 import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.View.Overlay
-import Application.Helper.View.TimesheetReview (renderUnapprovedTimesheetsConfirmation)
+import Application.Helper.TimesheetReview (UnapprovedTimesheetView (..))
+import Application.Helper.View.TimesheetReview
 import Application.Helper.XeroAdminTypes
 import Application.Xero.ReferenceTrust (XeroReferenceSyncProgressFacts (..))
 import Application.Xero.ReferenceTrust.Presentation
@@ -209,22 +213,43 @@ renderXeroPreparationPeriodForm view =
             (surfaceField @PeriodKeyField "")
             noSurfaceFields
 
-renderXeroUnapprovedTimesheetsConfirmation :: XeroTimesheetPreparationView -> Html
-renderXeroUnapprovedTimesheetsConfirmation view =
-    renderUnapprovedTimesheetsConfirmation
-        "Unapproved timesheets in this pay period"
-        "These timesheets are unapproved and will not be uploaded to Xero. Continue with the approved timesheets only?"
-        view.preparationUnapprovedTimesheets
-        formId
-        confirmationForm
+-- | Refusals come from in-dialog approvals of listed rows; an empty list is the
+-- initial review. Approved rows disappear on redraw; the continuation stays.
+renderXeroUnapprovedTimesheetsConfirmation :: [(Id TimesheetEntry, Text)] -> XeroTimesheetPreparationView -> Html
+renderXeroUnapprovedTimesheetsConfirmation refusals view =
+    renderUnapprovedTimesheetsConfirmation UnapprovedTimesheetsReview
+        { unapprovedReviewTitle = "Unapproved timesheets in this pay period"
+        , unapprovedReviewMessage = "These timesheets are unapproved and will not be uploaded to Xero."
+        , unapprovedReviewRows = map reviewRow rows
+        , unapprovedReviewApproveAll = reviewForm approveAllFields (pathTo (ApproveAllXeroReviewTimesheetsAction runId))
+        , unapprovedReviewContinuationId = formId
+        , unapprovedReviewContinuationForm = confirmationForm
+        }
   where
+    runId = view.preparationRun.id
+    rows = view.preparationUnapprovedTimesheets
     formId = "confirm-xero-unapproved-timesheets-form"
     confirmationForm =
         renderXeroPreparationOverlayForm
             (noAppShellActionFields @ConfirmXeroTimesheetPreparationSubmissionOverlay)
-            (pathTo (ConfirmXeroTimesheetPreparationSubmissionAction view.preparationRun.id))
+            (pathTo (ConfirmXeroTimesheetPreparationSubmissionAction runId))
             [("id", formId)]
             mempty
+    reviewRow row = UnapprovedTimesheetReviewRow
+        { reviewRowTimesheet = row
+        , reviewRowApprove = reviewForm (noAppShellActionFields @ApproveXeroReviewTimesheet) (pathTo (ApproveXeroReviewTimesheetAction runId row.unapprovedTimesheetEntry.id))
+        , reviewRowRefusal = lookup row.unapprovedTimesheetEntry.id refusals
+        }
+    reviewForm :: (Typeable action, RegisteredAppShellAction action, SurfaceFieldBundle (AppShellActionFields action)) => AppShellActionFields action -> Text -> UnapprovedTimesheetReviewForm
+    reviewForm fields url = UnapprovedTimesheetReviewForm
+        { reviewFormAction = appShellActionFor fields
+        , reviewFormRoute = (xeroPreparationAppShellActionRoute url)
+            { appShellActionRouteFields = map AppShellFieldValue (surfaceFieldsText fields) }
+        }
+    approveAllFields =
+        appShellActionFields @ApproveAllXeroReviewTimesheets
+            (surfaceField @ReviewTimesheetEntryIdsField (map (unpackId . (.unapprovedTimesheetEntry.id)) rows))
+            noSurfaceFields
 renderXeroTimesheetPreparationPayItemsStep :: XeroTimesheetPreparationView -> Html
 renderXeroTimesheetPreparationPayItemsStep view =
     renderDialogOverlay (defaultDialogOverlayConfig

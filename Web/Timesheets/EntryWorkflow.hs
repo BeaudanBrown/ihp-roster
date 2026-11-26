@@ -18,9 +18,13 @@ module Web.Timesheets.EntryWorkflow
     , prepareRosterPrefillTimesheetForm
     , createRosterPrefillTimesheetEntry
     , reviewTimesheetEntry
+    , timesheetReviewRefusal
+    , timesheetTimingRepairMessage
+    , timesheetCalendarChangedMessage
+    , approveTimesheetsForPayrollReview
     ) where
 
-import Application.Error.Types (AppError)
+import Application.Error.Types (AppError, appErrorSafeMessage)
 import Application.Helper.SurfaceResource (LiveMutationResult)
 import Application.Helper.View.Timesheets (TimesheetFormInputs)
 import Application.PayAssignment (StaffPayAssignment (..),
@@ -32,8 +36,10 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.UUID as UUID
 import Web.Controller.Prelude
-import Web.Timesheets.Filters (TimesheetViewFilters (..))
-import Web.Timesheets.FrontendSurface (TimesheetWeekScopeValue (..))
+import Web.Timesheets.Filters (TimesheetViewFilters (..),
+                               emptyTimesheetViewFilters)
+import Web.Timesheets.FrontendSurface (TimesheetWeekScopeValue (..),
+                                       timesheetWeekScopeForAnchor)
 import Web.Timesheets.Mutations
 import Web.Timesheets.Paths (newTimesheetEntryFromRosterPrefillUrl)
 import Web.Timesheets.Projection
@@ -331,6 +337,40 @@ reviewTimesheetEntry context intent entry = case intent of
     UnapproveTimesheet -> unapproveTimesheetEntryMutation context.timesheetScope entry >>= \case
         Left conflict -> pure (TimesheetReviewCalendarConflict conflict)
         Right result -> pure (TimesheetReviewCompleted intent result)
+
+timesheetTimingRepairMessage :: Text
+timesheetTimingRepairMessage = "Repair the Timesheet timing before approval."
+
+timesheetCalendarChangedMessage :: Text
+timesheetCalendarChangedMessage = "The roster calendar changed. Review the refreshed window and try again."
+
+-- | Refusal copy for a review that did not complete. Response owners choose the
+-- HTTP shape; payroll reviews show the same copy on the refused row.
+timesheetReviewRefusal :: TimesheetReviewOutcome -> Maybe Text
+timesheetReviewRefusal = \case
+    TimesheetReviewTimingInvalid -> Just timesheetTimingRepairMessage
+    TimesheetReviewFailed failure -> Just (appErrorSafeMessage failure)
+    TimesheetReviewCalendarConflict _ -> Just timesheetCalendarChangedMessage
+    TimesheetReviewCompleted _ _ -> Nothing
+
+-- | Payroll review dialogs (export and Xero) approve rows they have already
+-- loaded through their venue/period-scoped, non-deleted unapproved list. The
+-- ordinary approval authority, review workflow and mutation (locking, audit,
+-- pay ledger and durable live publication) apply unchanged; each refusal is
+-- returned as row copy instead of a terminating response. Every entry uses the
+-- current calendar revision for its own Operational week.
+approveTimesheetsForPayrollReview :: (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => [TimesheetEntry] -> IO [(Id TimesheetEntry, Text)]
+approveTimesheetsForPayrollReview entries =
+    managerModeWriteRefusal >>= \case
+        Just reason -> pure [(entry.id, reason) | entry <- entries]
+        Nothing -> catMaybes <$> forM entries \entry -> do
+            venueConfig <- fetchVenueConfig
+            let context = TimesheetRequestContext
+                    { timesheetScope = timesheetWeekScopeForAnchor venueConfig entry.operationalDate
+                    , timesheetFilters = emptyTimesheetViewFilters
+                    }
+            outcome <- reviewTimesheetEntry context ApproveTimesheet entry
+            pure ((entry.id,) <$> timesheetReviewRefusal outcome)
 
 defaultTimesheetEntry :: VenueConfig -> Day -> Either BoundaryModelError TimesheetEntry
 defaultTimesheetEntry venueConfig operationalDate = do

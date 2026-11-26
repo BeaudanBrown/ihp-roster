@@ -128,22 +128,42 @@ isCurrentVenueManuallyReadOnly
                 |> fetchOneOrNothing
         pure (maybe False (.manualReadOnly) maybeControl)
 
+venueReadOnlyMessage :: Text
+venueReadOnlyMessage = "This venue is temporarily read-only. The venue owner can manage billing to restore write access."
+
+managerRoleRequiredMessage :: Text
+managerRoleRequiredMessage = "You need manager access to view that page."
+
+managementModeRequiredMessage :: Text
+managementModeRequiredMessage = "Turn on Manager mode to use management actions."
+
 ensureVenueWritable :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => IO ()
 ensureVenueWritable = do
     isReadOnly <- isCurrentVenueManuallyReadOnly
     redirectPermissionDeniedUnless
         (not isReadOnly)
-        "This venue is temporarily read-only. The venue owner can manage billing to restore write access."
+        venueReadOnlyMessage
     emitScopeFact BepisVenueWritableScopeFact "venue-writable"
 
 ensureManagerRole :: (?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => IO ()
 ensureManagerRole = do
-    redirectPermissionDeniedUnless (hasRole Manager) "You need manager access to view that page."
+    redirectPermissionDeniedUnless (hasRole Manager) managerRoleRequiredMessage
     emitScopeFact (BepisRoleScopeFact BepisManagerRole) "manager-role"
 
 ensureManagementMode :: (?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => IO ()
 ensureManagementMode =
-    redirectPermissionDeniedUnless hasManagementMode "Turn on Manager mode to use management actions."
+    redirectPermissionDeniedUnless hasManagementMode managementModeRequiredMessage
+
+-- | Non-terminating projection of 'ensureManagerModeAccess' plus
+-- 'ensureVenueWritable' for workflows that report a refusal in place (payroll
+-- review rows) instead of redirecting. Same predicates and copy.
+managerModeWriteRefusal :: (?context :: ControllerContext, ?modelContext :: ModelContext) => IO (Maybe Text)
+managerModeWriteRefusal
+    | not (hasRole Manager) = pure (Just managerRoleRequiredMessage)
+    | not hasManagementMode = pure (Just managementModeRequiredMessage)
+    | otherwise = do
+        isReadOnly <- isCurrentVenueManuallyReadOnly
+        pure (if isReadOnly then Just venueReadOnlyMessage else Nothing)
 
 ensureManagerModeAccess :: (?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => IO ()
 ensureManagerModeAccess = do

@@ -27,6 +27,13 @@ cross-module safety and payroll contracts.
   continue/cancel review, using the same warning flow as Xero. Cancel creates
   no export. Continuing never makes those entries eligible; generation and
   selection validation remain approved-only. Reopening starts a fresh review.
+- Each listed row offers Approve, and the list offers Approve all. Both run the
+  ordinary Timesheet approval authority, workflow and mutation
+  (`approveTimesheetsForPayrollReview`), only for ids still in the period's
+  venue-scoped unapproved list, then redraw the dialog in place with the same
+  continuation. A refused entry stays listed with its refusal copy. With no
+  rows left the dialog says so and the continuation is labelled Continue
+  instead of Continue anyway; it never continues automatically.
 - Download retains all-eligible behavior. Filtered selections are operation-local,
   default to all eligible entries, and never change the period. Every output and
   source-provenance row consumes the same validated snapshot. Explicit empty,

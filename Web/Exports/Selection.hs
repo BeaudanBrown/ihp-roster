@@ -22,7 +22,7 @@ import IHP.ViewPrelude (Html)
 import Web.Controller.Prelude
 import Web.Exports.Mutations (requestSelectedExportMutation)
 import Web.Exports.Responses (respondWithExportFailure)
-import Web.Exports.Review (renderExportReviewForm, withExportReview)
+import Web.Exports.Review (ExportReviewRequest (..), withExportReview)
 import Web.TimesheetSelection (fetchTimesheetSelectionRows)
 import Web.View.Admin.ExportFailure (BlockedExportRequest (..))
 import Web.View.TimesheetSelection
@@ -46,7 +46,7 @@ openExportSelection =
                 end = surfaceFieldValue @Shell.SelectionRangeEndField fields
                 exportType = surfaceFieldValue @Shell.SelectionExportTypeField fields
                 configurationId = surfaceFieldValue @Shell.PayrollWorkbookConfigurationIdField fields
-            withExportReview start end (renderExportReviewForm True start end exportType configurationId) $
+            withExportReview (ExportReviewRequest True start end exportType configurationId) $
                 showSelection True Nothing ExportSelectionRequest
                     { rangeStart = start, rangeEnd = end, exportType, configurationId, tokens = [] }
 
