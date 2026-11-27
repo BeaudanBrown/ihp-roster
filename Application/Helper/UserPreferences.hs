@@ -6,9 +6,6 @@ module Application.Helper.UserPreferences
     , UserTimesheetPreferences (..)
     , fetchCurrentRosterLayoutMode
     , fetchCurrentUserRosterPreferences
-    , fetchCurrentUserShowRosterWarnings
-    , fetchCurrentUserRosterPayDisplayMode
-    , fetchCurrentUserHighlightOwnLiveShifts
     , fetchCurrentUserTimesheetPreferences
     , rosterLayoutModeIsDayColumns
     , rosterLayoutModeLabel
@@ -83,19 +80,6 @@ fetchCurrentUserRosterPreferences =
 fetchCurrentRosterLayoutMode :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO RosterLayoutModeEnum
 fetchCurrentRosterLayoutMode =
     (.rosterLayoutMode) <$> fetchVenueConfig
-
-fetchCurrentUserShowRosterWarnings :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO Bool
-fetchCurrentUserShowRosterWarnings
-    | not hasManagementMode = pure False
-    | otherwise = (.userShowRosterWarnings) <$> fetchCurrentUserRosterPreferences
-
-fetchCurrentUserRosterPayDisplayMode :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO RosterPayDisplayMode
-fetchCurrentUserRosterPayDisplayMode =
-    (.userRosterPayDisplayMode) <$> fetchCurrentUserRosterPreferences
-
-fetchCurrentUserHighlightOwnLiveShifts :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO Bool
-fetchCurrentUserHighlightOwnLiveShifts =
-    (.userHighlightOwnLiveShifts) <$> fetchCurrentUserRosterPreferences
 
 fetchCurrentUserTimesheetPreferences :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO UserTimesheetPreferences
 fetchCurrentUserTimesheetPreferences = do

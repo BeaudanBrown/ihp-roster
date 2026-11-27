@@ -19,7 +19,6 @@ module Application.Helper.FrontendContract.Core
     , WireIR (..)
     , duplicateDiagnostics
     , fieldRefs
-    , htmxMethodText
     , htmxSyntaxRawReason
     , htmxSyntaxReferences
     , htmxSyntaxText
@@ -116,14 +115,6 @@ data HtmxPushUrlIR
     = HtmxPushUrlTrueIR
     | HtmxPushUrlFalseIR
     deriving (Eq, Show)
-
-htmxMethodText :: HtmxMethodIR -> Text
-htmxMethodText = \case
-    HtmxGetIR -> "get"
-    HtmxPostIR -> "post"
-    HtmxPutIR -> "put"
-    HtmxPatchIR -> "patch"
-    HtmxDeleteIR -> "delete"
 
 data HtmxSyntaxIR
     = HtmxTypedSyntaxIR !Text ![Text]
