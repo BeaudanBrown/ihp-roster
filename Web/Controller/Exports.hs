@@ -29,7 +29,8 @@ import Web.Exports.Review (ExportReviewRequest (..),
 import Web.Exports.Support (sendBlockedExportToSupport)
 import Web.Exports.Selection (changeExportSelectionGroup,
                               confirmExportSelection, generateSelectedExport,
-                              openExportSelection, refreshExportSelection)
+                              openExportSelection, openReviewedExportSelection,
+                              refreshExportSelection)
 import Web.Exports.WorkbookConfigurations (createSavedWorkbookFromRequest,
                                            editSavedWorkbookFromRequest)
 import Web.View.Admin.ExportFailure (BlockedExportRequest (..))
@@ -82,6 +83,19 @@ generateFixedExportDownload exportType rangeStart rangeEnd maybeConfigurationId 
         , blockedExportConfigurationId = unpackId <$> maybeConfigurationId
         , blockedExportSelection = []
         }
+
+-- | What the review's Continue button does: the filtered checklist, or the
+-- same writable-venue check and generation as ConfirmTimesheetExportDownload
+-- (its HTMX response is the existing HX-Redirect download).
+continueReviewedExport ::
+    (?respond :: Respond, ?context :: ControllerContext, ?request :: Request, ?modelContext :: ModelContext) =>
+    ExportReviewRequest -> IO ResponseReceived
+continueReviewedExport request
+    | request.exportReviewFiltered =
+        openReviewedExportSelection request.exportReviewStart request.exportReviewEnd request.exportReviewType request.exportReviewConfigurationId
+    | otherwise = do
+        ensureVenueWritable
+        generateFixedExportDownload request.exportReviewType request.exportReviewStart request.exportReviewEnd (Id <$> request.exportReviewConfigurationId)
 
 data PayrollWorkbookConfigurationDraftOperation
     = AddDraftSheet
@@ -217,11 +231,11 @@ instance Controller ExportsController where
     -- its refusals on the reviewed rows; see 'approveTimesheetsForPayrollReview'.
     action currentAction@ApproveExportReviewTimesheetAction { timesheetEntryId } = runBepis currentAction BepisMutationAction do
         ensureExportPost
-        approveExportReviewTimesheet timesheetEntryId
+        approveExportReviewTimesheet continueReviewedExport timesheetEntryId
 
     action currentAction@ApproveAllExportReviewTimesheetsAction = runBepis currentAction BepisMutationAction do
         ensureExportPost
-        approveAllExportReviewTimesheets
+        approveAllExportReviewTimesheets continueReviewedExport
 
     action currentAction@CreateExportJobAction = runBepis currentAction BepisExportAction do
         ensureVenueWritable

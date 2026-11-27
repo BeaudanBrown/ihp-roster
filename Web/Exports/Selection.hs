@@ -1,6 +1,7 @@
 module Web.Exports.Selection
     ( openExportSelection
     , confirmExportSelection
+    , openReviewedExportSelection
     , refreshExportSelection
     , changeExportSelectionGroup
     , generateSelectedExport
@@ -54,13 +55,17 @@ confirmExportSelection :: (?context :: ControllerContext, ?modelContext :: Model
 confirmExportSelection =
     case parseAppShellActionParams @Shell.ConfirmTimesheetExportSelection of
         Left errors -> respondHtml [hsx|{surfaceRequestFieldErrorsMessage errors}|]
-        Right fields -> showSelection True Nothing ExportSelectionRequest
-            { rangeStart = surfaceFieldValue @Shell.SelectionRangeStartField fields
-            , rangeEnd = surfaceFieldValue @Shell.SelectionRangeEndField fields
-            , exportType = surfaceFieldValue @Shell.SelectionExportTypeField fields
-            , configurationId = surfaceFieldValue @Shell.PayrollWorkbookConfigurationIdField fields
-            , tokens = []
-            }
+        Right fields -> openReviewedExportSelection
+            (surfaceFieldValue @Shell.SelectionRangeStartField fields)
+            (surfaceFieldValue @Shell.SelectionRangeEndField fields)
+            (surfaceFieldValue @Shell.SelectionExportTypeField fields)
+            (surfaceFieldValue @Shell.PayrollWorkbookConfigurationIdField fields)
+
+-- | The filtered review's continuation: the checklist with every currently
+-- approved shift selected.
+openReviewedExportSelection :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => Day -> Day -> ExportJobType -> Maybe UUID -> IO ResponseReceived
+openReviewedExportSelection rangeStart rangeEnd exportType configurationId =
+    showSelection True Nothing ExportSelectionRequest { rangeStart, rangeEnd, exportType, configurationId, tokens = [] }
 
 refreshExportSelection :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => IO ResponseReceived
 refreshExportSelection =

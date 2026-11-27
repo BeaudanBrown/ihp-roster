@@ -372,7 +372,7 @@ tests = aroundAll withDatabaseTestContext do
                 sources <- query @ExportJobEntry |> filterWhere (#exportJobId, unpackId job.id) |> fetch
                 map (.timesheetEntryId) sources `shouldBe` [unpackId approved.id]
 
-        it "approves reviewed export rows in place, keeps refused rows, and relabels the continuation" $ withContext do
+        it "approves reviewed export rows in place, keeps refused rows, and continues once none remain" $ withContext do
             withCleanDb do
                 venue <- createVenueWithConfig "Export review approval"
                 admin <- createUserRecord "export-review-approval@example.com" "staff" True
@@ -428,22 +428,39 @@ tests = aroundAll withDatabaseTestContext do
                         _ <- blocked |> set #payAssignmentMode XeroRate |> set #importedXeroPayItemId (Just importedPayItem.id) |> updateRecord
                         cleared <- callActionWithParams ApproveAllExportReviewTimesheetsAction
                             (map (\(name, value) -> if name == "exportReviewFiltered" then (name, "true") else (name, value)) continuation <> [idsParam [refused]])
+                        -- Approve all clears the list: the filtered review continues straight
+                        -- to its checklist, which preselects every approved shift.
                         cleared `responseStatusShouldBe` status200
-                        cleared `responseBodyShouldContain` "No unapproved timesheets remain."
+                        cleared `responseBodyShouldNotContain` "Unapproved timesheets in this export period"
                         cleared `responseBodyShouldNotContain` "Continue anyway"
-                        cleared `responseBodyShouldContain` "class=\"btn btn-primary\" form=\"confirm-export-unapproved-timesheets-form\""
-                        cleared `responseBodyShouldNotContain` "Approve all"
-                        cleared `responseBodyShouldContain` "hx-post=\"/ConfirmTimesheetExportSelection\""
+                        cleared `responseBodyShouldContain` "Choose shifts for export"
+                        cleared `responseBodyShouldContain` ">3</output> shifts selected"
                         (.isApproved) <$> fetch refused.id >>= (`shouldBe` True)
-                        -- Filtered continuation preselects every approved shift at render
-                        -- time, so rows approved in the review are ticked.
-                        checklist <- callActionWithParams ConfirmTimesheetExportSelectionAction
-                            [ ("selectionRangeStart", "2025-01-06"), ("selectionRangeEnd", "2025-01-12")
-                            , ("selectionExportType", "approved_timesheets_csv"), ("selectedTimesheetEntries", "[]")
-                            ]
-                        checklist `responseBodyShouldContain` "Choose shifts for export"
-                        checklist `responseBodyShouldContain` ">3</output> shifts selected"
                 query @ExportJob |> fetchCount >>= (`shouldBe` 0)
+
+        it "starts the reviewed download once the last listed row is approved" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Export review download"
+                admin <- createUserRecord "export-review-download@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue admin VenueAdmin
+                importedPayItem <- createImportedXeroPayItemRecord venue admin "Review download" "review-download" 30
+                payable <- createStaffRecord venue Nothing "Payable" "Worker"
+                    >>= updateRecord . set #payAssignmentMode XeroRate . set #importedXeroPayItemId (Just importedPayItem.id)
+                entry <- createTimesheetEntryRecord venue payable (fromGregorian 2025 1 7)
+                response <- withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams (ApproveExportReviewTimesheetAction entry.id)
+                            [ ("selectionRangeStart", "2025-01-06"), ("selectionRangeEnd", "2025-01-12")
+                            , ("selectionExportType", "approved_timesheets_csv"), ("exportReviewFiltered", "false")
+                            ]
+                response `responseStatusShouldBe` status200
+                response `responseBodyShouldNotContain` "Unapproved timesheets in this export period"
+                (.isApproved) <$> fetch entry.id >>= (`shouldBe` True)
+                job <- query @ExportJob |> fetchOne
+                (cs <$> lookup "HX-Redirect" (responseHeaders response) :: Maybe Text)
+                    `shouldSatisfy` maybe False (\url -> "/DownloadExportJob" `Text.isInfixOf` url && tshow job.id `Text.isInfixOf` url)
+                sources <- query @ExportJobEntry |> filterWhere (#exportJobId, unpackId job.id) |> fetch
+                map (.timesheetEntryId) sources `shouldBe` [unpackId entry.id]
 
         it "reports approval authority refusals and malformed continuation fields on export review approvals" $ withContext do
             withCleanDb do

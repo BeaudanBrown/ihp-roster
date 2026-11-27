@@ -2478,13 +2478,17 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
 
                 allApproved <- callWith [("reviewTimesheetEntryIds", cs (Aeson.encode [second.id]))] (ApproveAllXeroReviewTimesheetsAction run.id)
                 allApproved `responseStatusShouldBe` status200
-                allApproved `responseBodyShouldContain` "No unapproved timesheets remain."
+                -- The last row approved: the review continues straight to the
+                -- checklist, with every approved shift selected.
+                allApproved `responseBodyShouldNotContain` "Unapproved timesheets in this pay period"
+                allApproved `responseBodyShouldContain` "Choose shifts for Xero"
+                allApproved `responseBodyShouldContain` ">3</output> shifts selected"
                 afterAll <- fetch run.id
                 selectedIds afterAll `shouldBe` idsOf [kept, first, second]
                 afterAll.selectedPeriodKey `shouldBe` run.selectedPeriodKey
                 query @XeroSubmissionRun |> fetchCount `shouldReturn` 0
 
-        it "approves reviewed pay-period rows in place, keeps refused rows, and relabels the continuation" $ withContext do
+        it "approves reviewed pay-period rows in place, keeps refused rows, and continues once none remain" $ withContext do
             withCleanDb do
                 fixture <- Preview.createPreviewFixture "weekly"
                     [ Preview.EntrySpec 0 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)
@@ -2551,9 +2555,10 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                 _ <- refused |> set #deletedAt (Just deletedAt) |> updateRecord
                 cleared <- callWith [] (ApproveXeroReviewTimesheetAction run.id refused.id)
                 cleared `responseStatusShouldBe` status200
-                cleared `responseBodyShouldContain` "No unapproved timesheets remain."
+                -- No listed row remains, so the response is the review's
+                -- continuation, not another review dialog.
+                cleared `responseBodyShouldNotContain` "Unapproved timesheets in this pay period"
                 cleared `responseBodyShouldNotContain` "Continue anyway"
-                cleared `responseBodyShouldContain` "class=\"btn btn-primary\" form=\"confirm-xero-unapproved-timesheets-form\""
                 approvalEvents >>= (`shouldBe` 2)
                 refreshedRun <- fetch run.id
                 refreshedRun.status `shouldBe` run.status

@@ -367,7 +367,8 @@ ensureReviewApprovalPost = unless (Wai.requestMethod ?request == "POST") $
 -- rows; the approval itself is the ordinary Timesheet approval workflow. While
 -- the run still holds period selection's all-approved default, newly approved
 -- rows join it the same way (and the preparation refreshes) so the checklist
--- preselects them; an edited or finished selection is left untouched.
+-- preselects them; an edited or finished selection is left untouched. Rows
+-- that remain redraw the dialog; otherwise the review continues.
 approveReviewTimesheetsAndRedraw ::
     (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) =>
     Id XeroTimesheetPreparationRun ->
@@ -387,7 +388,10 @@ approveReviewTimesheetsAndRedraw runId requestedIds =
                     else pure False
             resolvePreparationResult (if reselected then Prepare.refreshXeroTimesheetPreparation runId else loadXeroTimesheetPreparationView runId) >>= \case
                 Left message -> respondWithPreparationDialog (Left message)
+                -- With no listed row left, continue exactly as the review's
+                -- Continue (ConfirmXeroTimesheetPreparationSubmission) does.
                 Right refreshed
+                    | null refreshed.preparationUnapprovedTimesheets -> respondWithPreparationDialog (Right refreshed)
                     | isHtmxRequest -> respondHtml (renderXeroUnapprovedTimesheetsConfirmation refusals refreshed)
                     | otherwise -> redirectTo XeroAction
 

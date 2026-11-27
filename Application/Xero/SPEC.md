@@ -247,8 +247,10 @@ The exact paging, lease, retry, and trust implementation is authoritative in
   period trigger a warning confirmation with a concise affected-entry list; the
   owner must explicitly continue knowing those entries will be excluded. Rows
   can be approved individually or with Approve all through the ordinary
-  Timesheet approval workflow; the dialog redraws in place, keeps refused rows
-  with their reason, and relabels its continuation Continue once none remain.
+  Timesheet approval workflow; the dialog redraws in place while rows remain,
+  keeping refused rows with their reason. Once none remain the request
+  continues exactly as the review's Continue does (the next preparation step,
+  normally the shift checklist).
   While the run is unfinished and its saved selection is still period
   selection's all-approved default, successful approvals re-apply that default
   (`withApprovedCandidateSelection`, preview reset, preparation refreshed) under

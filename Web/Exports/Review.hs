@@ -41,11 +41,13 @@ withExportReview request continue = do
         setHeader ("HX-Reswap", "innerHTML")
         respondHtml (renderExportReview request [] rows)
 
-approveExportReviewTimesheet :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => Id TimesheetEntry -> IO ResponseReceived
-approveExportReviewTimesheet entryId =
+-- | The caller supplies the same continuation its review protects (the
+-- Continue button's operation); it runs once no listed row remains.
+approveExportReviewTimesheet :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => (ExportReviewRequest -> IO ResponseReceived) -> Id TimesheetEntry -> IO ResponseReceived
+approveExportReviewTimesheet continueReview entryId =
     case parseAppShellActionParams @Shell.ApproveExportReviewTimesheet of
         Left errors -> respondWithExportMessage (surfaceRequestFieldErrorsMessage errors)
-        Right fields -> approveAndRedraw
+        Right fields -> approveAndRedraw continueReview
             ExportReviewRequest
                 { exportReviewFiltered = surfaceFieldValue @Shell.ExportReviewFilteredField fields
                 , exportReviewStart = surfaceFieldValue @Shell.SelectionRangeStartField fields
@@ -55,11 +57,11 @@ approveExportReviewTimesheet entryId =
                 }
             [entryId]
 
-approveAllExportReviewTimesheets :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => IO ResponseReceived
-approveAllExportReviewTimesheets =
+approveAllExportReviewTimesheets :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => (ExportReviewRequest -> IO ResponseReceived) -> IO ResponseReceived
+approveAllExportReviewTimesheets continueReview =
     case parseAppShellActionParams @Shell.ApproveAllExportReviewTimesheets of
         Left errors -> respondWithExportMessage (surfaceRequestFieldErrorsMessage errors)
-        Right fields -> approveAndRedraw
+        Right fields -> approveAndRedraw continueReview
             ExportReviewRequest
                 { exportReviewFiltered = surfaceFieldValue @Shell.ExportReviewFilteredField fields
                 , exportReviewStart = surfaceFieldValue @Shell.SelectionRangeStartField fields
@@ -71,15 +73,18 @@ approveAllExportReviewTimesheets =
 
 -- Requested ids only select among the venue/period-scoped unapproved rows;
 -- anything else (approved, deleted, foreign or outside the period) is ignored.
-approveAndRedraw :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => ExportReviewRequest -> [Id TimesheetEntry] -> IO ResponseReceived
-approveAndRedraw request requestedIds = do
+-- Rows that remain (unapproved or refused) redraw the dialog in place. With
+-- none left the review continues as if Continue had been pressed, re-entering
+-- 'withExportReview' so the continuation rechecks the period first.
+approveAndRedraw :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => (ExportReviewRequest -> IO ResponseReceived) -> ExportReviewRequest -> [Id TimesheetEntry] -> IO ResponseReceived
+approveAndRedraw continueReview request requestedIds = do
     rows <- fetchUnapprovedTimesheets currentVenueId request.exportReviewStart request.exportReviewEnd
     refusals <- approveTimesheetsForPayrollReview
         (filter ((`elem` requestedIds) . (.id)) (map (.unapprovedTimesheetEntry) rows))
     remaining <- fetchUnapprovedTimesheets currentVenueId request.exportReviewStart request.exportReviewEnd
-    if isHtmxRequest
-        then respondHtml (renderExportReview request refusals remaining)
-        else redirectToPath (adminExportsPath request.exportReviewStart)
+    if null remaining then withExportReview request (continueReview request)
+    else if isHtmxRequest then respondHtml (renderExportReview request refusals remaining)
+    else redirectToPath (adminExportsPath request.exportReviewStart)
 
 renderExportReview :: ExportReviewRequest -> [(Id TimesheetEntry, Text)] -> [UnapprovedTimesheetView] -> Html
 renderExportReview request refusals rows =

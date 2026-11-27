@@ -36,7 +36,7 @@ async function openUnapprovedReview(page: Page, fixture: XeroFixture) {
 }
 
 test.describe('Xero unapproved timesheet review', () => {
-    test('approves one row in place and turns the continuation into Continue', async ({ page, xero }) => {
+    test('approving the last row continues straight to the shift checklist', async ({ page, xero }) => {
         const [entry] = insertUnapprovedEntries(xero, [1]);
         const dialog = await openUnapprovedReview(page, xero);
         await expect(dialog).toContainText('These timesheets are unapproved and will not be uploaded to Xero.');
@@ -48,17 +48,11 @@ test.describe('Xero unapproved timesheet review', () => {
 
         const url = page.url();
         await row.getByRole('button', { name: 'Approve', exact: true }).click();
-        await expect(row).toHaveCount(0);
-        await expect(dialog).toContainText('No unapproved timesheets remain.');
-        await expect(dialog.getByRole('button', { name: 'Approve all', exact: true })).toHaveCount(0);
-        await expect(dialog.getByRole('button', { name: 'Continue anyway', exact: true })).toHaveCount(0);
-        const proceed = dialog.getByRole('button', { name: 'Continue', exact: true });
-        await expect(proceed).toBeVisible();
+        const chooser = page.getByRole('dialog', { name: 'Choose shifts for Xero' });
+        await expect(chooser).toBeVisible();
+        await expect(dialog).toHaveCount(0);
         await expect(page).toHaveURL(url);
         expect(isApproved(entry)).toBe(true);
-
-        await proceed.click();
-        const chooser = page.getByRole('dialog', { name: 'Choose shifts for Xero' });
         // A shift approved in the review joins the period's default selection.
         const shifts = chooser.getByRole('checkbox', { name: /worked hours/ });
         await expect(shifts).toHaveCount(3);
@@ -67,7 +61,7 @@ test.describe('Xero unapproved timesheet review', () => {
         await page.keyboard.press('Escape');
     });
 
-    test('approves every listed row with Approve all', async ({ page, xero }) => {
+    test('Approve all continues straight to the shift checklist', async ({ page, xero }) => {
         const entries = insertUnapprovedEntries(xero, [1, 2]);
         expect(new Set(entries).size).toBe(2);
         const dialog = await openUnapprovedReview(page, xero);
@@ -75,13 +69,10 @@ test.describe('Xero unapproved timesheet review', () => {
         await expect(dialog.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(2);
 
         await dialog.getByRole('button', { name: 'Approve all', exact: true }).click();
-        await expect(dialog.locator('li')).toHaveCount(0);
-        await expect(dialog).toContainText('No unapproved timesheets remain.');
-        await expect(dialog.getByRole('button', { name: 'Approve all', exact: true })).toHaveCount(0);
-        expect(entries.map(isApproved)).toEqual([true, true]);
-
-        await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
         const chooser = page.getByRole('dialog', { name: 'Choose shifts for Xero' });
+        await expect(chooser).toBeVisible();
+        await expect(dialog).toHaveCount(0);
+        expect(entries.map(isApproved)).toEqual([true, true]);
         const shifts = chooser.getByRole('checkbox', { name: /worked hours/ });
         await expect(shifts).toHaveCount(4);
         await expect(shifts.and(page.locator(':checked'))).toHaveCount(4);

@@ -31,9 +31,12 @@ cross-module safety and payroll contracts.
   ordinary Timesheet approval authority, workflow and mutation
   (`approveTimesheetsForPayrollReview`), only for ids still in the period's
   venue-scoped unapproved list, then redraw the dialog in place with the same
-  continuation. A refused entry stays listed with its refusal copy. With no
-  rows left the dialog says so and the continuation is labelled Continue
-  instead of Continue anyway; it never continues automatically.
+  continuation. A refused entry stays listed with its refusal copy. Once no
+  row remains the request continues as Continue would, re-entering the review
+  so the period is rechecked: Filtered opens its checklist (every approved
+  shift preselected) and Download runs the same writable-venue check and
+  generation as `ConfirmTimesheetExportDownload`, answering with its existing
+  `HX-Redirect` download, which also clears the dialog.
 - Download retains all-eligible behavior. Filtered selections are operation-local,
   default to all eligible entries, and never change the period. Every output and
   source-provenance row consumes the same validated snapshot. Explicit empty,

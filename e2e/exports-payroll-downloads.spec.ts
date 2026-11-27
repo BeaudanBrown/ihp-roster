@@ -180,7 +180,7 @@ test.describe('Payroll export downloads', () => {
 
     });
 
-    test('review approves rows in place, keeps refused rows, refreshes live views, and continues', async ({ page, context }, testInfo) => {
+    test('review approves rows in place, keeps refused rows, refreshes live views, and downloads once none remain', async ({ page, context }, testInfo) => {
         test.setTimeout(E2E_TIMEOUT.payrollWorkflowTest);
         const venueId = 'a1000000-0000-0000-0000-000000000001';
         // A dedicated future week keeps the seeded current-week review intact.
@@ -242,19 +242,14 @@ test.describe('Payroll export downloads', () => {
             expect(isApproved(second)).toBe(true);
             await page.screenshot({ path: testInfo.outputPath('unapproved-export-review-refusal.png') });
 
-            // Repair the refused entry's pay facts, then clear the review.
+            // Repair the refused entry's pay facts; approving the last row starts
+            // the reviewed download without another Continue.
             runSql(`UPDATE timesheet_entries SET shift_type_id = 'a1000000-0000-0000-0000-000000000131' WHERE id = '${refused}'`);
-            await row(refused).getByRole('button', { name: 'Approve', exact: true }).click();
-            await expect(dialog.locator('li')).toHaveCount(0);
-            await expect(dialog).toContainText('No unapproved timesheets remain.');
-            await expect(dialog.getByRole('button', { name: 'Approve all', exact: true })).toHaveCount(0);
-            await expect(dialog.getByRole('button', { name: 'Continue anyway', exact: true })).toHaveCount(0);
-            const finalContinue = dialog.getByRole('button', { name: 'Continue', exact: true });
-            await expect(finalContinue).toBeVisible();
-            await page.screenshot({ path: testInfo.outputPath('unapproved-export-review-cleared.png') });
             const download = page.waitForEvent('download', { timeout: E2E_TIMEOUT.assertion });
-            await finalContinue.click();
+            await row(refused).getByRole('button', { name: 'Approve', exact: true }).click();
             expect((await download).suggestedFilename()).toBe(`payroll-workbook-${week.weekStart}-to-${week.weekEnd}.xlsx`);
+            await expect(dialog).toHaveCount(0);
+            expect(isApproved(refused)).toBe(true);
         } finally {
             await timesheetPage.close();
             runSql(`
