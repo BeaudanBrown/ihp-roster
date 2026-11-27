@@ -1269,14 +1269,17 @@ ON CONFLICT (id) DO UPDATE SET
     timezone = EXCLUDED.timezone,
     shift_type_id = EXCLUDED.shift_type_id;
 
+-- Leave activity follows each venue's local calendar day (venue_config.timezone),
+-- which is ahead of the UTC CURRENT_DATE for part of every day. The 083 row is a
+-- future roster-week row and stays aligned with the CURRENT_DATE roster seeds.
 INSERT INTO leave_requests (id, venue_id, staff_id, start_date, end_date, status, notes)
 VALUES
     (
         'a1000000-0000-0000-0000-000000000081',
         'a1000000-0000-0000-0000-000000000001',
         'a1000000-0000-0000-0000-000000000031',
-        CURRENT_DATE,
-        CURRENT_DATE + INTERVAL '1 day',
+        (NOW() AT TIME ZONE (SELECT timezone FROM venue_config WHERE venue_id = 'a1000000-0000-0000-0000-000000000001'))::date,
+        (NOW() AT TIME ZONE (SELECT timezone FROM venue_config WHERE venue_id = 'a1000000-0000-0000-0000-000000000001'))::date + 1,
         'pending',
         'Alpha leave request'
     ),
@@ -1284,8 +1287,8 @@ VALUES
         'a1000000-0000-0000-0000-000000000082',
         'a1000000-0000-0000-0000-000000000002',
         'a1000000-0000-0000-0000-000000000032',
-        CURRENT_DATE,
-        CURRENT_DATE + INTERVAL '1 day',
+        (NOW() AT TIME ZONE (SELECT timezone FROM venue_config WHERE venue_id = 'a1000000-0000-0000-0000-000000000002'))::date,
+        (NOW() AT TIME ZONE (SELECT timezone FROM venue_config WHERE venue_id = 'a1000000-0000-0000-0000-000000000002'))::date + 1,
         'pending',
         'Beta leave request'
     ),

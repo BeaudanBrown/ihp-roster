@@ -15,8 +15,7 @@ import qualified Data.ByteString.Lazy.Char8 as LByteString
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (UTCTime (..), getCurrentTime, secondsToDiffTime,
-                        utctDay)
+import Data.Time.Clock (UTCTime (..), getCurrentTime, secondsToDiffTime)
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.FrameworkConfig
@@ -58,6 +57,13 @@ confirmationTokenFrom response = do
     token `shouldNotBe` ""
     pure token
 
+-- Leave activity is decided on the venue's local calendar day, which runs ahead
+-- of the UTC date for part of every day, so fixtures must derive "today" here.
+currentVenueDayOf :: (?modelContext :: ModelContext) => Venue -> IO Day
+currentVenueDayOf venue = do
+    venueConfig <- query @VenueConfig |> filterWhere (#venueId, unpackId venue.id) |> fetchOne
+    currentVenueCalendarDay venueConfig
+
 tests :: Spec
 tests = aroundAll withDatabaseTestContext do
     describe "LeaveRequestsController" do
@@ -85,7 +91,7 @@ tests = aroundAll withDatabaseTestContext do
                 owner <- createUserRecord "blackout-create-owner@example.com" "admin" True
                 _ <- createVenueMembershipRecord venue admin VenueAdmin
                 _ <- createVenueMembershipRecord venue owner VenueOwner
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 let firstBlockedDate = addDays 2 today
                 let lastBlockedDate = addDays 4 today
 
@@ -169,7 +175,7 @@ tests = aroundAll withDatabaseTestContext do
                 venue <- createVenueWithConfig "Blackout Overlap Venue"
                 admin <- createUserRecord "blackout-overlap-admin@example.com" "admin" True
                 _ <- createVenueMembershipRecord venue admin VenueAdmin
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 let firstBlockedDate = addDays 2 today
                 let lastBlockedDate = addDays 4 today
                 _ <- newRecord @UnavailabilityBlackout
@@ -240,7 +246,7 @@ tests = aroundAll withDatabaseTestContext do
                 venue <- createVenueWithConfig "Concurrent Blackout Venue"
                 admin <- createUserRecord "concurrent-blackout-admin@example.com" "admin" True
                 _ <- createVenueMembershipRecord venue admin VenueAdmin
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 let createAction reason = withPasskeyVerifiedUserAndCurrentVenue admin venue.id do
                         callActionWithParams CreateUnavailabilityBlackoutAction
                             [ ("startDate", cs (tshow (addDays 2 today)))
@@ -262,7 +268,7 @@ tests = aroundAll withDatabaseTestContext do
                 worker <- createUserRecord "leave-impersonated-worker@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue worker Worker
                 staff <- createStaffRecord venue (Just worker) "Leave" "Worker"
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
 
                 response <- withPasskeyVerifiedUserAndCurrentVenue founder venue.id do
                     _ <- callActionWithParams
@@ -294,7 +300,7 @@ tests = aroundAll withDatabaseTestContext do
                 worker <- createUserRecord "blackout-worker@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue worker Worker
                 staff <- createStaffRecord venue (Just worker) "Blocked" "Worker"
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 let blockedDate = addDays 3 today
                 _ <- newRecord @UnavailabilityBlackout
                     |> set #venueId (unpackId venue.id)
@@ -358,7 +364,7 @@ tests = aroundAll withDatabaseTestContext do
                 superAdmin <- createUserRecordWithPlatformRole "blackout-support@example.com" "staff" (Just SuperAdmin) True
                 _ <- createVenueMembershipRecord venue manager Manager
                 staff <- createStaffRecord venue Nothing "Target" "Staff"
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 let blockedDate = addDays 5 today
                 config <- query @VenueConfig |> filterWhere (#venueId, unpackId venue.id) |> fetchOne
                 _ <- config |> set #unavailableStaffWarningThreshold Nothing |> set #unavailableStaffDailyMaximum (Just 1) |> updateRecord
@@ -474,7 +480,7 @@ tests = aroundAll withDatabaseTestContext do
                 _ <- createVenueMembershipRecord venue admin VenueAdmin
                 _ <- createVenueMembershipRecord foreignVenue admin VenueAdmin
                 _ <- createVenueMembershipRecord venue manager Manager
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 blackout <- newRecord @UnavailabilityBlackout
                     |> set #venueId (unpackId venue.id)
                     |> set #startDate (addDays 2 today)
@@ -529,7 +535,7 @@ tests = aroundAll withDatabaseTestContext do
                 _ <- createVenueMembershipRecord venue manager Manager
                 _ <- createVenueMembershipRecord venue worker Worker
                 staff <- createStaffRecord venue (Just worker) "Visible" "Worker"
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 existingRequest <- createLeaveRequestRecord venue staff today (addDays 1 today) LeaveRequestStatusEnumApproved
                 activeBlackout <- newRecord @UnavailabilityBlackout
                     |> set #venueId (unpackId venue.id)
@@ -763,9 +769,9 @@ tests = aroundAll withDatabaseTestContext do
 
         it "renders the complete manager Staff and Settings side panel" $ withContext do
             withCleanDb do
-                today <- utctDay <$> getCurrentTime
                 now <- getCurrentTime
                 venue <- createVenueWithConfig "Leave Side Panel Venue"
+                today <- currentVenueDayOf venue
                 manager <- createUserRecord "leave-side-panel-manager@example.com" "staff" True
                 workerUser <- createUserRecord "leave-side-panel-worker@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
@@ -825,8 +831,8 @@ tests = aroundAll withDatabaseTestContext do
 
         it "lets super-admin review leave without self-service leave creation" $ withContext do
             withCleanDb do
-                today <- utctDay <$> getCurrentTime
                 venue <- createVenueWithConfig "Support Leave Venue"
+                today <- currentVenueDayOf venue
                 superAdmin <- createUserRecordWithPlatformRole "leave-super-admin@example.com" "staff" (Just SuperAdmin) True
                 worker <- createStaffRecord venue Nothing "Liv" "Worker"
                 _ <- createLeaveRequestRecord venue worker (addDays 10 today) (addDays 12 today) LeaveRequestStatusEnumPending
@@ -919,8 +925,8 @@ tests = aroundAll withDatabaseTestContext do
 
         it "renders manager header tabs with accessible live counts" $ withContext do
             withCleanDb do
-                today <- utctDay <$> getCurrentTime
                 venue <- createVenueWithConfig "Leave Venue"
+                today <- currentVenueDayOf venue
                 manager <- createUserRecord "leave-manager-headings@example.com" "staff" True
                 workerUser <- createUserRecord "leave-worker-headings@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
@@ -1072,8 +1078,8 @@ tests = aroundAll withDatabaseTestContext do
 
         it "paginates archived manager leave requests without changing active sections" $ withContext do
             withCleanDb do
-                today <- utctDay <$> getCurrentTime
                 venue <- createVenueWithConfig "Leave Archive Pagination Venue"
+                today <- currentVenueDayOf venue
                 manager <- createUserRecord "leave-manager-archive-pagination@example.com" "staff" True
                 workerUser <- createUserRecord "leave-worker-archive-pagination@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
@@ -1151,8 +1157,8 @@ tests = aroundAll withDatabaseTestContext do
 
         it "returns only the archive page content for archive pagination OOB swaps" $ withContext do
             withCleanDb do
-                today <- utctDay <$> getCurrentTime
                 venue <- createVenueWithConfig "Leave Archive OOB Pagination Venue"
+                today <- currentVenueDayOf venue
                 manager <- createUserRecord "leave-manager-archive-oob@example.com" "staff" True
                 workerUser <- createUserRecord "leave-worker-archive-oob@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
@@ -1407,7 +1413,7 @@ tests = aroundAll withDatabaseTestContext do
                 manager <- createUserRecord "leave-live-manager@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
                 staff <- createStaffRecord venue Nothing "Dina" "Leave"
-                today <- utctDay <$> getCurrentTime
+                today <- currentVenueDayOf venue
                 leaveRequest <- createLeaveRequestRecord venue staff (addDays 7 today) (addDays 9 today) LeaveRequestStatusEnumPending
 
                 versionBefore <- currentLiveUpdateVersion (LeaveLive.leaveRequestsLiveScope (unpackId venue.id))
