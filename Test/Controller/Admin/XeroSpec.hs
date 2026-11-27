@@ -13,7 +13,7 @@ import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
                                         fetchActiveRosterGroupSlotNames)
 import Application.Helper.SurfaceResource
 import Application.Helper.TimesheetPayLedger (backfillApprovedTimesheetPayCalculations)
-import Application.Helper.TimesheetSelection (TimesheetSelectionIdentity, encodeTimesheetSelectionIdentity, timesheetSelectionIdentity)
+import Application.Helper.TimesheetSelection (TimesheetSelectionIdentity (..), encodeTimesheetSelectionIdentity, timesheetSelectionIdentity)
 import Application.Xero.Timesheets.ApprovalRecovery (recoverPreparationApprovals)
 import Application.Xero.Timesheets.Prepare (loadXeroTimesheetPreparationView)
 import Application.Helper.Xero
@@ -2408,6 +2408,82 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                 accountSelectionAfter `shouldBe` accountSelectionBefore
                 query @XeroTimesheetPreparationDecision |> fetchCount `shouldReturn` 0
 
+        it "adds review approvals to an untouched period selection and leaves finished runs alone" $ withContext do
+            withCleanDb do
+                fixture <- Preview.createPreviewFixture "weekly"
+                    [ Preview.EntrySpec 0 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)
+                    , Preview.EntrySpec 1 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)
+                    , Preview.EntrySpec 2 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)
+                    ]
+                [kept, first, second] <- pure (List.sortOn (.operationalDate) fixture.entries)
+                -- Return two entries to the state Unapprove leaves, then select the
+                -- period: its default selection is the one remaining approved entry.
+                forM_ [first, second] \entry ->
+                    entry
+                        |> set #isApproved False
+                        |> set #activePayCalculationId Nothing
+                        |> set #legacyPayBackfillPending False
+                        |> set #staffPayVersionId Nothing
+                        |> set #shiftTypePayVersionId Nothing
+                        |> set #approvedAt Nothing
+                        |> set #approvedByUserId Nothing
+                        |> updateRecord
+                run <- createPreparationRunForFixture fixture ReadyForPreview
+                finished <- createPreparationRunForFixture fixture XeroTimesheetPreparationRunStatusEnumSubmitted
+                completedAt <- getCurrentTime
+                finished <- finished |> set #completedAt (Just completedAt) |> updateRecord
+                payRun <- query @XeroPayRun |> filterWhere (#xeroConnectionId, unpackId fixture.connection.id) |> fetchOne
+                encryptedToken <- encryptXeroToken testXeroConfig.tokenEncryptionKey "refresh-token"
+                _ <- fixture.connection |> set #encryptedRefreshToken encryptedToken |> updateRecord
+                baseClient <- referenceSyncXeroClientForFixture (XeroTokenResponse "access-token" "refresh-token" 1800 (Just requiredXeroScopesText)) fixture.connection
+                let client = baseClient { fetchPayRuns = \_ _ _ -> pure (Right [xeroPayRunRefFromRecord payRun]) }
+                    callWith params action =
+                        withXeroConfigForTest (Right testXeroConfig) do
+                            withXeroClientForTest client do
+                                withPasskeyVerifiedUserAndCurrentVenue fixture.owner fixture.venue.id do
+                                    withRequestHeaders [("HX-Request", "true")] do
+                                        callActionWithParams action params
+                    selectedIds preparation = case preparation.selectedEntriesJson of
+                        Just value | Aeson.Success identities <- Aeson.fromJSON value ->
+                            List.sort (map (\identity -> identity.entryId) (identities :: [TimesheetSelectionIdentity]))
+                        _ -> []
+                    idsOf = List.sort . map (unpackId . (.id))
+                selectedIds run `shouldBe` idsOf [kept]
+
+                -- A finished run keeps its saved selection even when its review
+                -- endpoint approves a listed row.
+                finishedResponse <- callWith [] (ApproveXeroReviewTimesheetAction finished.id first.id)
+                finishedResponse `responseStatusShouldBe` status200
+                (.isApproved) <$> fetch first.id >>= (`shouldBe` True)
+                finishedAfter <- fetch finished.id
+                finishedAfter.selectedEntriesJson `shouldBe` finished.selectedEntriesJson
+                finishedAfter.status `shouldBe` XeroTimesheetPreparationRunStatusEnumSubmitted
+                -- The review run's default no longer matches the approved set, so it is
+                -- left alone too; restore the state the review dialog would show.
+                _ <- fetch first.id >>= \entry -> entry
+                    |> set #isApproved False |> set #activePayCalculationId Nothing |> set #legacyPayBackfillPending False
+                    |> set #staffPayVersionId Nothing |> set #shiftTypePayVersionId Nothing
+                    |> set #approvedAt Nothing |> set #approvedByUserId Nothing |> updateRecord
+
+                rowApproved <- callWith [] (ApproveXeroReviewTimesheetAction run.id first.id)
+                rowApproved `responseStatusShouldBe` status200
+                rowApproved `responseBodyShouldContain` ("data-unapproved-timesheet-id=\"" <> tshow second.id)
+                afterRow <- fetch run.id
+                selectedIds afterRow `shouldBe` idsOf [kept, first]
+                afterRow.previewPayloadJson `shouldBe` Aeson.object []
+                afterRow.selectedPeriodKey `shouldBe` run.selectedPeriodKey
+                afterRow.payPeriodStart `shouldBe` run.payPeriodStart
+                afterRow.payPeriodEnd `shouldBe` run.payPeriodEnd
+                afterRow.xeroSubmissionRunId `shouldBe` Nothing
+
+                allApproved <- callWith [("reviewTimesheetEntryIds", cs (Aeson.encode [second.id]))] (ApproveAllXeroReviewTimesheetsAction run.id)
+                allApproved `responseStatusShouldBe` status200
+                allApproved `responseBodyShouldContain` "No unapproved timesheets remain."
+                afterAll <- fetch run.id
+                selectedIds afterAll `shouldBe` idsOf [kept, first, second]
+                afterAll.selectedPeriodKey `shouldBe` run.selectedPeriodKey
+                query @XeroSubmissionRun |> fetchCount `shouldReturn` 0
+
         it "approves reviewed pay-period rows in place, keeps refused rows, and relabels the continuation" $ withContext do
             withCleanDb do
                 fixture <- Preview.createPreviewFixture "weekly"
@@ -2481,6 +2557,9 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                 approvalEvents >>= (`shouldBe` 2)
                 refreshedRun <- fetch run.id
                 refreshedRun.status `shouldBe` run.status
+                -- The saved selection no longer equals the approved default, as after
+                -- a checklist edit, so review approvals leave it untouched.
+                refreshedRun.selectedEntriesJson `shouldBe` run.selectedEntriesJson
                 query @XeroSubmissionRun |> fetchCount `shouldReturn` 0
 
         it "automatically repairs only selected approvals and retains valid selection identities without repairing passive reads" $ withContext do

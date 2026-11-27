@@ -77,7 +77,8 @@ and persisted parent/source/status assertions. Reservation-conflict outcomes and
 persisted reconciliation snapshot readers remain live contracts. Period selection
 first requires explicit acknowledgement when unapproved Timesheets will be
 excluded; that dialog can approve listed rows in place through the ordinary
-Timesheet approval workflow. Final submission confirmation uses one fresh reconciliation read, not
+Timesheet approval workflow, and those approvals join the period's untouched
+default selection. Final submission confirmation uses one fresh reconciliation read, not
 comparison with an earlier reviewed snapshot; safe drafts can be updated
 immediately and unsafe states still block.
 

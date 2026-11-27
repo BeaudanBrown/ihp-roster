@@ -70,6 +70,8 @@ import Application.Xero.ReferenceTrust.ReadModel (XeroReferenceTrustState (..),
                                                   fetchXeroReferenceTrustState)
 import Application.Xero.ReferenceTrust.Service
 import Application.Xero.Timesheets.Error (XeroPreparationError (..))
+import Application.Xero.Timesheets.Selection (preparationSelectionIsApprovedDefault,
+                                              reselectApprovedCandidates)
 import Application.Xero.Timesheets.Prepare (XeroPreparationOutcome (..), XeroPreparationResult,
                                             XeroPreparationStaffDecision (..),
                                             loadXeroTimesheetPreparationView)
@@ -362,7 +364,10 @@ ensureReviewApprovalPost = unless (Wai.requestMethod ?request == "POST") $
     respondAndExit (Wai.responseLBS status405 [("Allow", "POST"), ("Content-Type", "text/plain")] "Use POST to approve timesheets.")
 
 -- Requested ids only select among the run period's venue-scoped unapproved
--- rows; the approval itself is the ordinary Timesheet approval workflow.
+-- rows; the approval itself is the ordinary Timesheet approval workflow. While
+-- the run still holds period selection's all-approved default, newly approved
+-- rows join it the same way (and the preparation refreshes) so the checklist
+-- preselects them; an edited or finished selection is left untouched.
 approveReviewTimesheetsAndRedraw ::
     (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) =>
     Id XeroTimesheetPreparationRun ->
@@ -372,9 +377,15 @@ approveReviewTimesheetsAndRedraw runId requestedIds =
     resolvePreparationResult (loadXeroTimesheetPreparationView runId) >>= \case
         Left message -> respondWithPreparationDialog (Left message)
         Right view -> do
-            refusals <- approveTimesheetsForPayrollReview
-                (filter ((`elem` requestedIds) . (.id)) (map (.unapprovedTimesheetEntry) view.preparationUnapprovedTimesheets))
-            resolvePreparationResult (loadXeroTimesheetPreparationView runId) >>= \case
+            let run = view.preparationRun
+                requested = filter ((`elem` requestedIds) . (.id)) (map (.unapprovedTimesheetEntry) view.preparationUnapprovedTimesheets)
+            selectionIsDefault <- preparationSelectionIsApprovedDefault run
+            refusals <- approveTimesheetsForPayrollReview requested
+            reselected <-
+                if selectionIsDefault && length refusals < length requested
+                    then reselectApprovedCandidates currentVenueId runId run.updatedAt
+                    else pure False
+            resolvePreparationResult (if reselected then Prepare.refreshXeroTimesheetPreparation runId else loadXeroTimesheetPreparationView runId) >>= \case
                 Left message -> respondWithPreparationDialog (Left message)
                 Right refreshed
                     | isHtmxRequest -> respondHtml (renderXeroUnapprovedTimesheetsConfirmation refusals refreshed)

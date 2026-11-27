@@ -59,11 +59,11 @@ test.describe('Xero unapproved timesheet review', () => {
 
         await proceed.click();
         const chooser = page.getByRole('dialog', { name: 'Choose shifts for Xero' });
-        // Approving after period selection lists the shift but does not preselect it.
+        // A shift approved in the review joins the period's default selection.
         const shifts = chooser.getByRole('checkbox', { name: /worked hours/ });
         await expect(shifts).toHaveCount(3);
-        await expect(shifts.and(page.locator(':checked'))).toHaveCount(2);
-        await expect(chooser.getByRole('status')).toContainText('2 shifts selected');
+        await expect(shifts.and(page.locator(':checked'))).toHaveCount(3);
+        await expect(chooser.getByRole('status')).toContainText('3 shifts selected');
         await page.keyboard.press('Escape');
     });
 
@@ -84,7 +84,8 @@ test.describe('Xero unapproved timesheet review', () => {
         const chooser = page.getByRole('dialog', { name: 'Choose shifts for Xero' });
         const shifts = chooser.getByRole('checkbox', { name: /worked hours/ });
         await expect(shifts).toHaveCount(4);
-        await expect(shifts.and(page.locator(':checked'))).toHaveCount(2);
+        await expect(shifts.and(page.locator(':checked'))).toHaveCount(4);
+        await expect(chooser.getByRole('status')).toContainText('4 shifts selected');
         await page.keyboard.press('Escape');
     });
 });

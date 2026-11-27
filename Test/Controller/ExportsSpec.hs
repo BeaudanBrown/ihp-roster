@@ -435,6 +435,14 @@ tests = aroundAll withDatabaseTestContext do
                         cleared `responseBodyShouldNotContain` "Approve all"
                         cleared `responseBodyShouldContain` "hx-post=\"/ConfirmTimesheetExportSelection\""
                         (.isApproved) <$> fetch refused.id >>= (`shouldBe` True)
+                        -- Filtered continuation preselects every approved shift at render
+                        -- time, so rows approved in the review are ticked.
+                        checklist <- callActionWithParams ConfirmTimesheetExportSelectionAction
+                            [ ("selectionRangeStart", "2025-01-06"), ("selectionRangeEnd", "2025-01-12")
+                            , ("selectionExportType", "approved_timesheets_csv"), ("selectedTimesheetEntries", "[]")
+                            ]
+                        checklist `responseBodyShouldContain` "Choose shifts for export"
+                        checklist `responseBodyShouldContain` ">3</output> shifts selected"
                 query @ExportJob |> fetchCount >>= (`shouldBe` 0)
 
         it "reports approval authority refusals and malformed continuation fields on export review approvals" $ withContext do

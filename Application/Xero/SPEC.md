@@ -248,7 +248,12 @@ The exact paging, lease, retry, and trust implementation is authoritative in
   owner must explicitly continue knowing those entries will be excluded. Rows
   can be approved individually or with Approve all through the ordinary
   Timesheet approval workflow; the dialog redraws in place, keeps refused rows
-  with their reason, and relabels its continuation Continue once none remain. Any
+  with their reason, and relabels its continuation Continue once none remain.
+  While the run is unfinished and its saved selection is still period
+  selection's all-approved default, successful approvals re-apply that default
+  (`withApprovedCandidateSelection`, preview reset, preparation refreshed) under
+  the run lock, so the checklist preselects them; an edited or finished
+  selection is never changed by the review. Any
   required account setup follows, then the shift checklist opens directly with no
   separate Choose shifts launcher. The checklist remains the final submission
   confirmation: its Confirm and submit action validates and saves the selection,

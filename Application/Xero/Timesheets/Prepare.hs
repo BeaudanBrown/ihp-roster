@@ -457,11 +457,7 @@ selectXeroTimesheetPreparationPeriod runId selectedPeriodKey =
                             |> set #xeroPayRunStatus option.periodOptionXeroPayRunStatus
                             |> set #status Preparing
                             |> set #errorSummary Nothing
-                    candidates <- fetchPreparationSelectionCandidates periodRun
-                    updatedRun <- periodRun
-                        |> set #selectedEntriesJson (Just (Aeson.toJSON (map timesheetSelectionIdentity candidates)))
-                        |> set #previewPayloadJson (Aeson.object [])
-                        |> updateRecord
+                    updatedRun <- withApprovedCandidateSelection periodRun >>= updateRecord
                     refreshXeroTimesheetPreparation updatedRun.id
 
 
