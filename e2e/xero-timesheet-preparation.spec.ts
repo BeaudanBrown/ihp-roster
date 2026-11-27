@@ -3,6 +3,7 @@ import { E2E_TIMEOUT } from './timeouts';
 import { gotoWhenReady } from './support/runtime';
 import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from './support/passkeys';
 import { querySql, runSql, sqlString } from './support/database';
+import { attachScreenshots, capturePage } from './support/screenshots';
 
 import { test, type XeroFixture } from './support/xero';
 
@@ -114,7 +115,7 @@ test.describe('Xero timesheet preparation', () => {
         await page.setViewportSize({ width: 360, height: 740 });
         await expect(save).toBeInViewport();
         expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-        await testInfo.attach('xero-selection-mobile', { body: await page.screenshot(), contentType: 'image/png' });
+        await attachScreenshots(testInfo, 'xero-selection-mobile', await capturePage(page, testInfo.outputPath('xero-selection-mobile.png')));
         for (const failRequest of [true, false]) {
             let releaseRequest!: () => void;
             const requestGate = new Promise<void>(resolve => { releaseRequest = resolve; });

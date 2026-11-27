@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { E2E_TIMEOUT } from './timeouts';
+import { capturePage } from './support/screenshots';
 import { checkboxListItemDomAttr, checkboxListGroupToggleDomAttr } from '../frontend/ts/generated/contracts';
 import {
     currentReportWeek,
@@ -112,7 +113,7 @@ test.describe('Payroll export downloads', () => {
         await expect(warningDialog.locator('li')).toHaveCount(1);
         await expect(warningDialog.locator('li').getByRole('button', { name: 'Approve', exact: true })).toHaveCount(1);
         await expect(warningDialog.getByRole('button', { name: 'Approve all', exact: true })).toHaveCount(1);
-        await page.screenshot({ path: testInfo.outputPath('unapproved-export-warning.png') });
+        await capturePage(page, testInfo.outputPath('unapproved-export-warning.png'));
         await warningDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
         await expect(warningDialog).toHaveCount(0);
         expect(generationRequests).toEqual([]);
@@ -168,7 +169,7 @@ test.describe('Payroll export downloads', () => {
         await selectionDialog.getByRole('button', { name: 'Select all', exact: true }).click();
         expect(selectionRequests).toEqual([]);
         page.off('request', recordSelectionRequest);
-        await page.screenshot({ path: testInfo.outputPath('selection-checklist.png') });
+        await capturePage(page, testInfo.outputPath('selection-checklist.png'));
         await expect(selectionDialog.locator('input[type="checkbox"]:not(:checked)')).toHaveCount(0);
         const filteredDownloadEvent = page.waitForEvent('download');
         await selectedDownload.click();
@@ -240,7 +241,7 @@ test.describe('Payroll export downloads', () => {
             await expect(row(second)).toHaveCount(0);
             await expect(row(refused).getByRole('alert')).toContainText('still blocked');
             expect(isApproved(second)).toBe(true);
-            await page.screenshot({ path: testInfo.outputPath('unapproved-export-review-refusal.png') });
+            await capturePage(page, testInfo.outputPath('unapproved-export-review-refusal.png'));
 
             // Repair the refused entry's pay facts; approving the last row starts
             // the reviewed download without another Continue.

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, devices } from 'playwright';
+import { captureElement, capturePage, MAX_SCREENSHOT_SIDE } from './support/screenshots.ts';
 
 const DEFAULT_BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8000';
 const DEFAULT_EMAIL = process.env.SCREENSHOT_EMAIL || 'dev-manager@example.com';
@@ -38,6 +39,10 @@ Options:
   --no-full-page        Capture the viewport only
   --viewport <WxH>      Viewport size, e.g. 1900x1200 (default: 1900x1200)
   --help                Show this message
+
+Images are written at CSS pixel size, never device pixels. A capture with a side
+over ${MAX_SCREENSHOT_SIDE}px is written as slices <output>-1.png, <output>-2.png, ...
+so every file stays under the model-provider image limit.
 `);
 }
 
@@ -67,7 +72,7 @@ function parseArgs(argv) {
         postLoginUrlPattern: DEFAULT_POST_LOGIN_URL_PATTERN,
         waitMs: 0,
         login: true,
-        fullPage: true,
+        wholePage: true,
         deviceName: null,
         clipSelector: null,
         viewport: { width: 1900, height: 1200 },
@@ -117,10 +122,10 @@ function parseArgs(argv) {
                 options.clipSelector = args.shift();
                 break;
             case '--full-page':
-                options.fullPage = true;
+                options.wholePage = true;
                 break;
             case '--no-full-page':
-                options.fullPage = false;
+                options.wholePage = false;
                 break;
             case '--viewport': {
                 const value = args.shift() || '';
@@ -225,14 +230,15 @@ async function main() {
         }
 
         fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+        let written;
         if (options.clipSelector) {
             const clipTarget = page.locator(options.clipSelector).first();
             await clipTarget.waitFor({ state: 'visible', timeout: options.selectorTimeoutMs });
-            await clipTarget.screenshot({ path: outputPath });
+            written = await captureElement(clipTarget, outputPath);
         } else {
-            await page.screenshot({ path: outputPath, fullPage: options.fullPage });
+            written = await capturePage(page, outputPath, { fullPage: options.wholePage });
         }
-        console.log(`Saved screenshot: ${outputPath}`);
+        for (const file of written) console.log(`Saved screenshot: ${file}`);
         console.log(`URL: ${targetUrl}`);
         if (options.deviceName) console.log(`Device: ${options.deviceName}`);
         if (options.clipSelector) console.log(`Clip selector: ${options.clipSelector}`);

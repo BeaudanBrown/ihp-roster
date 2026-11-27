@@ -4,6 +4,7 @@ import { gotoWhenReady } from './support/runtime';
 import { loginAs } from './support/session';
 import { loginAsPrivilegedUserWithSeededPasskeySession } from './support/passkeys';
 import { runSql } from './support/database';
+import { attachScreenshots, capturePage } from './support/screenshots';
 
 const itemId = 'fb505000-0000-4000-8000-000000000001';
 const title = 'E2E moderated feedback';
@@ -30,8 +31,7 @@ test('moderates Feedback with actor and passive plain-fragment refreshes', async
         const initialCount = Number(await page.locator('#feedback-desktop-count').textContent());
         expect(initialCount).toBeGreaterThan(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-        await page.screenshot({ path: testInfo.outputPath('feedback-management.png'), fullPage: true });
-        await testInfo.attach('Feedback management', { path: testInfo.outputPath('feedback-management.png'), contentType: 'image/png' });
+        await attachScreenshots(testInfo, 'Feedback management', await capturePage(page, testInfo.outputPath('feedback-management.png'), { fullPage: true }));
 
         const publicRefetch = viewer.waitForResponse(response => response.url().includes('/ShowFeedbackBoard') && response.request().method() === 'GET');
         const actorMutation = page.waitForResponse(response => response.url().includes('/PublishFeedback') && response.request().method() === 'POST');
@@ -78,8 +78,7 @@ test('moderates Feedback with actor and passive plain-fragment refreshes', async
         await expect(page.locator('#feedback-desktop-count')).toHaveText(String(initialCount), { timeout: E2E_TIMEOUT.assertion });
         await expect(card.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
         await expect(viewer.locator('#feedback-cards').getByRole('button', { name: `Vote for ${title}`, exact: true })).toHaveCount(0, { timeout: E2E_TIMEOUT.assertion });
-        await page.screenshot({ path: testInfo.outputPath('feedback-restored.png'), fullPage: true });
-        await testInfo.attach('Feedback restored', { path: testInfo.outputPath('feedback-restored.png'), contentType: 'image/png' });
+        await attachScreenshots(testInfo, 'Feedback restored', await capturePage(page, testInfo.outputPath('feedback-restored.png'), { fullPage: true }));
         await gotoWhenReady(page, '/Support', '#support-shell');
         await expect(page.locator('#support-shell')).not.toContainText(title);
         await expect(page.locator('#support-shell')).not.toContainText('Private retained provenance');

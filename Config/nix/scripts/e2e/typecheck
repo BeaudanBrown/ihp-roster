@@ -25,6 +25,7 @@ fi
 
 if [[ -z "$fixture" ]]; then
     e2e-support-import-check
+    e2e-screenshot-size-check
 fi
 
 : "${E2E_TYPESCRIPT_NODE_MODULES:?e2e-typecheck requires the project Nix environment}"

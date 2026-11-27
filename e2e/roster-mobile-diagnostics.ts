@@ -1,5 +1,6 @@
 import { expect, Page, TestInfo } from '@playwright/test';
 import { dialogOverlayMountDomId, timePickerModalDomId } from '../frontend/ts/generated/contracts';
+import { attachScreenshots, captureElement, capturePage } from './support/screenshots';
 
 type RosterLayoutMetrics = {
     viewport: { width: number; height: number };
@@ -81,26 +82,20 @@ export async function attachRosterMobileDiagnostics(page: Page, testInfo: TestIn
         contentType: 'application/json',
     });
 
-    await testInfo.attach(`${name}-full-page.png`, {
-        body: await page.screenshot({ fullPage: true }),
-        contentType: 'image/png',
-    });
+    const fullPageName = `${name}-full-page.png`;
+    await attachScreenshots(testInfo, fullPageName, await capturePage(page, testInfo.outputPath(fullPageName), { fullPage: true }));
 
     const shell = page.locator('#roster-week-shell').first();
     if (await shell.isVisible().catch(() => false)) {
-        await testInfo.attach(`${name}-roster-shell.png`, {
-            body: await shell.screenshot(),
-            contentType: 'image/png',
-        });
+        const shellName = `${name}-roster-shell.png`;
+        await attachScreenshots(testInfo, shellName, await captureElement(shell, testInfo.outputPath(shellName)));
     }
 
     const firstEditableRow = page.locator('[data-roster-row]:has(select[name="staffId"])').first();
     if (await firstEditableRow.isVisible().catch(() => false)) {
         await firstEditableRow.scrollIntoViewIfNeeded();
-        await testInfo.attach(`${name}-first-editable-row.png`, {
-            body: await firstEditableRow.screenshot(),
-            contentType: 'image/png',
-        });
+        const rowName = `${name}-first-editable-row.png`;
+        await attachScreenshots(testInfo, rowName, await captureElement(firstEditableRow, testInfo.outputPath(rowName)));
     }
 }
 

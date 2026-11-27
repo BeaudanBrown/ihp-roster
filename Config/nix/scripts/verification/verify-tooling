@@ -58,6 +58,7 @@ check migration-enum-commit-boundary-real-runner-test
 check migration-rehearsal-test
 check node --test scripts/verification/*.test.mjs
 check e2e-typecheck-test
+check node --test scripts/e2e-screenshot-size.test.mjs
 check node --test scripts/playwright-cache-isolation.test.mjs
 check python3 scripts/libreoffice-recalculate.test.py
 check python3 scripts/libreoffice-batch.test.py

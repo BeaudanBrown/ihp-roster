@@ -11,6 +11,7 @@ bash ./bin/in-env e2e-fast
 bash ./bin/in-env e2e-typecheck
 bash ./bin/in-env e2e-typecheck-test
 bash ./bin/in-env e2e-support-import-check
+bash ./bin/in-env e2e-screenshot-size-check
 bash ./bin/in-env e2e e2e/auth.spec.ts --project=desktop-chromium --reporter=line
 bash ./bin/in-env e2e --list
 bash ./bin/in-env env PLAYWRIGHT_RETRIES=0 e2e e2e/auth.spec.ts
@@ -57,6 +58,7 @@ Put `*.spec.ts` under `e2e/`. Import the narrowest owner under `e2e/support/`:
 - `timesheets.ts` and `profile.ts` — their focused settings/profile workflows
 - `responsive.ts` — navigation and viewport geometry assertions
 - `exports.ts` — report navigation, downloads, and CSV parsing
+- `screenshots.ts` — the only capture path: CSS-scale screenshots sliced under 2000 px (see Screenshots)
 - `xero.ts` — native per-example Xero venue/provider fixtures and scoped job cleanup
 
 Shared session state belongs only to `session.ts`; live recovery belongs only to
@@ -73,6 +75,23 @@ For HTMX, assert shell/fragment changes and navigation behavior. For
 `FrontendSurface`, assert generated mount config, subscriptions/request headers,
 semantic refetch/resync, and the exact protection behavior affected by the
 change; do not rely on deprecated client-ID DOM state.
+
+## Screenshots
+
+Capture only through `e2e/support/screenshots.ts` (`capturePage`,
+`captureElement`, `attachScreenshots`); never call `.screenshot()` or pass
+`fullPage` yourself. Model providers reject images with a side over 3000 px, and
+a rejected image permanently breaks the conversation that opens it. Raw
+screenshots are CSS size × `deviceScaleFactor`: `galaxy-s9-plus` uses 4, so a
+360 px page full-page capture reached 1440×6108. The helpers always use CSS
+scale and write pictures taller or wider than 2000 px as row-major slices
+`<name>-1.png`, `<name>-2.png`, …; they return every written path.
+`e2e-screenshot-size-check` (run by `e2e-typecheck` and `verify-fast`, self-tested in
+`verify-tooling`) rejects direct captures under `e2e/`.
+
+Read an image's PNG header (big-endian width/height at byte offsets 16 and 20)
+and confirm both sides are at most 1500 px before viewing it. Prefer asserting
+geometry over looking at pictures.
 
 ## Fixtures And Isolation
 

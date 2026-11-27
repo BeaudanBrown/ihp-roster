@@ -3,6 +3,7 @@ import { E2E_TIMEOUT } from './timeouts';
 import { gotoWhenReady } from './support/runtime';
 import { loginAs } from './support/session';
 import { runSql } from './support/database';
+import { attachScreenshots, capturePage } from './support/screenshots';
 
 const targetId = 'fb506000-0000-4000-8000-000000000001';
 const targetTitle = 'E2E vote ordering 1';
@@ -70,8 +71,7 @@ test('vote toggles reorder actor and passive cards while preserving keyboard foc
         expect(await viewer.evaluate(() => scrollY)).toBeGreaterThan(0);
         expect(Math.abs((await actorButton.boundingBox())!.y - actorTop)).toBeLessThan(4);
         expect(Math.abs((await passiveButton.boundingBox())!.y - passiveTop)).toBeLessThan(4);
-        await page.screenshot({ path: testInfo.outputPath('feedback-vote-rank.png') });
-        await testInfo.attach('Vote rank and focus', { path: testInfo.outputPath('feedback-vote-rank.png'), contentType: 'image/png' });
+        await attachScreenshots(testInfo, 'Vote rank and focus', await capturePage(page, testInfo.outputPath('feedback-vote-rank.png')));
         await actorButton.press('Enter');
         await expect(actorButton).toHaveAttribute('aria-pressed', 'false');
         for (const owner of [page, viewer]) {

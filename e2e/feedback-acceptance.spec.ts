@@ -4,6 +4,7 @@ import { gotoWhenReady, uniqueE2EValue } from './support/runtime';
 import { loginAs } from './support/session';
 import { loginAsPrivilegedUserWithSeededPasskeySession } from './support/passkeys';
 import { querySql, runSql } from './support/database';
+import { attachScreenshots, capturePage } from './support/screenshots';
 
 const voterId = 'fb507000-0000-4000-8000-000000000001';
 const privateId = 'fb507000-0000-4000-8000-000000000002';
@@ -39,8 +40,7 @@ test('complete moderated journey preserves private data and private-only live ac
     voter.on('websocket', socket => socket.on('framereceived', frame => frames.push(frame.payload.toString())));
     const screenshot = async (owner: Page, name: string) => {
         const path = testInfo.outputPath(`${name}.png`);
-        await owner.screenshot({ path, fullPage: true });
-        await testInfo.attach(name, { path, contentType: 'image/png' });
+        await attachScreenshots(testInfo, name, await capturePage(owner, path, { fullPage: true }));
     };
     try {
         await loginAs(page, 'e2e-worker@example.com', 'test-password-123');

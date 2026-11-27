@@ -3,6 +3,7 @@ import { E2E_TIMEOUT } from './timeouts';
 import { currentReportWeek, gotoExportsWeek, payrollReportCard } from './support/exports';
 import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from './support/passkeys';
 import { querySql, runSql } from './support/database';
+import { capturePage } from './support/screenshots';
 
 test.use({ baseURL: webauthnBaseURL });
 
@@ -86,7 +87,7 @@ test.describe('Blocked payroll export support', () => {
         await expect(dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' })).toBeVisible();
         const send = dialog.getByRole('button', { name: 'Send to support', exact: true });
         await expect(send).toBeVisible();
-        await page.screenshot({ path: testInfo.outputPath('blocked-export-dialog.png') });
+        await capturePage(page, testInfo.outputPath('blocked-export-dialog.png'));
         expect(exportJobs()).toBe(jobsBefore);
 
         const sendRequests: string[] = [];
@@ -99,7 +100,7 @@ test.describe('Blocked payroll export support', () => {
         await expect(dialog).toContainText("Sent to Bepis support. We'll look into it.");
         await expect(dialog).not.toContainText(entryId);
         await expect(dialog.getByRole('button', { name: 'Send to support' })).toHaveCount(0);
-        await page.screenshot({ path: testInfo.outputPath('blocked-export-sent.png') });
+        await capturePage(page, testInfo.outputPath('blocked-export-sent.png'));
 
         const reports = querySql(`SELECT feedback_type || '|' || (content LIKE '%Timesheet ${entryId}%')::text
             FROM user_feedback_items

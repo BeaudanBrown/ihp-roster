@@ -5,12 +5,13 @@ import { E2E_TIMEOUT } from './timeouts';
 import { gotoExports } from './support/exports';
 import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from './support/passkeys';
 import { runSql } from './support/database';
+import { capturePage } from './support/screenshots';
 
 test.use({ baseURL: webauthnBaseURL });
 
 async function capturePayrollEvidence(page: Page, project: string, state: string) {
     if (process.env.E2E_INCLUDE_SCREENSHOTS === '1') {
-        await page.screenshot({ path: `output/payroll-reports/${project}-${state}.png`, fullPage: true });
+        await capturePage(page, `output/payroll-reports/${project}-${state}.png`, { fullPage: true });
     }
 }
 

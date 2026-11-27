@@ -3,6 +3,7 @@ import { E2E_TIMEOUT } from './timeouts';
 import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from './support/passkeys';
 import { uniqueE2EValue } from './support/runtime';
 import { runSql } from './support/database';
+import { capturePage } from './support/screenshots';
 
 test.use({ baseURL: webauthnBaseURL });
 
@@ -74,7 +75,7 @@ test('recipient groups validate locally, retain drafts, publish updates, and con
     await expect(entry).toHaveValue('invalid-pending');
     await settled();
     await entry.fill('');
-    await page.screenshot({ path: `output/recipient-groups/${testInfo.project.name}-editor.png`, fullPage: true });
+    await capturePage(page, `output/recipient-groups/${testInfo.project.name}-editor.png`, { fullPage: true });
     expect(await dialog.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false);
 
     const saveResponse = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/SaveRecipientGroup');
@@ -113,7 +114,7 @@ test('recipient groups validate locally, retain drafts, publish updates, and con
     const confirmation = page.getByRole('dialog', { name: 'Delete recipient group', exact: true });
     await expect(confirmation).toContainText('disables that schedule');
     await expect(confirmation).toContainText('Prepared manual emails keep their original recipients');
-    await page.screenshot({ path: `output/recipient-groups/${testInfo.project.name}-linked-delete.png`, fullPage: true });
+    await capturePage(page, `output/recipient-groups/${testInfo.project.name}-linked-delete.png`, { fullPage: true });
     expect(await confirmation.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
     const approve = confirmation.getByRole('button', { name: 'Delete group and disable schedule', exact: true });

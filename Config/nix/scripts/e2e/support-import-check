@@ -13,6 +13,7 @@ expected_modules=(
     responsive
     roster
     runtime
+    screenshots
     session
     timesheets
     xero

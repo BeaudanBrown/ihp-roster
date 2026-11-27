@@ -3,6 +3,7 @@ import { E2E_TIMEOUT } from './timeouts';
 import { gotoWhenReady, uniqueE2EValue } from './support/runtime';
 import { loginAs } from './support/session';
 import { runSql } from './support/database';
+import { attachScreenshots, capturePage } from './support/screenshots';
 
 test.describe('Private Feedback submission', () => {
     test('navigates to the board and submits only editorial fields for review', async ({ page }, testInfo) => {
@@ -11,14 +12,12 @@ test.describe('Private Feedback submission', () => {
         const title = uniqueE2EValue('private-title');
         await expect(page.getByRole('heading', { name: 'Feedback', exact: true })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-        await page.screenshot({ path: testInfo.outputPath('feedback-board.png'), fullPage: true });
-        await testInfo.attach('Feedback board', { path: testInfo.outputPath('feedback-board.png'), contentType: 'image/png' });
+        await attachScreenshots(testInfo, 'Feedback board', await capturePage(page, testInfo.outputPath('feedback-board.png'), { fullPage: true }));
         await page.getByRole('link', { name: 'Add feedback', exact: true }).click();
         await expect(page.locator('#feedback-form')).toBeVisible({ timeout: E2E_TIMEOUT.action });
         await page.getByLabel('Title', { exact: true }).fill(title);
         await page.getByLabel('Description', { exact: true }).fill('A private suggestion for review.');
-        await page.screenshot({ path: testInfo.outputPath('feedback-dialog.png'), fullPage: true });
-        await testInfo.attach('Feedback dialog', { path: testInfo.outputPath('feedback-dialog.png'), contentType: 'image/png' });
+        await attachScreenshots(testInfo, 'Feedback dialog', await capturePage(page, testInfo.outputPath('feedback-dialog.png'), { fullPage: true }));
         const requestPromise = page.waitForRequest((request) =>
             request.method() === 'POST' && request.url().includes('/CreateFeedback'),
         );
@@ -52,8 +51,7 @@ test.describe('Private Feedback submission', () => {
                 await expect(cards).not.toContainText(secret);
             }
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-            await page.screenshot({ path: testInfo.outputPath('feedback-public.png'), fullPage: true });
-            await testInfo.attach('Public Feedback cards', { path: testInfo.outputPath('feedback-public.png'), contentType: 'image/png' });
+            await attachScreenshots(testInfo, 'Public Feedback cards', await capturePage(page, testInfo.outputPath('feedback-public.png'), { fullPage: true }));
         } finally {
             runSql(`DELETE FROM user_feedback_items WHERE id = '${itemId}';`);
         }

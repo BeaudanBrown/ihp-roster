@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { gotoWhenReady } from './support/runtime';
 import { E2E_TIMEOUT } from './timeouts';
 import { loginAs } from './support/session';
+import { attachScreenshots, capturePage } from './support/screenshots';
 import { openTimesheetFilters, openTimesheetFilterSection, openTimesheetSettings, resetTimesheetDisplayPreferences } from './support/timesheets';
 import { dialogOverlayMountDomId, filterSelectionSectionDomAttr } from '../frontend/ts/generated/contracts';
 
@@ -176,7 +177,7 @@ test('staff-styled option rows respect padded sticky headers and closed borders'
                 : Math.abs(header.y - body.y - restingPadding);
         }).toBeLessThan(2);
     }
-    await testInfo.attach('sticky-filter-start', { body: await page.screenshot(), contentType: 'image/png' });
+    await attachScreenshots(testInfo, 'sticky-filter-start', await capturePage(page, testInfo.outputPath('sticky-filter-start.png')));
     await scrollport.evaluate(body => { body.scrollTop = 350; });
     await expect.poll(() => scrollport.evaluate(body => body.scrollTop)).toBeGreaterThan(300);
     await expect.poll(async () => {
@@ -198,7 +199,7 @@ test('staff-styled option rows respect padded sticky headers and closed borders'
         return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + 2));
     })).toBe(true);
     await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeInViewport();
-    await testInfo.attach('sticky-filter-options', { body: await page.screenshot(), contentType: 'image/png' });
+    await attachScreenshots(testInfo, 'sticky-filter-options', await capturePage(page, testInfo.outputPath('sticky-filter-options.png')));
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toHaveCSS('border-bottom-width', '1px');

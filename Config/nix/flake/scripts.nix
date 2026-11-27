@@ -206,6 +206,7 @@ in
         '';
         e2e-fast = script ../scripts/e2e/e2e-fast;
         e2e-support-import-check = script ../scripts/e2e/support-import-check;
+        e2e-screenshot-size-check = script ../scripts/e2e/screenshot-size-check;
         e2e-typecheck = script ../scripts/e2e/typecheck;
         e2e-typecheck-test = script ../scripts/e2e/typecheck-test;
         pwcli = script ../scripts/e2e/pwcli;
