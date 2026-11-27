@@ -1,9 +1,8 @@
 module Web.View.Admin.ExportFailure
     ( BlockedExportRequest (..)
     , ExportFailureView (..)
-    , ExportSupportSentView (..)
     , exportFailureDialog
-    , exportSupportSentDialog
+    , exportSupportSentMessage
     ) where
 
 import Application.Helper.Export.Types (ExportJobType)
@@ -32,13 +31,8 @@ newtype ExportFailureView = ExportFailureView
     { request :: BlockedExportRequest
     }
 
-data ExportSupportSentView = ExportSupportSentView
-
 instance View ExportFailureView where
     html view = renderPageDialogModal (pathTo AdminAction) (exportFailureDialog view.request)
-
-instance View ExportSupportSentView where
-    html ExportSupportSentView = renderPageDialogModal (pathTo AdminAction) exportSupportSentDialog
 
 blockedExportSupportFormId :: Text
 blockedExportSupportFormId = "blocked-export-support-form"
@@ -80,8 +74,7 @@ exportFailureDialog request =
             &: surfaceField @Shell.SelectedTimesheetEntriesField request.blockedExportSelection
             &: noSurfaceFields)
 
-exportSupportSentDialog :: DialogOverlayConfig
-exportSupportSentDialog =
-    defaultDialogOverlayConfig "Payroll export blocked"
-        [hsx|<p class="mb-0">Sent to Bepis support. We'll look into it.</p>|]
-        [dialogOverlayCloseButton "Close"]
+-- | Shown as a success toast once the dialog closes; the dialog itself never
+-- renders a sent state.
+exportSupportSentMessage :: Text
+exportSupportSentMessage = "Sent to Bepis support. We'll look into it."

@@ -109,6 +109,10 @@ cross-module safety and payroll contracts.
   Bug feedback item ("Payroll export blocked") for the current venue and user
   through the shared feedback submission and super-admin notification.
   Identical recent reports from the same account converge on the first item.
+  A successful send (including a converged repeat) closes the dialog and shows
+  the success toast "Sent to Bepis support. We'll look into it."; the dialog has
+  no sent state. Failures to recompute or send show the standard error toast and
+  leave the dialog open.
 - Payroll Workbook presentation is selected by a versioned definition with a
   stable key and an ordered, duplicate-free, non-empty list of available sheet
   families. Version 1 supports Summary, employee/pay-bucket Hours, shift-type

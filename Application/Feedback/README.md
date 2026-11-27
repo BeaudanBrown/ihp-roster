@@ -15,6 +15,8 @@ no longer loads feedback records or exposes feedback controls.
   exports (`Web/Exports/Support`). Those use `Mutations.submitSupportReport`,
   which serializes per account and returns the existing item instead of
   duplicating an identical Private report submitted in the last ten minutes.
+  The export dialog treats both outcomes alike: it closes and shows a success
+  toast, with no sent state of its own.
 - `Mutations` owns application writes, typed audit events, notification enqueue,
   and durable resources. Global moderation audits use the submission's venue,
   not the founder's selected support venue.

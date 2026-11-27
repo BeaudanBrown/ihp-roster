@@ -1,11 +1,15 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { E2E_TIMEOUT } from './timeouts';
 import { currentReportWeek, gotoExportsWeek, payrollReportCard } from './support/exports';
 import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from './support/passkeys';
 import { querySql, runSql } from './support/database';
 import { capturePage } from './support/screenshots';
+import { toastOverlayMountDomId } from '../frontend/ts/generated/contracts';
 
 test.use({ baseURL: webauthnBaseURL });
+
+const toastHost = (page: Page) => page.locator(`#${toastOverlayMountDomId}`);
+const sentToastText = "Sent to Bepis support. We'll look into it.";
 
 const venueId = 'a1000000-0000-0000-0000-000000000001';
 const entryId = 'a1000000-0000-0000-0000-000000000991';
@@ -97,9 +101,11 @@ test.describe('Blocked payroll export support', () => {
         const sent = page.waitForResponse((response) => new URL(response.url()).pathname === '/SendBlockedExportToSupport');
         await send.dblclick();
         expect((await sent).status()).toBe(200);
-        await expect(dialog).toContainText("Sent to Bepis support. We'll look into it.");
-        await expect(dialog).not.toContainText(entryId);
-        await expect(dialog.getByRole('button', { name: 'Send to support' })).toHaveCount(0);
+        // The dialog closes and the confirmation is a success toast, not dialog copy.
+        await expect(dialog).toHaveCount(0);
+        const toast = toastHost(page).locator('.app-toast-success').filter({ hasText: sentToastText });
+        await expect(toast).toBeVisible();
+        await expect(toast).not.toContainText(entryId);
         await capturePage(page, testInfo.outputPath('blocked-export-sent.png'));
 
         const reports = querySql(`SELECT feedback_type || '|' || (content LIKE '%Timesheet ${entryId}%')::text
@@ -109,8 +115,25 @@ test.describe('Blocked payroll export support', () => {
         expect(reports).toBe('bug|true');
         expect(sendRequests.length).toBeGreaterThanOrEqual(1);
         expect(exportJobs()).toBe(jobsBefore);
+    });
 
-        await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click();
-        await expect(dialog).toHaveCount(0);
+    test('a repeat send within the guard window closes the dialog with the same toast', async ({ page }) => {
+        const weekStart = querySql(`SELECT ${weekStartSql}::date`);
+        await gotoExportsWeek(page, weekStart);
+        const sentToast = toastHost(page).locator('.app-toast-success').filter({ hasText: sentToastText });
+        const reports = () => Number(querySql(`SELECT count(*) FROM user_feedback_items WHERE venue_id = '${venueId}' AND title = 'Payroll export blocked' AND lifecycle = 'private'`));
+
+        for (const attempt of [1, 2]) {
+            await payrollReportCard(page, 'Payroll Workbook').getByRole('button', { name: 'Download', exact: true }).click();
+            const dialog = page.getByRole('dialog', { name: 'Payroll export blocked' });
+            await expect(dialog).toBeVisible();
+            await dialog.getByRole('button', { name: 'Send to support', exact: true }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(sentToast).toBeVisible();
+            await expect(toastHost(page).locator('.app-toast-error')).toHaveCount(0);
+            expect(reports(), `reports after attempt ${attempt}`).toBe(1);
+            await sentToast.getByRole('button', { name: 'Dismiss' }).click();
+            await expect(sentToast).toHaveCount(0);
+        }
     });
 });

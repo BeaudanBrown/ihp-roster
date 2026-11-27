@@ -1693,7 +1693,13 @@ tests = aroundAll withDatabaseTestContext do
 
                 sent <- sendToSupport admin
                 sent `responseStatusShouldBe` status200
-                sent `responseBodyShouldContain` "Sent to Bepis support."
+                -- The dialog closes (out-of-band clear) and the confirmation is a success toast.
+                lookup "HX-Reswap" (responseHeaders sent) `shouldBe` Just "none"
+                sent `responseBodyShouldContain` ("id=\"" <> dialogOverlayMountId <> "\"")
+                sent `responseBodyShouldContain` "app-toast-success"
+                sent `responseBodyShouldContain` "Sent to Bepis support. We'll look into it."
+                sent `responseBodyShouldNotContain` "Payroll export blocked"
+                sent `responseBodyShouldNotContain` "Send to support"
                 sent `responseBodyShouldNotContain` tshow entry.id
                 sent `responseBodyShouldNotContain` "no longer available"
                 items <- query @UserFeedbackItem |> fetch
@@ -1711,7 +1717,9 @@ tests = aroundAll withDatabaseTestContext do
 
                 -- Repeated clicks converge on the first private report and notification.
                 again <- sendToSupport admin
-                again `responseBodyShouldContain` "Sent to Bepis support."
+                again `responseBodyShouldContain` "app-toast-success"
+                again `responseBodyShouldContain` "Sent to Bepis support. We'll look into it."
+                again `responseBodyShouldNotContain` "app-toast-error"
                 query @UserFeedbackItem |> fetchCount >>= (`shouldBe` 1)
                 query @AppJob |> filterWhere (#jobKind, emailDeliveryJobKind) |> fetchCount >>= (`shouldBe` 1)
 

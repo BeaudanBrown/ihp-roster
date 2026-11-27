@@ -16,12 +16,11 @@ import Application.Helper.FrontendContract.Surface.Request (surfaceRequestFieldE
 import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.SurfaceResource (LiveMutationResult (..))
 import Application.Helper.TimesheetSelection
-import Application.Helper.View.Overlay (renderDialogOverlay)
 import qualified Data.Text as Text
 import OpenTelemetry.Attributes (toAttribute)
 import Web.Controller.Prelude
-import Web.Exports.Responses (respondWithExportMessage)
-import Web.View.Admin.ExportFailure
+import Web.Exports.Responses (respondWithExportMessage,
+                              respondWithExportSupportSent)
 
 sendBlockedExportToSupport :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => IO ResponseReceived
 sendBlockedExportToSupport =
@@ -65,13 +64,7 @@ sendBlockedExportToSupport =
                                                 [ ("mail.kind", toAttribute feedbackSubmittedMailKind)
                                                 , ("recipient.count", toAttribute (length jobs))
                                                 ]
-                                        respondSent
-
-respondSent :: (?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => IO ResponseReceived
-respondSent =
-    if isHtmxRequest
-        then respondHtml (renderDialogOverlay exportSupportSentDialog)
-        else render ExportSupportSentView
+                                        respondWithExportSupportSent
 
 -- Saved definitions resolve only through their venue-scoped owner, exactly as
 -- the export itself does.

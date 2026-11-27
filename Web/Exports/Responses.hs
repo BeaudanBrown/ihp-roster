@@ -5,6 +5,7 @@
 module Web.Exports.Responses
     ( respondWithExportFailure
     , respondWithExportMessage
+    , respondWithExportSupportSent
     , adminExportsPath
     , payrollWorkbookConfigurationErrorMessage
     , respondWithNewWorkbookEditor
@@ -59,6 +60,20 @@ respondWithExportMessage message =
             respondHtml (renderToastOob ToastBottomCenter (errorToast message))
         else do
             setErrorMessage message
+            redirectToPath (appendQueryParams (pathTo AdminAction) [("showExports", "true")] <> "#exports")
+
+-- | Closes the blocked-export dialog and confirms the send as a success toast,
+-- for first sends and for repeats absorbed by the duplicate-report guard alike.
+respondWithExportSupportSent ::
+    (?respond :: Respond, ?context :: ControllerContext, ?request :: Request) =>
+    IO ResponseReceived
+respondWithExportSupportSent =
+    if isHtmxRequest
+        then do
+            setHeader ("HX-Reswap", "none")
+            respondHtml (renderDialogOverlayClearOob <> renderToastOob ToastBottomCenter (successToast exportSupportSentMessage))
+        else do
+            setSuccessMessage exportSupportSentMessage
             redirectToPath (appendQueryParams (pathTo AdminAction) [("showExports", "true")] <> "#exports")
 
 respondWithWorkbookEditorOutcome ::
