@@ -1,0 +1,304 @@
+[
+  [
+    {
+      "r": 0,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Morgan Manager",
+      "role": "Floor"
+    },
+    {
+      "r": 0,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Willa Worker",
+      "role": "Floor"
+    },
+    {
+      "r": 0,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Alice Front",
+      "role": "Floor"
+    },
+    {
+      "r": 1,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Harper Lead",
+      "role": "Glassy"
+    },
+    {
+      "r": 1,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Tracy Green",
+      "role": "Functions"
+    },
+    {
+      "r": 1,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Willa Worker",
+      "role": "Cellar"
+    }
+  ],
+  [
+    {
+      "r": 0,
+      "s": 0,
+      "start": "7:30",
+      "end": "13:00",
+      "name": "Morgan Manager",
+      "role": "Kitchen"
+    },
+    {
+      "r": 0,
+      "s": 1,
+      "start": "12:00",
+      "end": "17:30",
+      "name": "Willa Worker",
+      "role": "Kitchen"
+    },
+    {
+      "r": 0,
+      "s": 2,
+      "start": "17:30",
+      "end": "23:00",
+      "name": "Alice Front",
+      "role": "Kitchen"
+    },
+    {
+      "r": 1,
+      "s": 1,
+      "start": "12:00",
+      "end": "17:30",
+      "name": "Sonia Michaels",
+      "role": "Cellar"
+    }
+  ],
+  [
+    {
+      "r": 0,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Morgan Manager",
+      "role": "Bar"
+    },
+    {
+      "r": 0,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Willa Worker",
+      "role": "Bar"
+    },
+    {
+      "r": 0,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Alice Front",
+      "role": "Bar"
+    },
+    {
+      "r": 1,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Piper Expo",
+      "role": "Floor"
+    },
+    {
+      "r": 1,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Jules Cook",
+      "role": "Bar"
+    },
+    {
+      "r": 1,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Bob Both",
+      "role": "Kitchen"
+    }
+  ],
+  [
+    {
+      "r": 0,
+      "s": 1,
+      "start": "12:00",
+      "end": "17:30",
+      "name": "Morgan Manager",
+      "role": "Gaming"
+    },
+    {
+      "r": 1,
+      "s": 0,
+      "start": "7:30",
+      "end": "13:00",
+      "name": "Willa Worker",
+      "role": "Gaming"
+    },
+    {
+      "r": 1,
+      "s": 1,
+      "start": "12:00",
+      "end": "17:30",
+      "name": "Alice Front",
+      "role": "Gaming"
+    },
+    {
+      "r": 1,
+      "s": 2,
+      "start": "17:30",
+      "end": "23:00",
+      "name": "Sonia Michaels",
+      "role": "Functions"
+    }
+  ],
+  [
+    {
+      "r": 0,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Mia Morning",
+      "role": "Supervisor"
+    },
+    {
+      "r": 0,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Tracy Green",
+      "role": "Runner"
+    },
+    {
+      "r": 0,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Kira Cafe",
+      "role": "Door"
+    },
+    {
+      "r": 1,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Piper Expo",
+      "role": "Glassy"
+    },
+    {
+      "r": 1,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Noah Dish",
+      "role": "Bar"
+    },
+    {
+      "r": 1,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Bob Both",
+      "role": "Gaming"
+    }
+  ],
+  [
+    {
+      "r": 0,
+      "s": 0,
+      "start": "7:30",
+      "end": "13:00",
+      "name": "Bob Both",
+      "role": "Functions"
+    },
+    {
+      "r": 0,
+      "s": 1,
+      "start": "12:00",
+      "end": "17:30",
+      "name": "Taylor Trial 1",
+      "role": "Glassy"
+    },
+    {
+      "r": 0,
+      "s": 2,
+      "start": "17:30",
+      "end": "23:00",
+      "name": "Piper Expo",
+      "role": "Cellar"
+    },
+    {
+      "r": 1,
+      "s": 1,
+      "start": "12:00",
+      "end": "17:30",
+      "name": "Alice Front",
+      "role": "Gaming"
+    }
+  ],
+  [
+    {
+      "r": 0,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Noah Dish",
+      "role": "Gaming"
+    },
+    {
+      "r": 0,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Harper Lead",
+      "role": "Kitchen"
+    },
+    {
+      "r": 0,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Tracy Green",
+      "role": "Bar"
+    },
+    {
+      "r": 1,
+      "s": 0,
+      "start": "6:30",
+      "end": "12:00",
+      "name": "Taylor Trial 1",
+      "role": "Door"
+    },
+    {
+      "r": 1,
+      "s": 1,
+      "start": "11:00",
+      "end": "16:30",
+      "name": "Willa Worker",
+      "role": "Functions"
+    },
+    {
+      "r": 1,
+      "s": 2,
+      "start": "16:30",
+      "end": "22:00",
+      "name": "Morgan Manager",
+      "role": "Runner"
+    }
+  ]
+]
