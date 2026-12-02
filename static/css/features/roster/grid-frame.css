@@ -1,5 +1,13 @@
 /* Roster grid frame, rails, scroller, headers, and wage summary. */
 
+.roster-fit-viewport {
+    /* Neutral defaults; fit-week.ts overrides them inline once measured. */
+    --fit-height: auto;
+    --fit-width: auto;
+    --fit-tracks: none;
+    --fit-transform: none;
+}
+
 .roster-fit-viewport.is-fit-measured {
     height: var(--fit-height);
     overflow: clip;

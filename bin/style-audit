@@ -73,6 +73,8 @@ cat > "$feature_global_selector_allowlist" <<'EOF'
 ^static/css/features/roster/grid-cells\.css:[0-9]+:\.roster-grid \.form-select-sm \{$
 ^static/css/features/roster/grid-cells\.css:[0-9]+:\.roster-layout-mode-group \.btn \{$
 ^static/css/features/roster/grid-frame\.css:[0-9]+:[[:space:]]+main\.app-content:has\(\.roster-grid-frame\) \{$
+^static/css/features/roster/toolbar\.css:[0-9]+:[[:space:]]+\.roster-grid-header \.app-week-toolbar-settings \{$
+^static/css/features/roster/toolbar\.css:[0-9]+:[[:space:]]+\.roster-grid-header \.app-week-toolbar-aux \{$
 ^static/css/features/roster/responsive\.css:[0-9]+:[[:space:]]+\.app-auth-body \{$
 ^static/css/features/roster/responsive\.css:[0-9]+:[[:space:]]+\.app-content \{$
 ^static/css/features/roster/responsive\.css:[0-9]+:[[:space:]]+\.app-page \{$
