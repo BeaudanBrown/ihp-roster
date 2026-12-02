@@ -20,8 +20,7 @@ module Application.Helper.UserPreferences
     ) where
 
 import Application.Error.Runtime (throwExternalRuntime)
-import Application.Helper.Controller (effectiveCurrentUser, fetchVenueConfig,
-                                      hasManagementMode)
+import Application.Helper.Controller (effectiveCurrentUser, fetchVenueConfig)
 import Application.Helper.Hasql (isUniqueViolation)
 import Control.Monad (void)
 import qualified Control.Exception as Exception

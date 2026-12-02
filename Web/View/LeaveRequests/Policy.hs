@@ -5,7 +5,6 @@ import Application.Helper.FrontendContract.Surface.Runtime (defaultFrontendSurfa
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays)
 import Web.LeaveRequests.Request (LeavePolicyConflicts (..), LeaveResponseContext (..))
 import Web.View.Prelude
 

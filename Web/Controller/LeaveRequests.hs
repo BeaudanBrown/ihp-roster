@@ -21,8 +21,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
 import Web.Controller.Prelude
-import Web.LeaveRequests.Blackouts (currentVenueCalendarDay,
-                                    fetchCurrentAndFutureUnavailabilityBlackouts)
+import Web.LeaveRequests.Blackouts (fetchCurrentAndFutureUnavailabilityBlackouts)
 import Web.LeaveRequests.Mutations
 import Web.LeaveRequests.ReadModel
 import Web.LeaveRequests.Request
