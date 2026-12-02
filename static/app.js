@@ -2086,12 +2086,12 @@
   function closestUiRegionFragment(value) {
     if (isHTMLElement(value)) {
       if (value.matches(uiRegionFragmentSelector)) return value;
-      const mount = closestHTMLElement(value, `[${surfaceDomAttr}]`);
-      const config = mount && readFrontendSurfaceMountElement(mount, (_owner, error) => console.error(error));
+      const mount2 = closestHTMLElement(value, `[${surfaceDomAttr}]`);
+      const config = mount2 && readFrontendSurfaceMountElement(mount2, (_owner, error) => console.error(error));
       if (config) {
-        for (let current = value; current && mount.contains(current); current = current.parentElement) {
+        for (let current = value; current && mount2.contains(current); current = current.parentElement) {
           if (config.fragments.some((fragment) => fragment.targetId === current?.id)) return current;
-          if (current === mount) break;
+          if (current === mount2) break;
         }
       }
       return closestHTMLElement(value, uiRegionFragmentSelector);
