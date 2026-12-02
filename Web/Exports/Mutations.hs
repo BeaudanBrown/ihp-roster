@@ -25,7 +25,6 @@ import Web.Controller.Prelude
 import Web.SurfaceInvalidation (withDurableLiveMutation,
                                 withDurableLiveMutationOutcome)
 
-requestFixedExportMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => ExportJobType -> Day -> Day -> IO (Either ExportFailure (LiveMutationResult ExportJob))
 requestDaysheetExportMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id Daysheet -> UUID -> IO (Either Text (LiveMutationResult ExportJob))
 requestDaysheetExportMutation key report =
     fmap (Bifunctor.first exportFailureText) (requestExportMutation (fmap (Bifunctor.first ExportMessage) (requestDaysheetWorkbook key report)))
