@@ -5,6 +5,7 @@ module Application.Helper.TimesheetPayLedger
     , loadApprovedTimesheetPayCalculationResults
     , loadApprovedTimesheetPayCalculations
     , renderApprovedPayLedgerError
+    , paidSegmentFromRow
     , persistApprovedTimesheetPayCalculation
     , persistDevSeedApprovedTimesheetPayCalculation
     , roundWageLedgerRational
