@@ -13,8 +13,6 @@ import qualified Data.Text.IO as TextIO
 import Generated.Types hiding (verifiedAt, reviewDueAt)
 import qualified Hasql.Session as HasqlSession
 import IHP.ControllerPrelude
-import IHP.ModelSupport (unsafeSqlExecDiscardResult)
-import IHP.ModelSupport.Types (ModelContext (transactionRunner), TransactionRunner (runInTransaction))
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

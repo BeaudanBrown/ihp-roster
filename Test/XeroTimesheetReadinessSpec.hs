@@ -23,9 +23,7 @@ import Application.Xero.Timesheets.Prepare.Helpers (SelectedPreparationPeriodErr
 import qualified Application.Xero.Timesheets.Preview as Preview
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
-import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
 import Generated.Types hiding (xeroTimesheetId)
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

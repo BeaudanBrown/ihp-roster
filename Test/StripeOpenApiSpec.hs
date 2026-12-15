@@ -1,6 +1,5 @@
 module Test.StripeOpenApiSpec where
 
-import IHP.Prelude
 import System.Exit (ExitCode (ExitSuccess))
 import System.Process (readProcessWithExitCode)
 import Test.Hspec

@@ -13,7 +13,6 @@ import Application.Helper.FrontendContract.Surface.HaskellAdapter.Core
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Family
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Registry (registeredSurfaceAdapterRegistry)
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Request
-import qualified Application.Helper.FrontendContract.Surface.Interaction as SurfaceInteraction
 import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue (..))
 import qualified Application.Helper.FrontendContract.Surface.Profile as Profile
 import qualified Application.Helper.FrontendContract.Surface.Profile.Action as ProfileAction
@@ -35,10 +34,7 @@ import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceActio
                                                             renderFrontendSurfaceIntentForm)
 import qualified Application.Helper.FrontendContract.Surface.SelfServiceLeave as SelfServiceLeave
 import qualified Application.Helper.FrontendContract.Surface.SelfServiceLeave.Action as SelfServiceLeaveAction
-import Application.Helper.FrontendContract.Surface.Values (ActionFields,
-                                                           SurfaceActionFields,
-                                                           SurfaceFieldBundle,
-                                                           SurfaceFieldBundleOf,
+import Application.Helper.FrontendContract.Surface.Values (ActionFields, SurfaceFieldBundle,
                                                            surfaceFieldValue,
                                                            surfaceFieldsText)
 import Application.PayRateSelection (StaffPayRateSelection (StaffPayRateAward))
@@ -47,7 +43,6 @@ import qualified Data.ByteString.Lazy as LBS
 import qualified Data.List as List
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
-import Data.Time (addDays, fromGregorian)
 import qualified Data.UUID as UUID
 import qualified Data.Vault.Lazy as Vault
 import Generated.Types (AwardLevel, RosterDay, RosterGroup,

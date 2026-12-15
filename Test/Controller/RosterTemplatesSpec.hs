@@ -10,8 +10,6 @@ import Application.RosterTemplates
 import Data.Either (isRight)
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import Generated.Types hiding (createRosterTemplate)
 import IHP.ControllerPrelude

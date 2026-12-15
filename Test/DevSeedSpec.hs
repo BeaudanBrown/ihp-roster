@@ -7,17 +7,11 @@ import Application.PayAssignment (EffectivePayAssignment (..),
                                   ShiftPayAssignment (..),
                                   StaffPayAssignment (..), resolvePayAssignment)
 import Control.Monad (void)
-import Data.List (sort)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (Day, addDays, diffDays, fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport (inputValue)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

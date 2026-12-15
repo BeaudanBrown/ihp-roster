@@ -1,23 +1,16 @@
 module Test.DatabaseProtectionSpec where
 
-import Control.Exception (SomeException, try)
+import Control.Exception (try)
 import Data.Either (isLeft, isRight)
 import qualified Data.Text as Text
 import Data.Text.Encoding (encodeUtf8)
 import qualified Data.Text.IO as TextIO
-import Data.Time.Calendar (Day, fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
-import Data.UUID (UUID)
 import qualified Data.UUID as UUID
 import qualified Database.PostgreSQL.Simple as PG
 import qualified Database.PostgreSQL.Simple.Types as PGTypes
 import Generated.Types
 import qualified Hasql.Session as HasqlSession
 import IHP.ControllerPrelude
-import IHP.ModelSupport (sqlExecDiscardResult, sqlQuery, sqlQueryScalar,
-                         unpackId)
-import IHP.ModelSupport.Types (ModelContext (transactionRunner),
-                               TransactionRunner (runInTransaction))
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

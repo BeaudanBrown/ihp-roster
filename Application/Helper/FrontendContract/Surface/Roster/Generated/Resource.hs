@@ -41,7 +41,6 @@ import qualified Application.Helper.FrontendContract.Surface.Roster as Types1
 import qualified Application.Helper.FrontendContract.Surface.Roster.HaskellAdapter as Types2
 import Application.Helper.FrontendContract.Surface.Values (noSurfaceFields,
                                                            surfaceField, (&:))
-import Data.Time (Day)
 import qualified Data.UUID as UUID
 import IHP.Prelude
 

@@ -1,11 +1,8 @@
 module Test.Controller.E2ETestSpec where
 
 import Application.Helper.Controller (passkeyVerifiedUserSessionKey)
-import Config
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.Prelude
 import IHP.Hspec
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
@@ -14,7 +11,6 @@ import Test.Support
 import Test.Support.Environment (withEnvironmentVariables)
 import Web.Controller.E2ETest ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 tests :: Spec

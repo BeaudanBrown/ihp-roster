@@ -7,33 +7,23 @@ import qualified Application.Helper.FrontendContract.Surface.Roster.Live as Rost
 import qualified Application.Helper.FrontendContract.Surface.Roster.Resource as RosterResource
 import Application.Helper.LiveUpdate
 import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults)
-import Application.Helper.StaffShiftPreferences (ShiftPreferenceSelection (..),
-                                                 encodeShiftPreferenceKey,
+import Application.Helper.StaffShiftPreferences (encodeShiftPreferenceKey,
                                                  shiftPreferenceEndHourParamName,
                                                  shiftPreferenceStartHourParamName)
 import Application.Helper.LiveUpdate.DurableCodec (DurableResource (..), encodeDurableResource)
-import Application.Helper.SurfaceResource
 import Application.Helper.Url (appendQueryParams)
-import Config
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Database.PostgreSQL.Simple (Only (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.ModelSupport (sqlQueryScalar)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai
 import Test.Hspec
 import Test.Support
-import Web.FrontController ()
 import Web.LeaveRequests.Blackouts (currentVenueCalendarDay)
 import Web.Profiles.Mutations (profileUpdateTouchedResources)
-import Web.Routes
 import Web.Types
 
 tests :: Spec

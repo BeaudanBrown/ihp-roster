@@ -59,4 +59,4 @@ safe fallback.
 
 - Tickets: #432, #433, #443
 - Living docs: `Application/Helper/FrontendContract/README.md`
-- Enforcement: `typed-error-boundary-check`, `application-warnings`, and `lint`
+- Enforcement: `typed-error-boundary-check`, the `typecheck` warning policy, and `lint`

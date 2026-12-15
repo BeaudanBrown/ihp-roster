@@ -1,12 +1,9 @@
 module Test.Controller.StaffDocumentsSpec where
 
-import Application.Helper.SurfaceResource
 import Application.StaffDocuments.Rsa
 import qualified Data.Aeson as Aeson
-import Data.Time.Calendar (fromGregorian)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 import IHP.Hspec
 import IHP.Test.Mocking
 import Network.HTTP.Types.Header (hContentDisposition, hContentType)
@@ -16,7 +13,6 @@ import Test.Hspec
 import Test.Support
 import Web.Controller.StaffDocuments ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 tests :: Spec

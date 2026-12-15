@@ -11,23 +11,15 @@ import Application.RosterNotification
 import Application.RosterPublication.Mutations (withRosterWindowDateLock)
 import Config (config)
 import qualified Control.Concurrent as Concurrent
-import Control.Concurrent.Async (wait, withAsync)
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as AesonKey
 import qualified Data.Aeson.Types as AesonTypes
 import Data.Either (isLeft)
-import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import qualified Data.Set as Set
-import Data.Text (isInfixOf)
 import qualified Data.Text.Lazy as LazyText
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types hiding (createRosterNotificationRun)
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (withFrameworkConfig)
-import IHP.Job.Types (JobStatus (JobStatusFailed, JobStatusSucceeded))
-import IHP.ModelSupport.Types (ModelContext (transactionRunner))
 import qualified IHP.MailPrelude as Mail
 import IHP.Test.Mocking (withContext)
 import Network.Mail.Mime (Address (..))

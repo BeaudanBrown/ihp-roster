@@ -9,7 +9,6 @@ module Test.StripeMock
 where
 
 import Application.Billing.Stripe
-import qualified Data.ByteString as ByteString
 import qualified Data.ByteString.Lazy as LByteString
 import qualified Data.IORef as IORef
 import qualified Data.List as List

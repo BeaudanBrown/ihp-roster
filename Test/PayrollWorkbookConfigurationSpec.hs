@@ -1,18 +1,13 @@
 module Test.PayrollWorkbookConfigurationSpec where
 
-import Control.Exception (SomeException, bracket_, try)
+import Control.Exception (bracket_, try)
 import qualified Data.Aeson as Aeson
 import Data.Either (isLeft, isRight)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
-import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Generated.Types
 import qualified Hasql.Session as HasqlSession
-import IHP.ControllerSupport (ControllerContext)
 import IHP.ControllerPrelude
-import IHP.ModelSupport.Types (HasqlSessionError (..),
-                               ModelContext (transactionRunner),
-                               TransactionRunner (runInTransaction))
 import IHP.Test.Mocking (MockContext, withContext, withUser)
 import qualified Network.Wai as Wai
 import Test.Hspec
@@ -23,7 +18,6 @@ import Test.Support
 import Web.Exports.Mutations (createPayrollWorkbookConfigurationMutation,
                               deletePayrollWorkbookConfigurationMutation,
                               updatePayrollWorkbookConfigurationMutation)
-import Web.FrontController ()
 import Web.Types (WebApplication)
 
 newConfiguration :: Text -> Int -> [Text] -> NewPayrollWorkbookConfiguration

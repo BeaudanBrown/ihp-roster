@@ -21,16 +21,11 @@ import qualified Data.Map.Strict as Map
 import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
-import Data.Time.Calendar (Day, addDays, fromGregorian)
-import Data.Time.Clock (getCurrentTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
 import qualified IHP.Log as Log
-import IHP.ModelSupport.Types (ModelContext)
 import qualified IHP.ModelSupport.Types as ModelSupport
-import IHP.Prelude
 import IHP.Test.Mocking
 import qualified Prelude
 import Test.Hspec

@@ -11,8 +11,6 @@ import qualified Application.WageEngine as WageEngine
 import qualified Data.Map.Strict as Map
 import Data.Ratio ((%))
 import qualified Data.Text as Text
-import Data.Time.Calendar (Day, fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Generated.Types
 import IHP.ModelSupport
 import IHP.Prelude

@@ -23,12 +23,8 @@ import qualified Data.ByteString.Lazy.Char8 as LByteString
 import Data.Either (isLeft)
 import Data.Scientific (Scientific)
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (addUTCTime)
-import Generated.Enums (AwardPenaltyKindEnum (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

@@ -5,7 +5,6 @@ import Application.Helper.Export.Service (requestPayrollWorkbookXlsxExportWithDe
 import Application.PayrollReports.Generation (generatePayrollReportSnapshot, validCompletedReportWeek)
 import qualified Application.RecipientGroups as Groups
 import Data.Either (isLeft)
-import Data.Time.Calendar (fromGregorian)
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking (withContext)

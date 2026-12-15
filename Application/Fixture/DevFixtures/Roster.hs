@@ -20,15 +20,9 @@ import Application.RosterShiftAssignment (RosterShiftAssignment (..),
 import Application.VenueTime.Model
 import Control.Monad (void)
 import qualified Data.Map.Strict as Map
-import Data.Time.Calendar (Day, addDays, dayOfWeek, fromGregorian)
-import Data.Time.Clock (UTCTime, getCurrentTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Data.Traversable (traverse)
-import Data.UUID (UUID)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport.Types (CanCreate (createMany))
-import IHP.Prelude
 
 data DevRosterSlotSeed = DevRosterSlotSeed
     { slotStaff       :: !(Maybe Staff)
@@ -259,7 +253,6 @@ seedRosterGroup ::
     (?modelContext :: ModelContext) =>
     Int ->
     Int ->
-    Day ->
     VenueConfig ->
     RosterGroup ->
     [RosterDay] ->
@@ -267,7 +260,7 @@ seedRosterGroup ::
     [Staff] ->
     [ShiftType] ->
     IO ()
-seedRosterGroup seedValue fillPercent fixtureWeekStart venueConfig rosterGroup rosterDays slotNames staffPool shiftTypes = do
+seedRosterGroup seedValue fillPercent venueConfig rosterGroup rosterDays slotNames staffPool shiftTypes = do
     forM_ (zip [0 :: Int ..] rosterDays) \(dayIndex, rosterDay) -> do
         let rowCount = 2
         _ <- rosterDay
@@ -305,8 +298,8 @@ seedRosterWindow scenario currentWeekStart venue venueConfig frontGroup backGrou
         frontDays <- createRosterDayRecords frontWeek weekStart operationalDates
         backDays <- createRosterDayRecords backWeek weekStart operationalDates
         let weekSeed = scenario.scenarioSeed + (weekIndex * 1009)
-        seedRosterGroup weekSeed (rosterFillForWeek scenario.rosterFillPercent weekIndex) weekStart venueConfig frontGroup frontDays frontSlots frontCandidates shiftTypes
-        seedRosterGroup (weekSeed + 97) (max 40 (rosterFillForWeek scenario.rosterFillPercent weekIndex - 8)) weekStart venueConfig backGroup backDays backSlots backCandidates shiftTypes
+        seedRosterGroup weekSeed (rosterFillForWeek scenario.rosterFillPercent weekIndex) venueConfig frontGroup frontDays frontSlots frontCandidates shiftTypes
+        seedRosterGroup (weekSeed + 97) (max 40 (rosterFillForWeek scenario.rosterFillPercent weekIndex - 8)) venueConfig backGroup backDays backSlots backCandidates shiftTypes
     where
         devSeedWeekStarts =
             [ (-1, addDays (-7) currentWeekStart)
@@ -440,7 +433,7 @@ ensureAssignedShiftPreferenceCoverage rosterGroup rosterDays = do
                 |> fetch
 
         let existingTargets = map staffShiftPreferenceToTarget existingPreferences
-        let missingTargets = mapMaybe (missingPreferenceTarget dayDatesById rosterGroup existingTargets) assignedSlotsWithStaff
+        let missingTargets = mapMaybe (missingPreferenceTarget dayDatesById existingTargets) assignedSlotsWithStaff
         let requiredPreferredCount = minimumPreferredSlotCount (length assignedSlotsWithStaff)
         let existingPreferredCount = length assignedSlotsWithStaff - length missingTargets
         let missingPreferredCount = max 0 (requiredPreferredCount - existingPreferredCount)
@@ -479,11 +472,10 @@ preferenceTargetStaff venueId target =
 
 missingPreferenceTarget ::
     Map.Map UUID Day ->
-    RosterGroup ->
     [StaffPreferenceTarget] ->
     RosterSlot ->
     Maybe StaffPreferenceTarget
-missingPreferenceTarget dayDatesById rosterGroup existingTargets rosterSlot = do
+missingPreferenceTarget dayDatesById existingTargets rosterSlot = do
     staffId <- rosterSlot.staffId
     operationalDate <- Map.lookup rosterSlot.rosterDayId dayDatesById
     let target =

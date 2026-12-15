@@ -1000,7 +1000,7 @@ instance Controller RosterWeeksController where
                         result <- validateDuplicateRosterShiftIntent scope sourceToken targetToken
                         case result of
                             Left message -> respondWithMoveRosterShiftFailure scope message
-                            Right resultValue@MoveRosterShiftIntent { sourceSlot, sourceRosterDay, targetRosterDay, targetSlotDefinition, targetRowIndex } -> do
+                            Right resultValue@MoveRosterShiftIntent { sourceSlot, targetRosterDay, targetSlotDefinition, targetRowIndex } -> do
                                 let startOccurrenceValue = surfaceFieldValue @Surface.CopyStartOccurrence fields
                                 let endOccurrenceValue = surfaceFieldValue @Surface.CopyEndOccurrence fields
                                 case copyOccurrenceSelectionsFromValues startOccurrenceValue endOccurrenceValue of

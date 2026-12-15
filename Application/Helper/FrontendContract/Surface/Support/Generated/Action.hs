@@ -13,8 +13,6 @@ module Application.Helper.FrontendContract.Surface.Support.Generated.Action
     ) where
 
 import qualified Application.Helper.FrontendContract.Surface.ContractIR as SurfaceIR
-import Application.Helper.FrontendContract.Surface.DSL (FieldSpec (..),
-                                                        WireType (..))
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Association (AdapterFamilySurface,
                                                                                AdapterSurfaceMarker)
 import Application.Helper.FrontendContract.Surface.Request.Runtime (FrontendSurfaceAction)
@@ -28,7 +26,6 @@ import Application.Helper.FrontendContract.Surface.Values (ActionFieldSpecs,
                                                            ActionMarker,
                                                            ActionSurface,
                                                            noActionFields)
-import IHP.Prelude
 
 data CreateFwcMapdRefreshJobActionOperation
 

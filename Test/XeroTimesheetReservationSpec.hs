@@ -7,16 +7,12 @@ import Application.Xero.Timesheets.ProviderWrite (XeroTimesheetWriteOperation (.
                                                   xeroTimesheetWriteIdempotencyKey)
 import Application.Xero.Timesheets.Reconciliation (XeroTimesheetReconciliationDecision (..))
 import Application.Xero.Timesheets.Reservation
-import Control.Concurrent.Async (concurrently)
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
 import Data.Either (isLeft)
-import Data.Time.Clock (addUTCTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport.Types (HasqlSessionError)
 import IHP.Test.Mocking (withContext)
 import Test.Hspec
 import Test.Support

@@ -5,8 +5,7 @@ module Test.OverlaySpec where
 import Application.Helper.FrontendContract.AppShell (CreateTimesheetEntryOverlay,
                                                      DeleteTimesheetEntryOverlay)
 import Application.Helper.FrontendContract.AppShell.Runtime
-import Application.Helper.FrontendContract.Overlay.Runtime (DialogDismissalGuardConfigValue (..),
-                                                            dialogDismissalGuardAttrs,
+import Application.Helper.FrontendContract.Overlay.Runtime (dialogDismissalGuardAttrs,
                                                             dialogEnterSubmitAttrs,
                                                             dialogPointerDismissBlurAttrs,
                                                             navigationLoadingAttrs)
@@ -14,7 +13,6 @@ import qualified Application.Helper.FrontendContract.Passkey as Passkey
 import Application.Helper.View.Overlay
 import Application.Helper.View.Timesheets
 import Application.Helper.View.Toast
-import Config
 import qualified Data.List as List
 import qualified Data.Text as Text
 import Generated.Types

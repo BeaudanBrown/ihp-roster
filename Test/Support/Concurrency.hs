@@ -1,7 +1,7 @@
 module Test.Support.Concurrency (runConcurrentActionsImmediately, runConcurrentActionsFromBarrier) where
 
 import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar)
-import Control.Exception (SomeException, try)
+import Control.Exception (try)
 import Control.Monad (replicateM, void, zipWithM_)
 import IHP.Prelude
 

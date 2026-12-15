@@ -13,13 +13,11 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.ByteString.Lazy.Char8 as LBS
 import Data.Either (fromRight)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import qualified IHP.Prelude as Prelude
 import qualified System.Environment as Env
 import System.Directory (renameFile)
-import System.IO.Error (tryIOError)
 import System.Exit (die)
 import Test.Support (createTestPasskeyRecord)
 import Test.Support.XeroAdmin

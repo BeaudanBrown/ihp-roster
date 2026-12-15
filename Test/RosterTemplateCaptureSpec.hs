@@ -6,8 +6,6 @@ import Application.RosterShiftAssignment (RosterShiftAssignment (..),
 import Application.RosterTemplates
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types hiding (createRosterTemplate)
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

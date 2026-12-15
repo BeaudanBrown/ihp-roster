@@ -2,23 +2,17 @@ module Test.Support.XeroAdmin where
 
 import Application.Helper.Xero
 import Application.Helper.XeroTimesheetReadiness (XeroTimesheetReadinessRequest (..))
-import Config
 import Application.Helper.TimesheetSelection (timesheetSelectionIdentity)
 import qualified Application.Xero.Timesheets.Preview as AppPreview
 import Application.Xero.Timesheets.Prepare.Helpers (payRunsSnapshotJson)
 import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.Key as AesonKey
-import qualified Data.Aeson.KeyMap as AesonKeyMap
 import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.IORef as IORef
 import qualified Data.List as List
-import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 import Test.Hspec (shouldBe)
-import Test.Support
 import qualified Test.Support.XeroTimesheet as Preview
 import qualified Test.XeroMock as XeroMock
 

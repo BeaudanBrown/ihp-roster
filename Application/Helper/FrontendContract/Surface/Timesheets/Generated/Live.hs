@@ -28,7 +28,6 @@ import qualified Application.Helper.FrontendContract.Surface.Timesheets as Types
 import qualified Application.Helper.FrontendContract.Surface.Timesheets.HaskellAdapter as Types2
 import Application.Helper.FrontendContract.Surface.Values (noSurfaceFields,
                                                            surfaceField, (&:))
-import Data.Time (Day)
 import qualified Data.UUID as UUID
 import IHP.Prelude
 

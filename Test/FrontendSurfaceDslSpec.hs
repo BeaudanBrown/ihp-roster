@@ -37,7 +37,6 @@ import qualified Application.Helper.FrontendContract.Surface.Timesheets.Resource
 import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.FrontendContract.TypeScript (renderFrontendContractTypeScript)
 import qualified Data.Aeson as Aeson
-import Data.Proxy (Proxy (..))
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import qualified Data.Time.Calendar as Calendar

@@ -14,11 +14,8 @@ import Application.Fixture.DevFixtures.Roster
 import Application.Fixture.DevFixtures.Staff
 import Application.Fixture.Reset (resetDatabase)
 import Application.Fixture.Seed.Scenario
-import Data.Time.Calendar (Day)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 
 data DevSeedFixture = DevSeedFixture
     { sandboxVenue       :: !Venue

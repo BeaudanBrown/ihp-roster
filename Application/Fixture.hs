@@ -1,8 +1,5 @@
 module Application.Fixture where
 
-import Application.Fixture.Reset (resetDatabase)
-import Application.Helper.Pay (ensurePayVersionsForTimesheetApproval,
-                               lockPayVersionsForApproval)
 import Application.Helper.RosterGroups (ensureVenueDefaultRosterGroup,
                                         ensureVenueRosterDefaults)
 import Application.Helper.VenueBootstrap
@@ -11,15 +8,11 @@ import Application.RosterShiftAssignment (RosterShiftAssignment,
 import Application.VenueTime (melbourneTimeZoneName)
 import Application.VenueTime.Model
 import Control.Monad (void)
-import qualified Data.Aeson as Aeson
 import qualified Data.Char as Char
 import Data.Scientific (Scientific)
 import qualified Data.Text as Text
-import Data.Time.Calendar (Day, addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 import qualified IHP.Prelude as Prelude
 
 createVenueWithConfig :: (?modelContext :: ModelContext) => Text -> IO Venue
@@ -325,7 +318,7 @@ createPayLevelRecordWithRates ::
     Scientific ->
     Scientific ->
     IO AwardLevel
-createPayLevelRecordWithRates venue levelName baseRate eveningPenalty after12Penalty weekdayMultiplier saturdayMultiplier sundayMultiplier =
+createPayLevelRecordWithRates _venue levelName baseRate eveningPenalty after12Penalty _weekdayMultiplier saturdayMultiplier sundayMultiplier =
     createAwardLevelRecordWithRates levelName baseRate eveningPenalty after12Penalty saturdayMultiplier sundayMultiplier
 
 createAwardLevelRecordWithRates :: (?modelContext :: ModelContext) => Text -> Scientific -> Scientific -> Scientific -> Scientific -> Scientific -> IO AwardLevel

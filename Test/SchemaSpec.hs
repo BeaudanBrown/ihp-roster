@@ -2,7 +2,6 @@ module Test.SchemaSpec where
 
 import Application.Helper.Controller
 import Application.Helper.Export
-import Application.Helper.Export.Render (csvCell)
 import Application.Helper.ProfileLeave (defaultLeaveRequestForOperationalDay)
 import Application.Helper.Staff (adoptableTrialStaff, isAdoptableTrialStaff,
                                  isLinkedActiveStaff, isRosterableStaff,
@@ -18,15 +17,9 @@ import Application.Helper.View.Leave (renderDateRangeText)
 import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
-import Data.Time.LocalTime (LocalTime (..), TimeOfDay (..))
-import Data.UUID (UUID)
 import Generated.Types
-import IHP.ControllerPrelude (Id, newRecord)
-import IHP.HaskellSupport (set)
+import IHP.ControllerPrelude (newRecord)
 import IHP.ModelSupport (inputValue, textToId)
-import IHP.NameSupport (columnNameToFieldName, fieldNameToColumnName)
 import IHP.Prelude
 import qualified System.Directory as Directory
 import Test.Hspec

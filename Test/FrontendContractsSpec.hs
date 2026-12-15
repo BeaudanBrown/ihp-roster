@@ -33,7 +33,6 @@ import Application.Helper.FrontendContract.LiveUpdateValues (liveUpdateSocketPat
                                                              surfaceActionDomAttribute,
                                                              surfaceConfigDomAttribute,
                                                              surfaceDomAttribute)
-import qualified Application.Helper.FrontendContract.Naming as Naming
 import qualified Application.Helper.FrontendContract.OrderedRange as OrderedRange
 import Application.Helper.FrontendContract.OrderedRange.Runtime (OrderedRangeDom (..),
                                                                  canonicalOrderedRangeDom)
@@ -62,8 +61,7 @@ import qualified Application.Helper.FrontendContract.TimePicker as TimePicker
 import Application.Helper.FrontendContract.TimePicker.Runtime (TimePickerDom (..),
                                                                canonicalTimePickerDom)
 import Application.Helper.FrontendContract.Values (constantValue, domAttrValue,
-                                                   domIdValue, enumLiteralValue,
-                                                   eventNameValue,
+                                                   domIdValue, eventNameValue,
                                                    lookupConstantValue,
                                                    lookupDomAttrValue,
                                                    lookupDomIdValue,
@@ -83,11 +81,8 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as AesonKey
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Aeson.Types as AesonTypes
-import qualified Data.ByteString.Lazy as LBS
 import Data.Either (isLeft, isRight)
-import qualified Data.List as List
 import qualified Data.Text as Text
-import qualified Data.Text.Encoding as TextEncoding
 import qualified Data.Text.IO as Text
 import Generated.Types (FeedbackTypeEnum (..))
 import IHP.Prelude

@@ -8,7 +8,7 @@ import Application.EmailDelivery
 import Config (config)
 import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar (MVar, newEmptyMVar, putMVar, takeMVar)
-import Control.Exception (SomeException, try)
+import Control.Exception (try)
 import qualified "crypton" Crypto.Hash as Hash
 import "crypton" Crypto.MAC.HMAC (HMAC, hmac)
 import qualified Data.Aeson as Aeson
@@ -22,11 +22,7 @@ import qualified Data.Text.Encoding as TextEncoding
 import Data.Time.Clock.POSIX (getPOSIXTime, posixSecondsToUTCTime)
 import qualified Data.Vault.Lazy as Vault
 import Generated.Types
-import IHP.Controller.Session (sessionVaultKey)
 import IHP.ControllerPrelude
-import IHP.ControllerSupport (runActionWithNewContext)
-import IHP.FrameworkConfig (FrameworkConfig, withFrameworkConfig)
-import IHP.Job.Types (JobStatus (JobStatusFailed, JobStatusRunning, JobStatusSucceeded, JobStatusTimedOut))
 import IHP.Server (initMiddlewareStack)
 import IHP.Hspec
 import IHP.Test.Mocking
@@ -37,8 +33,6 @@ import Network.Wai.Internal (ResponseReceived (..))
 import Test.Hspec
 import Test.Support
 import Test.Support.EmailDelivery
-import Web.Controller.StripeWebhooks ()
-import Web.FrontController ()
 import Web.Types
 
 billingNotificationJobKind :: Text

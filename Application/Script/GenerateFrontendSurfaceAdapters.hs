@@ -8,14 +8,13 @@ import Application.Helper.FrontendContract.Surface.Contracts (registeredFrontend
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Family (SurfaceAdapterRegistry)
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Generator
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Registry (registeredSurfaceAdapterRegistry)
-import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
 import IHP.Prelude
 import IHP.ScriptSupport (Script)
 import qualified System.Directory as Directory
 import qualified System.Environment as Environment
 import System.Exit (exitFailure)
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath (takeDirectory)
 import System.IO (stderr)
 
 run :: Script

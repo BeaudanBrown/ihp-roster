@@ -12,8 +12,6 @@ import qualified Data.List as List
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import qualified Data.Text.IO as TextIO
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import qualified Data.Time.Format as TimeFormat
 import qualified Data.UUID as UUID
 import qualified Data.Vector as Vector

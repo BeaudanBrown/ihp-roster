@@ -1,19 +1,13 @@
 module Test.FeedbackDomainSpec where
 
 import Application.Feedback.Domain
-import Control.Concurrent.Async (concurrently)
 import qualified Control.Exception as Exception
 import Data.Either (isLeft, isRight)
-import Data.List (sort)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
-import Data.Time.Clock (addUTCTime)
 import Generated.Types
 import qualified Hasql.Session as HasqlSession
 import IHP.ControllerPrelude
-import IHP.ModelSupport (sqlExecDiscardResult, sqlQuery, unpackId)
-import IHP.ModelSupport.Types (ModelContext (transactionRunner),
-                               TransactionRunner (runInTransaction))
 import IHP.Test.Mocking (withContext)
 import Test.Hspec
 import Test.Support

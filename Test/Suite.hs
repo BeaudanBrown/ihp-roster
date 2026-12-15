@@ -10,8 +10,6 @@ module Test.Suite
     )
 where
 
-import Data.List (minimumBy, sortOn)
-import Data.Ord (Down (..), comparing)
 import qualified Data.Text as Text
 import IHP.Prelude
 import System.Environment (lookupEnv)

@@ -19,24 +19,16 @@ import Application.Helper.PasskeySetupTokens (PasskeySetupTokenPurpose (SelfNewD
                                               issuePasskeySetupToken)
 import Application.Helper.PasswordResetTokens (findActivePasswordResetToken,
                                                issuePasswordResetToken)
-import Config
 import qualified Control.Exception as Exception
 import Crypto.WebAuthn.Model.Types (Origin (..))
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString.Char8 as ByteString
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import qualified Data.Serialize as Serialize
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, getCurrentTime,
-                        secondsToDiffTime)
 import Generated.Types
-import IHP.AuthSupport.Authentication (verifyPassword)
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
 import qualified IHP.LoginSupport.Helper.Controller as LoginSupport
-import IHP.Prelude
 import IHP.Test.Mocking
 import qualified Network.HTTP.Types as HTTP
 import Network.HTTP.Types.Status
@@ -50,7 +42,6 @@ import Web.Controller.Auth (authenticationChallengeSessionKey,
                             registrationUserIdSessionKey,
                             stepUpAuthenticationChallengeSessionKey)
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 import Web.View.Passkeys.Management (formatRelativeLastUsed)
 

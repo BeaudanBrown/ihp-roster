@@ -16,7 +16,6 @@ import qualified Data.Text.Encoding as TextEncoding
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Job.Types (JobStatus (JobStatusSucceeded))
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

@@ -12,7 +12,6 @@ import Test.Hspec
 import Test.Support
 import Web.Controller.RosterWeeks ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 tests :: Spec
@@ -275,7 +274,7 @@ tests = aroundAll withDatabaseTestContext do
                 rosterGroup <- query @RosterGroup |> filterWhere (#venueId, unpackId venue.id) |> fetchOne
                 manager <- createUserRecord "malformed-notification-manager@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
-                rosterWeek <- createRosterWeekRecordForRosterGroup venue rosterGroup 0 True
+                _ <- createRosterWeekRecordForRosterGroup venue rosterGroup 0 True
 
                 confirmationResponse <- withUserAndCurrentVenue manager venue.id do
                     callActionWithParams ShowRosterNotificationConfirmationAction [("rosterGroupId", "not-a-uuid")]

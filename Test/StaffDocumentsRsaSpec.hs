@@ -8,16 +8,10 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as AesonKey
 import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.ByteString.Lazy as LBS
-import Data.IORef (modifyIORef', newIORef, readIORef)
 import qualified Data.Text as Text
 import qualified Data.Text.Lazy as LText
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (getCurrentTime, utctDay)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (withFrameworkConfig)
-import IHP.Job.Types
-import IHP.Prelude
 import IHP.Test.Mocking
 import qualified IHP.ViewSupport as ViewSupport
 import Test.Hspec

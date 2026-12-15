@@ -12,17 +12,11 @@ import qualified Application.Helper.FrontendContract.Surface.Support.Live as Sup
 import Web.SurfaceInvalidation (authorizeSurfaceScope)
 import Application.Helper.ControllerContext (currentVenueOrNothing, currentVenueMembershipOrNothing, currentImpersonationOrNothing)
 import qualified Data.UUID as UUID
-import Config
 import qualified Data.Serialize as Serialize
-import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Generated.Types
 import qualified IHP.AuthSupport.Controller.Sessions as Sessions
 import IHP.ControllerPrelude
-import IHP.Controller.Session (lookupSessionVault)
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import qualified IHP.LoginSupport.Helper.Controller as LoginSupport
-import IHP.Prelude
 import IHP.Hspec
 import IHP.Test.Mocking
 import qualified Network.HTTP.Types as HTTP
@@ -32,7 +26,6 @@ import Test.Hspec
 import Test.Support
 import Web.Controller.Sessions (beforeBepisLogin)
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 tests :: Spec

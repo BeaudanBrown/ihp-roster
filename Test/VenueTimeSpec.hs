@@ -5,12 +5,7 @@ import Application.VenueTime
 import Application.VenueTime.Model
 import qualified Application.VenueTime.Seconds as Seconds
 import qualified Data.Map.Strict as Map
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, diffUTCTime,
-                        secondsToDiffTime)
-import Data.Time.LocalTime (LocalTime (..), TimeOfDay (..))
 import Generated.Types
-import IHP.HaskellSupport (set)
 import IHP.ModelSupport (newRecord)
 import IHP.Prelude
 import Test.Hspec

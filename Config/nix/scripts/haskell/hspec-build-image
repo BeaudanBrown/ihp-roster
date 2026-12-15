@@ -8,8 +8,10 @@ ghc_opts="$3"
 . "${BEPIS_SCRIPTS_ROOT:?}/lib/verification.sh"
 mkdir -p "$verification_dir/bin" "$state_dir/build"
 verification_phase compile 0 start
+# Compile under the owned warning policy before linking; see compile-graph.
+bash "${BEPIS_SCRIPTS_ROOT:?}/haskell/compile-graph" "$verification_dir" --entry Test.HspecMain=Test/HspecMain.hs 2>&1 | tee "$state_dir/compile.log"
 # shellcheck disable=SC2086 # ghc_opts is an intentional argument vector.
-verification_ghc hspec-link 0 $ghc_opts -main-is Test.HspecMain Test/HspecMain.hs -o "$verification_dir/bin/HspecMain" \
-    -odir "$verification_dir/obj" -hidir "$verification_dir/hi" 2>&1 | tee "$state_dir/compile.log"
+verification_ghc hspec-link 0 $ghc_opts -main-is Test.HspecMain Test/HspecMain.hs -o "$verification_dir/bin/HspecMain" -dynamic-too \
+    -odir "$verification_dir/obj" -hidir "$verification_dir/hi" 2>&1 | tee -a "$state_dir/compile.log"
 verification_phase compile 0 finish
 cp --reflink=auto "$verification_dir/bin/HspecMain" "$state_dir/build/Main"

@@ -9,28 +9,21 @@ import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
 import Application.Helper.RosterWagePrediction
 import Application.Helper.WeekBoundaries (weekdayIndexForDay)
 import Data.Coerce (coerce)
-import Data.List (find, sortOn)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromJust, fromMaybe, isNothing)
+import Data.Maybe (fromJust)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
 import qualified Data.Time.Calendar as Calendar
-import Data.Time.Clock (UTCTime (..), addUTCTime, getCurrentTime,
-                        secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support
 import Web.RosterWeeks.DateRange (RosterWindowLane (..), RosterWindowScope (..),
                                   rosterWindowScopeForAnchor)
 import Web.RosterWeeks.DirectReadModel
-import Web.RosterWeeks.Filters
 import Web.RosterWeeks.RenderData
 import Web.RosterWeeks.StaffOptions (buildRosterStaffOptionStates,
                                      rosterAssignmentOptionStatesFor)

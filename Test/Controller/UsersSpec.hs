@@ -10,20 +10,11 @@ import Application.Helper.FrontendContract.Surface.Roster.Resource (rosterGroupS
                                                                     rosterSlotsContentResource,
                                                                     rosterWeekResource)
 import Application.Helper.FrontendContract.Surface.Timesheets.Resource (timesheetWeekResource)
-import Application.Helper.SurfaceResource
 import Application.Helper.VenueBootstrap (defaultVenueBootstrapTimezone)
-import Config
-import Data.Aeson (Value (Null))
-import qualified Data.ByteString.Char8 as ByteString
 import qualified Data.Set as Set
-import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.ModelSupport (inputValue)
-import IHP.Prelude
 import IHP.Test.Mocking
 import qualified Network.HTTP.Types as HTTP
 import Network.HTTP.Types.Status
@@ -32,7 +23,6 @@ import Test.Hspec
 import Test.Support
 import Web.Controller.Users ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 import Web.Users.Mutations (acceptedVenueInvitationTouchedResources,
                             acceptedVenueInvitationTouchedResourcesForScopes)

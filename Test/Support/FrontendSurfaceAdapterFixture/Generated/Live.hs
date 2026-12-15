@@ -23,7 +23,6 @@ import Application.Helper.FrontendContract.Surface.Values (noSurfaceFields,
                                                            surfaceNullableField,
                                                            surfaceOptionalField,
                                                            (&:))
-import Data.Time (Day)
 import qualified Data.UUID as UUID
 import IHP.Prelude
 import qualified Test.Support.FrontendSurfaceAdapterFixture as Family

@@ -5,7 +5,6 @@ import Application.Helper.Export.PayrollWorkbookModel
 import Application.Helper.Export.Types
 import qualified Data.ByteString as ByteString
 import Data.Text.Encoding (encodeUtf8)
-import Data.Time.Calendar (Day, fromGregorian)
 import qualified Data.UUID as UUID
 import qualified Data.UUID.V5 as UUID
 import IHP.Prelude

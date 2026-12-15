@@ -5,8 +5,6 @@ import Application.PayrollReports.Generation
 import Application.PayrollReports.Job
 import Application.PayrollReports.Settings
 import Application.Helper.Export.PayrollWorkbookConfiguration
-import Control.Concurrent.Async (concurrently)
-import Data.Time (fromGregorian)
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking (withContext)

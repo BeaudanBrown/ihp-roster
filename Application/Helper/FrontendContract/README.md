@@ -302,10 +302,7 @@ both retain nominal generated field-name ownership.
 The historical reporting audit uses structural source checks for contract-bound
 vocabulary rather than broad word-based regexes; generated adapter drift,
 publication, compile-failure, and CSS ownership checks protect the same authority
-boundary. `frontend-contract-warnings` discovers the exact reflected registry
-closure, precompiles generated/framework dependencies, then applies curated
-warning errors only to reachable app-owned sources. Generated IHP source warnings
-are not an application authority failure.
+boundary.
 
 Verify current authority and generated ownership with
 `typed-contract-authority-check`, `frontend-check`, `weeder-check`, and

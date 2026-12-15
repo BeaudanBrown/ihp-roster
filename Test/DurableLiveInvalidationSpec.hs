@@ -26,17 +26,13 @@ import Application.Helper.LiveUpdate.Runtime (SurfaceSubscription (..),
 import Application.Helper.SurfaceResource (SurfaceResourceValue,
                                            liveMutationResult)
 import Control.Concurrent (threadDelay)
-import Control.Concurrent.Async (async, cancel, concurrently, waitCatch,
-                                 withAsync)
 import Control.Concurrent.Chan (newChan, readChan, writeChan)
 import Control.Monad (replicateM_)
 import qualified Control.Exception as Exception
 import qualified Data.ByteString as ByteString
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, diffUTCTime)
-import Data.UUID (UUID, nil)
+import Data.UUID (nil)
 import Database.PostgreSQL.Simple (Only (..))
 import qualified Database.PostgreSQL.Simple as PG
 import qualified Database.PostgreSQL.Simple.Notification as PGNotification

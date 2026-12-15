@@ -18,7 +18,6 @@ import Data.Traversable (traverse)
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 
 data SeededAccounts = SeededAccounts
     { admin                  :: !User

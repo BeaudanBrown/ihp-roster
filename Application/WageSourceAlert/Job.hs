@@ -449,7 +449,7 @@ latestDataVicSuccessForYear now year facts =
         |> maximumMaybe
 
 validSuccessBasis :: UTCTime -> Set.Set Integer -> WageSourceFacts -> WageSourceKind -> [(Maybe Integer, Maybe UTCTime)]
-validSuccessBasis now targetYears facts FwcWageSource = [(Nothing, latestFwcSuccess now facts)]
+validSuccessBasis now _ facts FwcWageSource = [(Nothing, latestFwcSuccess now facts)]
 validSuccessBasis now targetYears facts DataVicWageSource =
     [ (Just year, latestDataVicSuccessForYear now year facts)
     | year <- Set.toAscList targetYears

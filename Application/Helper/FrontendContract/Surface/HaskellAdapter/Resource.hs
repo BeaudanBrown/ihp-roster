@@ -80,7 +80,6 @@ renderResourceImports aliases adapters =
         <> renderImportList
             "Application.Helper.FrontendContract.Surface.Values"
             valueImports
-        <> conditionalImport needsDay "import Data.Time (Day)"
         <> conditionalImport needsUuid "import qualified Data.UUID as UUID"
         <> ["import IHP.Prelude"]
         <> [ "import qualified " <> sourceModule <> " as " <> alias
@@ -95,7 +94,6 @@ renderResourceImports aliases adapters =
             <> ["surfaceOptionalField" | any ((== OptionalFieldPresence) . (.fieldPresence) . (.resolvedAdapterFieldIR)) fields]
             <> ["(&:)" | not (null fields)]
     allTypes = concatMap (map (.resolvedAdapterFieldType) . (.renderableAdapterFields)) adapters
-    needsDay = any sourceTypeContainsDay allTypes
     needsUuid = any sourceTypeContainsUuid allTypes
     conditionalImport True line = [line]
     conditionalImport False _   = []

@@ -27,7 +27,6 @@ import Application.Helper.FrontendContract.Surface.HaskellAdapter.Request (gener
                                                                            generateSurfaceIntentAdapterModules,
                                                                            generateSurfaceIntentAuthorityProofModules)
 import Application.Helper.FrontendContract.Surface.HaskellAdapter.Resource (generateSurfaceResourceAdapterModules)
-import Data.Either (lefts)
 import qualified Data.List as List
 import qualified Data.Text as Text
 import IHP.Prelude

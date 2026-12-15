@@ -119,7 +119,7 @@ renderrosterContentLiveFragmentWithSwap maybeSwapOob gridModel =
         }
 
 renderRosterLayout :: (?context :: ControllerContext) => RosterGridRenderModel -> Html
-renderRosterLayout gridModel@RosterGridRenderModel { gridRosterWeek, gridRosterDays, gridWindowScope, gridRosterCalendarRevision, gridRosterGroups, gridCurrentRosterGroup, gridPanelStaff, gridTemplateLibrary, gridNotificationPanelData, gridStaffSelfServicePanel, gridRenderIndexes, gridViewMode } =
+renderRosterLayout gridModel@RosterGridRenderModel { gridRosterWeek, gridRosterDays, gridWindowScope, gridRosterGroups, gridCurrentRosterGroup, gridPanelStaff, gridTemplateLibrary, gridNotificationPanelData, gridStaffSelfServicePanel, gridRenderIndexes, gridViewMode } =
     let rosterSurfaceScope = RosterWeekScopeValue
             { rosterWeekVenueId = unpackId gridWindowScope.rosterWindowVenueId
             , rosterWeekGroupId = gridWindowScope.rosterWindowRosterGroupId
@@ -239,9 +239,8 @@ renderrosterGridFrameLiveFragment =
     renderrosterGridFrameLiveFragmentWithSwap Nothing
 
 renderrosterGridFrameLiveFragmentWithSwap :: (?context :: ControllerContext) => Maybe Text -> RosterGridRenderModel -> Html
-renderrosterGridFrameLiveFragmentWithSwap maybeSwapOob gridModel@RosterGridRenderModel { gridRosterWeek, gridRosterDays, gridWeekStartDate, gridSlotNames, gridViewCapabilities, gridRosterLayoutMode, gridRosterEndTimesEnabled, gridRosterPayDisplayMode, gridShowRosterWarnings, gridViewMode, gridAllSlots } =
-    let slotColumnsAreEditable = gridViewCapabilities.canManageRosterColumns
-        rosterIsHiddenDraft = isNothing gridRosterWeek
+renderrosterGridFrameLiveFragmentWithSwap maybeSwapOob gridModel@RosterGridRenderModel { gridRosterWeek, gridRosterDays, gridWeekStartDate, gridSlotNames, gridRosterLayoutMode, gridRosterEndTimesEnabled, gridRosterPayDisplayMode, gridShowRosterWarnings, gridViewMode, gridAllSlots } =
+    let rosterIsHiddenDraft = isNothing gridRosterWeek
         timelineRosterDay = case gridViewMode of
             RosterDayTimelineGridView dayOffset ->
                 let selectedDate = Calendar.addDays (toInteger dayOffset) gridWeekStartDate
@@ -612,7 +611,7 @@ renderRosterDaySectionFragmentWithSwap :: (?context :: ControllerContext) => May
 renderRosterDaySectionFragmentWithSwap maybeSwapOob dayModel@RosterDayRenderModel { dayRosterLayoutMode } rosterDay
     | rosterLayoutModeIsDayColumns dayRosterLayoutMode =
         renderRosterDayColumnWithSwap maybeSwapOob dayModel rosterDay
-renderRosterDaySectionFragmentWithSwap maybeSwapOob dayModel@RosterDayRenderModel { dayIsEditable, dayAllSlots, dayRenderIndexes } rosterDay =
+renderRosterDaySectionFragmentWithSwap maybeSwapOob dayModel@RosterDayRenderModel { dayAllSlots, dayRenderIndexes } rosterDay =
     profileHtmlComponentWithCounters "render.roster.day_section_component"
         [ ("render.roster.day_section", 1)
         , ("render.roster.row", length dayRows)
@@ -730,7 +729,6 @@ renderRosterDayColumnWithSwap maybeSwapOob dayModel@RosterDayRenderModel { dayIs
     let daySlots = filter (\s -> s.rosterDayId == coerce (get #id rosterDay)) dayAllSlots
         dayRows = Map.findWithDefault (rowsForDay rosterDay daySlots) (coerce (get #id rosterDay)) dayRenderIndexes.rosterDayRowsByDayId
         rowCount = length dayRows
-        lastRowIndex = lastRowIndexForRows dayRows
         date = rosterDay.operationalDate
         dayIndex = rosterDayIndex dayWeekStartDate rosterDay
         timingOutcome slot = Map.findWithDefault (Left (RosterShiftTimingInvalid BoundaryShiftShapeInvalid)) (unpackId slot.id) dayModel.dayRenderIndexes.rosterTimingBySlotId

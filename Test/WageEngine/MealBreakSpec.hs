@@ -5,9 +5,6 @@ import qualified Application.VenueTime.Seconds as Seconds
 import Application.WageEngine
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
-import Data.Time.Calendar (Day, fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import IHP.Prelude
 import Test.Hspec
 import Test.QuickCheck (NonNegative (..), Positive (..), property)
@@ -445,7 +442,7 @@ additionSource = \case
 propBreakDeductionConservation :: Positive Integer -> NonNegative Integer -> Positive Integer -> Bool
 propBreakDeductionConservation (Positive durationSeed) (NonNegative breakStartSeed) (Positive breakDurationSeed) =
     case (shiftSegments, breakInterval) of
-        (Right segments, Right mealBreak) ->
+        (Right _, Right _) ->
             case calculateTimesheetPay input of
                 Right calculation ->
                     paidSeconds calculation == expectedPaidSeconds

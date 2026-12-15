@@ -3,9 +3,7 @@ module Test.XeroReferenceSyncJobSpec where
 import Application.Async.Queue
 import Application.Job.App ()
 import Config
-import IHP.FrameworkConfig (withFrameworkConfig)
 import qualified IHP.Job.Queue as JobQueue
-import IHP.Job.Types (staleJobTimeout)
 import Application.Helper.Xero
 import Application.Xero.Admin.ReferenceData (completeXeroReferenceSyncRun,
                                              completeXeroStaffReferenceDataSync,
@@ -21,7 +19,6 @@ import Application.Xero.ReferenceTrust.ReadModel (XeroReferenceTrustState (..))
 import Application.Xero.ReferenceTrust.Service
 import qualified Control.Exception as Exception
 import Control.Monad (void)
-import Control.Concurrent.Async (withAsync, wait, cancel)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import System.Timeout (timeout)
 import qualified Data.Aeson as Aeson
@@ -30,12 +27,8 @@ import Data.Either (isLeft)
 import Data.IORef
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, diffUTCTime, getCurrentTime,
-                        secondsToDiffTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

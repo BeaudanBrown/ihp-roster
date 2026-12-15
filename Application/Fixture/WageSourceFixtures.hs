@@ -8,10 +8,8 @@ import Application.Helper.TimesheetPayLedger (persistApprovedTimesheetPayCalcula
 import Application.VenueTime.Model (decodeTimesheetTiming,
                                     timesheetTimingWorkedOn)
 import Control.Monad (void)
-import Data.Time.Calendar (Day, fromGregorian, toGregorian)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 
 ensureFreshWageSourceFacts :: (?modelContext :: ModelContext) => Day -> IO ()
 ensureFreshWageSourceFacts workedOn = do

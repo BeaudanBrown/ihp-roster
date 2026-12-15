@@ -14,8 +14,6 @@ import Application.VenueTime (RepeatedTimeOccurrence (FirstOccurrence))
 import Application.VenueTime.Model (resolveBoundaryInstant)
 import Data.Either (fromRight, isRight)
 import qualified Data.Map.Strict as Map
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types hiding (createRosterTemplate)
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

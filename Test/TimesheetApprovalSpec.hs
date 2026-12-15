@@ -11,7 +11,6 @@ import Application.TimesheetApproval
 import Application.VenueTime.Model (decodeTimesheetTiming)
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar)
 import Control.Monad (void)
-import Control.Concurrent.Async (concurrently, wait, withAsync)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Text as Text
@@ -19,7 +18,6 @@ import Data.Time.Calendar (addDays, fromGregorian)
 import Data.Time.Clock (addUTCTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport (sqlQuery)
 import IHP.Test.Mocking
 import qualified System.Timeout as Timeout
 import Test.Hspec

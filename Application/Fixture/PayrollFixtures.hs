@@ -11,16 +11,9 @@ import Application.Helper.RosterGroups (ensureVenueRosterDefaults,
 import Application.Helper.VenueBootstrap (provisionVenueUser)
 import Application.VenueTime (melbourneTimeZoneName)
 import Application.VenueTime.Model
-import Config
 import Control.Exception (bracket)
-import Data.Time.Calendar (Day, DayOfWeek (..), addDays, dayOfWeek,
-                           fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport (sqlExecDiscardResult)
-import IHP.Prelude
 
 data CanonicalPayrollFixture = CanonicalPayrollFixture
     { venue        :: !Venue

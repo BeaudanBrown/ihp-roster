@@ -6,9 +6,7 @@ import Application.PublicHolidays.Override (verifiedVic2026Holidays)
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Char8 as BS
-import Data.IORef
 import Data.Either (isLeft)
-import Data.Time.Calendar (fromGregorian)
 import qualified Network.HTTP.Client as HTTP
 import Test.Hspec
 

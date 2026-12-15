@@ -12,7 +12,6 @@ module Application.Helper.FrontendContract.Contracts
 import Application.Helper.FrontendContract.IR (frontendContractIR)
 import Application.Helper.FrontendContract.Registry (validateRegisteredFrontendContract)
 import Application.Helper.FrontendContract.TypeScript (renderFrontendContractTypeScript)
-import Control.Exception (Exception)
 import qualified Control.Exception as Exception
 import qualified Data.Text as Text
 import IHP.Prelude

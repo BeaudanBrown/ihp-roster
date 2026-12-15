@@ -5,7 +5,6 @@ import Application.Helper.FrontendContract.Surface.Timesheets.Resource (timeshee
 import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
                                         syncStaffRosterGroupAssignments)
 import Application.Helper.SurfaceResource
-import Application.Helper.UserPreferences
 import Application.VenueTime (RepeatedTimeOccurrence (..))
 import Application.VenueTime.Model (noShiftCopyOccurrenceSelections,
                                     rosterSlotElapsedSeconds,
@@ -14,37 +13,26 @@ import Application.VenueTime.Model (noShiftCopyOccurrenceSelections,
                                     storedInstantLocalTime,
                                     storedInstantOccurrence)
 import qualified Application.VenueTime.Seconds as Seconds
-import Config
 import qualified Control.Exception as Exception
 import qualified Data.ByteString.Char8 as ByteString
 import Data.Coerce (coerce)
-import Data.List (sortOn)
 import Data.Maybe (fromJust)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
-import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.ModelSupport (inputValue, sqlExecDiscardResult)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai
 import Test.Hspec
 import Test.Support
-import Web.Controller.RosterWeeks ()
-import Web.FrontController ()
 import Web.RosterWeeks.DateRange (RosterWindowScope (..), fetchRosterWindow,
                                   projectedRosterDayId,
                                   rosterWindowScopeForAnchor,
                                   rosterWindowTarget)
 import Web.RosterWeeks.Dom (rosterContentFragmentId, rosterDayColumnsFragmentId,
-                            rosterDaySectionDomId, rosterGridFrameFragmentId,
+                            rosterGridFrameFragmentId,
                             rosterRowDomIdText, rosterStaffPanelFragmentId)
 import Web.RosterWeeks.Mutations (rosterDayTouchedResources,
                                   rosterSlotMutationTouchedResources,
@@ -62,7 +50,6 @@ import Web.RosterWeeks.ShiftWorkflow (RosterShiftDialogSubmission (..),
                                       applyValidatedRosterShift,
                                       editRosterShift,
                                       validateRosterShiftDialogSubmission)
-import Web.Routes
 import Web.Timesheets.Projection (fetchTimesheetRosterPrefillForRosterSlot)
 import Web.Types
 import Web.View.RosterWeeks.ShiftDialog (RosterShiftDialogValues (..),
@@ -310,7 +297,7 @@ tests = aroundAll withDatabaseTestContext do
                 venue <- createVenueWithConfig "Venue A"
                 manager <- createUserRecord "roster-manager-public-holidays@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
-                venueConfig <- query @VenueConfig |> filterWhere (#venueId, unpackId venue.id) |> fetchOne
+                _ <- query @VenueConfig |> filterWhere (#venueId, unpackId venue.id) |> fetchOne
                 let weekStartDate = testAnchorForOffset 0
                 rosterWeek <- createRosterWeekRecord venue 0 False
                 _ <- createRosterDayRecord rosterWeek 0
@@ -484,7 +471,7 @@ tests = aroundAll withDatabaseTestContext do
                 venue <- createVenueWithConfig "Venue A"
                 manager <- createUserRecord "roster-manager-remove-row-patch@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
-                slotName <- fetchSlotNameRecord venue "Early"
+                _ <- fetchSlotNameRecord venue "Early"
                 rosterWeek <- createRosterWeekRecord venue 0 False
                 rosterDay <- createRosterDayRecord rosterWeek 0
                 rosterDayWithRows <- updateRecord (rosterDay |> set #rowCount 3)
@@ -3507,7 +3494,7 @@ tests = aroundAll withDatabaseTestContext do
                 venue <- createVenueWithConfig "Venue A"
                 manager <- createUserRecord "roster-manager-copy-self-htmx@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
-                originalWeek <- createRosterWeekRecord venue 0 False
+                _ <- createRosterWeekRecord venue 0 False
 
                 response <- withUserAndCurrentVenue manager venue.id do
                     withRequestHeaders [("HX-Request", "true")] do

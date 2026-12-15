@@ -9,8 +9,6 @@ import Application.PublicHolidays.Override (verifiedVic2026Holidays, verifiedVic
 import Application.Script.PublicHolidayCutover (requireCutoverDatabase)
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (addUTCTime)
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

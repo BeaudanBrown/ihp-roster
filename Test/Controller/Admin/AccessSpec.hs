@@ -1,37 +1,15 @@
 module Test.Controller.Admin.AccessSpec where
 
-import Application.Helper.LiveUpdate
-import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
-                                        fetchActiveRosterGroupSlotNames)
-import Application.Helper.Xero
-import Config
-import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.Key as AesonKey
-import qualified Data.Aeson.KeyMap as AesonKeyMap
-import qualified Data.Aeson.Types as AesonTypes
-import qualified Data.ByteString.Lazy.Char8 as LByteString
-import qualified Data.IORef as IORef
+import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults)
 import qualified Data.List as List
-import Data.Scientific (Scientific)
-import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (NominalDiffTime, addUTCTime, diffUTCTime,
-                        getCurrentTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
-import IHP.Prelude
 import IHP.Hspec
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai (responseHeaders)
 import Test.Hspec
 import Test.Support
-import qualified Test.XeroMock as XeroMock
-import Web.Controller.Admin ()
-import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 tests :: Spec

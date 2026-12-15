@@ -2,13 +2,11 @@ module Test.ContextLifecycleSpec where
 
 import Control.Concurrent (forkFinally, newEmptyMVar, putMVar, readMVar,
                            takeMVar, threadDelay, throwTo)
-import Control.Exception (AsyncException (ThreadKilled), IOException, bracket,
+import Control.Exception (AsyncException (ThreadKilled), bracket,
                           try)
-import Data.IORef (newIORef, readIORef, writeIORef)
 import IHP.ModelSupport (unsafeSqlQueryScalar, unsafeSqlQuerySingleRow)
 import IHP.Prelude
 import IHP.Test.Mocking (withContext)
-import System.IO.Error (ioeGetErrorString)
 import System.Timeout (timeout)
 import Test.Hspec
 import Test.Support

@@ -1,9 +1,8 @@
 module Test.Controller.Exports.WorkbookConfigurationsSpec where
 
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay, tryPutMVar)
-import Control.Concurrent.Async (wait, withAsync)
 import Control.Exception (bracket_, finally)
-import Control.Monad (forM_, void)
+import Control.Monad (void)
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
@@ -16,9 +15,6 @@ import Test.Hspec
 
 import Test.Support
 import Test.Support.XeroAdmin (createActiveXeroConnection, createXeroEarningsRateRecord)
-import Web.Controller.Exports ()
-import Web.Controller.Support ()
-import Web.FrontController ()
 import Web.Types
 
 -- Characterize the public request seam before moving its coordination.

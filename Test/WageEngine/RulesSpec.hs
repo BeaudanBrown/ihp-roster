@@ -1,10 +1,7 @@
 module Test.WageEngine.RulesSpec where
 
-import Application.VenueTime
 import Application.WageEngine
 import qualified Data.Set as Set
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import IHP.Prelude
 import Test.Hspec
 import Test.WageEngine.Fixture

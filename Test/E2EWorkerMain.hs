@@ -7,12 +7,9 @@ import qualified Control.Concurrent.Async as Async
 import Control.Monad (void)
 import Control.Monad.Trans.Resource (allocate)
 import qualified Data.HashMap.Strict as HashMap
-import Data.IORef (readIORef)
 import qualified Data.Set as Set
 import IHP.Job.Runner
-import IHP.Job.Types (JobWorker (..))
 import qualified IHP.PGListener as PGListener
-import IHP.ScriptSupport
 import qualified System.Environment as Env
 import System.Exit (die)
 import Test.E2EXero (seedXeroFixture, withE2EXero)

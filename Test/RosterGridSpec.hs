@@ -1,8 +1,6 @@
 module Test.RosterGridSpec where
 
 import Application.VenueTime.Model (decodeRosterShiftTiming)
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude (newRecord, unpackId)

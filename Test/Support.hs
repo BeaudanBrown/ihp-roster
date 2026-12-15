@@ -25,32 +25,21 @@ import Application.VenueTime (RepeatedTimeOccurrence (FirstOccurrence),
 import Application.VenueTime.Model
 import qualified Application.VenueTime.Seconds as Seconds
 import Config
-import Control.Applicative ((<|>))
 import Control.Exception (bracket)
 import Control.Monad (void)
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as ByteString
-import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import qualified Data.Map.Strict as Map
 import Data.Scientific (Scientific)
 import qualified Data.Serialize as Serialize
 import qualified Data.Text as Text
-import Data.Time.Calendar (Day, addDays, diffDays, fromGregorian)
-import Data.Time.Clock (UTCTime, addUTCTime, diffUTCTime, getCurrentTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.Vault.Lazy as Vault
 import Database.PostgreSQL.Simple.Types (Binary (Binary))
 import Generated.Types
 import GHC.Clock (getMonotonicTimeNSec)
-import IHP.Controller.Session (sessionVaultKey)
 import IHP.ControllerPrelude
-import IHP.ControllerSupport (ControllerContext, Respond)
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import qualified IHP.Log as Log
 import qualified IHP.LoginSupport.Helper.Controller as LoginSupport
-import IHP.ModelSupport (sqlExecDiscardResult)
-import IHP.Prelude
 import qualified IHP.Prelude as Prelude
 import IHP.Server (initMiddlewareStack)
 import IHP.Test.Mocking

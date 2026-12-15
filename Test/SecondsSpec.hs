@@ -1,8 +1,6 @@
 module Test.SecondsSpec where
 
 import qualified Application.VenueTime.Seconds as Seconds
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime)
 import IHP.Prelude
 import Test.Hspec
 

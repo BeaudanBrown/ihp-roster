@@ -27,8 +27,7 @@ import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceMount
 import qualified Application.Helper.FrontendContract.Surface.Support.Live as SupportLive
 import qualified Application.Helper.FrontendContract.Surface.Timesheets as Timesheets
 import qualified Application.Helper.FrontendContract.Surface.Timesheets.Live as TimesheetsLive
-import Application.Helper.FrontendContract.Surface.Values (SurfaceFields,
-                                                           noSurfaceFields,
+import Application.Helper.FrontendContract.Surface.Values (noSurfaceFields,
                                                            surfaceField, (&:))
 import Application.Helper.FrontendContract.Wire.Json (validateContractMarkerValue,
                                                       validateSurfaceFragmentKeyValue,
@@ -48,7 +47,6 @@ import qualified Data.ByteString.Lazy as LBS
 import Data.Either (isLeft, isRight)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
 import qualified Data.UUID as UUID
 import IHP.Prelude
 import qualified Network.Wai as Wai

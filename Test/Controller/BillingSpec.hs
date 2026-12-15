@@ -20,9 +20,7 @@ import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (FrameworkConfig (..), withFrameworkConfig)
 import IHP.Job.Queue.Result (jobDidFail)
-import IHP.Job.Types (JobStatus (JobStatusFailed))
 import qualified IHP.Log as Log
 import IHP.Hspec
 import IHP.Test.Mocking
@@ -35,7 +33,6 @@ import Test.Support
 import Web.Billing.Mutations (startOrResumeBillingCheckoutMutation)
 import Web.Controller.Billing ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 startOrResumeCheckout :: (?modelContext :: ModelContext) => StripeClient -> StripeConfig -> Venue -> User -> (Id BillingCheckoutAttempt -> Text) -> (Id BillingCheckoutAttempt -> Text) -> IO CheckoutStartResult

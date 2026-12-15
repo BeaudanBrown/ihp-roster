@@ -11,7 +11,6 @@ import Data.Either (isLeft, isRight)
 import qualified Data.List as List
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
-import Data.Time.Calendar (fromGregorian)
 import qualified Data.Vector as Vector
 import IHP.Prelude
 import Network.HTTP.Simple (getResponseStatusCode, httpLBS)

@@ -369,7 +369,7 @@ renderRequestImports renderer aliases adapters =
             )
         <> conditionalImports hasOperationLocal
             ["import qualified Application.Helper.FrontendContract.Surface.ContractIR as SurfaceIR"]
-        <> conditionalImports hasOperationLocal
+        <> conditionalImports (any isOperationLocal nonEmptyBuilderAdapters)
             ( renderImportList
                 "Application.Helper.FrontendContract.Surface.DSL"
                 ["FieldSpec (..)", "WireType (..)"]
@@ -377,9 +377,8 @@ renderRequestImports renderer aliases adapters =
         <> renderImportList
             "Application.Helper.FrontendContract.Surface.Values"
             valueImports
-        <> conditionalImports needsDay ["import Data.Time (Day)"]
         <> conditionalImports needsUuid ["import qualified Data.UUID as UUID"]
-        <> ["import IHP.Prelude"]
+        <> conditionalImports (hasParser || hasWholeSurface || not (null nonEmptyBuilderAdapters)) ["import IHP.Prelude"]
         <> conditionalImports hasParser ["import Network.Wai (Request)"]
         <> [ "import qualified " <> sourceModule <> " as " <> alias
            | (sourceModule, alias) <- Map.toAscList usedAliases
@@ -426,7 +425,6 @@ renderRequestImports renderer aliases adapters =
             )
             <> ["(&:)" | any ((> 1) . length . (.renderableAdapterFields)) nonEmptyBuilderAdapters]
     builderTypes = concatMap (map (.resolvedAdapterFieldType) . (.renderableAdapterFields)) builderAdapters
-    needsDay = any sourceTypeContainsDay builderTypes
     needsUuid = any sourceTypeContainsUuid builderTypes
     -- Operation-local tokens name their compact owner through the nominal
     -- family association, so that family import remains required.

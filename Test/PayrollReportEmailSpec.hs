@@ -11,7 +11,6 @@ import qualified Data.Aeson as Aeson
 import Data.Either (isLeft)
 import Data.IORef
 import qualified Data.Text as Text
-import Data.Time (fromGregorian)
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking (withContext)

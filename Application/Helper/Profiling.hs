@@ -64,7 +64,7 @@ profilingMiddleware app request respond = do
     profileRef <- newIORef maybeProfile
     let request' = request { Wai.vault = Vault.insert requestProfileVaultKey profileRef request.vault }
     app request' \response -> do
-        finalizedResponse <- finalizeResponseProfileHeaders request' profileRef response
+        finalizedResponse <- finalizeResponseProfileHeaders profileRef response
         respond finalizedResponse
 
 profileActionSpan :: (?context :: ControllerContext) => Text -> IO a -> IO a
@@ -115,7 +115,7 @@ respondHtmlProfiled html =
         case maybeProfile of
             Nothing -> respondHtml html
             Just profile -> do
-                (htmlBytes, byteCount) <-
+                htmlBytes <-
                     withTelemetrySpanAttributes "render.respond_html" [("bepis.profile.diagnostic", toAttribute True)] do
                         startedAtNs <- getMonotonicTimeNSec
                         let !htmlBytes = Markup.renderMarkup html
@@ -129,7 +129,7 @@ respondHtmlProfiled html =
                                 , durationMs = durationBetweenMs startedAtNs completedAtNs
                                 , detail = Nothing
                                 }
-                        pure (htmlBytes, byteCount)
+                        pure htmlBytes
                 respondWith $
                     responseLBS
                         status200
@@ -208,20 +208,20 @@ currentRequestProfileFromVault request =
         Nothing  -> pure Nothing
         Just ref -> readIORef ref
 
-finalizeResponseProfileHeaders :: Request -> IORef (Maybe RequestProfile) -> Response -> IO Response
-finalizeResponseProfileHeaders request profileRef response = do
+finalizeResponseProfileHeaders :: IORef (Maybe RequestProfile) -> Response -> IO Response
+finalizeResponseProfileHeaders profileRef response = do
     maybeProfile <- readIORef profileRef
     case maybeProfile of
         Nothing -> pure response
         Just profile -> do
-            maybeHeaders <- finalizeRequestProfile request profile
+            maybeHeaders <- finalizeRequestProfile profile
             pure case maybeHeaders of
                 Nothing -> response
                 Just headers ->
                     Wai.mapResponseHeaders (headers <>) response
 
-finalizeRequestProfile :: Request -> RequestProfile -> IO (Maybe [Header])
-finalizeRequestProfile request profile = do
+finalizeRequestProfile :: RequestProfile -> IO (Maybe [Header])
+finalizeRequestProfile profile = do
     wasEmitted <- readIORef profile.emittedRef
     if wasEmitted
         then pure Nothing

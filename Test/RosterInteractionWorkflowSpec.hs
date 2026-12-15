@@ -3,10 +3,6 @@ module Test.RosterInteractionWorkflowSpec where
 import Application.RosterShiftAssignment
 import Application.VenueTime.Model
 import Data.Either (isLeft)
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay (..))
-import Data.UUID (UUID)
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ModelSupport (newRecord, unpackId)

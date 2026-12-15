@@ -16,12 +16,8 @@ import qualified Data.Aeson.Types as AesonTypes
 import Data.Either (isLeft)
 import Data.IORef
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (withFrameworkConfig)
-import IHP.Job.Types (JobStatus (JobStatusSucceeded))
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

@@ -4,7 +4,6 @@ import Application.Fixture.PayrollFixtures
 import Application.Helper.Export
 import Application.WageEngine (AwardClassification (..))
 import qualified "zip-archive" Codec.Archive.Zip as Zip
-import Config
 import Control.Exception (bracket_)
 import Control.Monad (void)
 import qualified Data.Aeson as Aeson
@@ -17,17 +16,9 @@ import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import qualified Data.Text.IO as Text
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, getCurrentTime,
-                        secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.ModelSupport (unsafeSqlExecDiscardResult)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Header (hContentDisposition)
 import Network.HTTP.Types.Status (status200, status500)

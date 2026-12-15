@@ -8,7 +8,7 @@ import Application.Helper.VenueInvitation (venueInvitationUrl)
 import Application.InvitationDelivery.Enqueue (enqueueVenueInvitationEmail)
 import Application.InvitationDelivery.Types (venueInvitationMailKind)
 import Config (config)
-import Control.Exception (SomeException, try)
+import Control.Exception (try)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as AesonKey
 import qualified Data.Aeson.Types as AesonTypes
@@ -16,9 +16,6 @@ import Data.Either (isLeft)
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (withFrameworkConfig)
-import IHP.Job.Types
-import IHP.Prelude
 import IHP.Test.Mocking (withContext)
 import Test.Hspec
 import Test.Support

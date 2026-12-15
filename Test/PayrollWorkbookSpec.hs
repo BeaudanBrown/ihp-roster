@@ -13,7 +13,6 @@ import Data.Either (isRight)
 import Data.Ratio ((%))
 import qualified Data.Text as Text
 import Data.Text.Encoding (decodeUtf8)
-import Data.Time.Calendar (Day, fromGregorian)
 import IHP.Prelude
 import System.Directory (createDirectoryIfMissing, getTemporaryDirectory,
                          removeFile)
@@ -61,7 +60,7 @@ tests = do
             payrollWorkbookColor "blue" `shouldBe` Left "Workbook colours must be six-digit RGB or eight-digit ARGB hexadecimal values."
 
         it "publishes deterministic normalized facts as a typed Data worksheet" do
-            let (day, factModel) = oneHourFactModel
+            let (_, factModel) = oneHourFactModel
             workbook <- expectRight (payrollWorkbookFromDefinition defaultPayrollWorkbookDefinition 1 factModel)
             map (.name) workbook.sheets
                 `shouldBe`

@@ -1,14 +1,12 @@
 module Test.BillingPersistenceSpec where
 
-import Control.Exception (SomeException, try)
+import Control.Exception (try)
 import Data.Either (isLeft)
 import qualified Data.Text as Text
-import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import qualified Database.PostgreSQL.Simple as PG
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport (sqlQuery, unpackId)
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

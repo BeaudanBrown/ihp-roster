@@ -4,7 +4,6 @@ import Application.Helper.FrontendContract.OrderedRange.Runtime
 import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue (..))
 import qualified Application.Helper.FrontendContract.Surface.Profile.Action as ProfileAction
 import Application.Helper.StaffShiftPreferences
-import Config
 import Control.Exception (evaluate)
 import qualified Data.Text as Text
 import IHP.Prelude

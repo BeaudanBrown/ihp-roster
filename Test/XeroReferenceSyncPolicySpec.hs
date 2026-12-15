@@ -6,8 +6,6 @@ import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar, threadDelay)
 import Control.Monad (replicateM, void)
 import qualified Data.Aeson as Aeson
 import Data.IORef
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import IHP.Prelude
 import Test.Hspec
 

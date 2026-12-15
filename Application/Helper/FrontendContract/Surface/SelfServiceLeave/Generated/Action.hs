@@ -40,7 +40,6 @@ import Application.Helper.FrontendContract.Surface.Values (ActionFieldSpecs,
                                                            noActionFields,
                                                            noSurfaceFields,
                                                            surfaceField, (&:))
-import Data.Time (Day)
 import IHP.Prelude
 import Network.Wai (Request)
 

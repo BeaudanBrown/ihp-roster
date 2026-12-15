@@ -661,7 +661,7 @@ renderVisibleRosterFragment snapshot fragment = do
                     let renderIndexes = buildRosterRenderIndexes rosterDays visibleSlots staffMembers facts.baseShiftTypes slotConflicts
                     pure (renderRequestedRowFragment (hasManagementMode && not rosterWeek.windowIsPublished) weekStartDate scope.rosterWindowCalendarRevision facts.baseOrderedSlotDefinitions assignmentFilters staffMembers facts.baseShiftTypes renderIndexes rosterLayoutMode venueConfig.rosterEndTimesEnabled (rosterDayUuid, rowIndex))
                 RosterProjectionDaySection rosterDayUuid -> do
-                    facts@RosterBaseFacts { baseRosterDays = rosterDays, baseVisibleSlots = visibleSlots, baseStaffMembers = staffMembers, basePanelStaff = panelStaffMembers } <-
+                    facts@RosterBaseFacts { baseRosterDays = rosterDays, baseVisibleSlots = visibleSlots, baseStaffMembers = staffMembers } <-
                         if rosterWeek.windowIsPublished
                             then fetchPublishedRosterDayFactsForAuthorizedScopeDirect snapshot.snapshotAuthorizedScope snapshot.snapshotWindowFacts rosterDayUuid
                             else fetchRosterBaseFactsForAuthorizedWindowDirect snapshot.snapshotAuthorizedScope snapshot.snapshotWindowFacts

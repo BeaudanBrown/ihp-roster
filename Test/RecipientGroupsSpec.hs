@@ -7,7 +7,6 @@ import Application.PayrollReports.Settings (payrollReportRunIsCurrent)
 import Application.Helper.Export.PayrollWorkbookConfiguration (createStandardPayrollWorkbookConfigurationInCurrentTransaction, SavedPayrollWorkbookConfiguration (..))
 import Application.Helper.ControllerContext (currentVenueMembershipOrNothing, currentVenueSessionKey)
 import Application.EmailDelivery.Group
-import Control.Concurrent.Async (concurrently)
 import Control.Monad (void)
 import Data.Either (isLeft)
 import Data.IORef

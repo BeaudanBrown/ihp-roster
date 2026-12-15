@@ -25,7 +25,6 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString as ByteString
 import qualified Data.ByteString.Lazy as LBS
 import Data.Either (isLeft, isRight)
-import Data.IORef (newIORef, modifyIORef', readIORef)
 import qualified Data.Text as Text
 import GHC.Generics (Generic)
 import IHP.Controller.Response (respondWith)

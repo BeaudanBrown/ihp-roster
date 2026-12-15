@@ -2,19 +2,12 @@ module Test.Controller.RosterWeeks.NavigationSpec where
 
 import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
                                         syncStaffRosterGroupAssignments)
-import Config
 import qualified Data.ByteString.Char8 as ByteString
 import qualified Data.ByteString.Lazy.Char8 as LByteString
-import Data.Maybe (fromJust)
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai
@@ -22,9 +15,6 @@ import Test.Hspec
 import Test.Support
 import Web.Controller.RosterWeeks ()
 import Web.FrontController ()
-import Web.RosterWeeks.Dom (rosterContentFragmentId, rosterDaySectionDomId,
-                            rosterRowDomIdText, rosterStaffPanelFragmentId)
-import Web.Routes
 import Web.Types
 
 tests :: Spec

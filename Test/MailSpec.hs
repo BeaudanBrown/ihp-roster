@@ -3,17 +3,10 @@ module Test.MailSpec where
 import Application.Billing.NotificationKind (BillingNotificationKind (BillingPaymentTrouble, BillingRenewalResumed))
 import Application.Helper.Mail
 import Application.WageSourceAlert.Types
-import Data.Text (isInfixOf)
 import qualified Data.Text.Lazy as LazyText
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Generated.Types
-import IHP.ControllerPrelude (createRecord, getCurrentTime, newRecord, set,
-                              unpackId, (|>))
 import IHP.MailPrelude
-import IHP.Prelude
 import IHP.Test.Mocking
-import Network.Mail.Mime (Address (..))
 import Test.Hspec
 import Test.Support
 import Test.Support.Environment (withEnvironmentVariable)

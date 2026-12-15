@@ -3,7 +3,6 @@ module Test.TimePickerSpec where
 import Application.Error.Runtime (ExternalRuntimeCategory (CheckedConfigurationInvariant),
                                   externalRuntimeExceptionCategory)
 import Application.Helper.View.TimePicker
-import Config
 import Control.Exception (evaluate)
 import qualified Control.Exception as Exception
 import qualified Data.Text as Text

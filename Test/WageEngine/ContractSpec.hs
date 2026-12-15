@@ -7,8 +7,6 @@ import Application.WageEngine.RateBook (lookupValidatedRateWithSource,
 import Application.Xero.PayrollSourceKey (sourceRateSuffix)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import IHP.Prelude
 import Test.Hspec

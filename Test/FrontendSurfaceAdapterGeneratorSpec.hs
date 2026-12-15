@@ -20,11 +20,10 @@ import Data.Either (isRight)
 import qualified Data.List as List
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
-import Data.Time (fromGregorian)
 import qualified Data.UUID as UUID
 import IHP.Prelude
 import qualified System.Directory as Directory
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath (takeDirectory)
 import System.IO (hClose, openTempFile)
 import Test.Hspec
 import qualified Test.Support.FrontendSurfaceAdapterFixture as Fixture

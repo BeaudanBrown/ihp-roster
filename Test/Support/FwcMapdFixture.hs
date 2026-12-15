@@ -6,7 +6,6 @@ import Application.FwcMapd.Payload
 import Application.FwcMapd.Validation
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString.Lazy as LByteString
-import Data.Time.Calendar (fromGregorian)
 import IHP.Prelude
 
 loadFwcMapdFixture :: IO CuratedMapdAwardData

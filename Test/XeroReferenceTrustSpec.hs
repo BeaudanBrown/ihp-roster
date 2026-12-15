@@ -1,8 +1,6 @@
 module Test.XeroReferenceTrustSpec where
 
 import Application.Xero.ReferenceTrust
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
 import IHP.Prelude
 import Test.Hspec
 

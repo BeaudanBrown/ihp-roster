@@ -11,7 +11,6 @@ import Application.PayrollReports.Settings
 import qualified Application.PayrollReports.Settings as Settings
 import Application.RecipientGroups
 import qualified Application.RecipientGroups as Groups
-import Control.Concurrent.Async (concurrently)
 import Data.Either (isLeft, isRight)
 import Data.IORef
 import qualified Data.UUID.V4 as UUID

@@ -4,12 +4,9 @@ import Application.Helper.TimesheetPayLedger (loadApprovedTimesheetPayCalculatio
 import qualified Data.Text as Text
 import Data.Text.Encoding (encodeUtf8)
 import qualified Data.Text.IO as TextIO
-import Data.Time.Calendar (fromGregorian)
 import qualified Database.PostgreSQL.Simple.Types as PGTypes
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport (sqlExecDiscardResult, sqlQuery)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

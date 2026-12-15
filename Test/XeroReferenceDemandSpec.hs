@@ -2,18 +2,13 @@ module Test.XeroReferenceDemandSpec where
 
 import Application.Xero.ReferenceDemand
 import Application.Xero.ReferenceTrust
-import Data.Time.Clock (addUTCTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support
 import qualified Test.Support.XeroTimesheet as Preview
 import Web.FrontController ()
-import Web.Routes
-import Web.Types
 
 tests :: Spec
 tests = aroundAll withDatabaseTestContext do

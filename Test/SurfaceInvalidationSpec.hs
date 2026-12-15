@@ -9,9 +9,7 @@ import Application.Helper.FrontendContract.Surface.Roster.Resource
 import Application.Helper.FrontendContract.Surface.Support.Resource
 import Application.Helper.FrontendContract.Surface.Timesheets.Resource
 import Application.Helper.LiveUpdate.Runtime
-import Application.Helper.SurfaceResource
 import qualified Data.Set as Set
-import Data.Time.Calendar (addDays)
 import Data.UUID (fromWords)
 import IHP.Prelude
 import Test.Hspec

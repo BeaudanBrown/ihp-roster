@@ -8,14 +8,10 @@ import qualified Data.ByteString.Char8 as ByteString
 import qualified Data.ByteString.Lazy.Char8 as LByteString
 import Data.Maybe (fromJust)
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays)
 import qualified Data.UUID as UUID
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
 import IHP.Hspec
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai
@@ -25,7 +21,6 @@ import Test.Support
 import Test.Support.Environment (withEnvironmentVariable)
 import Web.Controller.RosterWeeks ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 -- These tests pin the active roster read-model path at a high level.

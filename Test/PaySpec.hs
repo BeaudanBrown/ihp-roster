@@ -2,10 +2,8 @@ module Test.PaySpec where
 
 import Application.Helper.Pay
 import Application.PayAssignment
-import Data.Time.Calendar (fromGregorian)
 import qualified Data.UUID as UUID
 import Generated.Types
-import IHP.ModelSupport (Id)
 import IHP.ModelSupport.Types (Id' (Id))
 import IHP.Prelude
 import Test.Hspec

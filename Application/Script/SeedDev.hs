@@ -5,8 +5,7 @@ import Application.Fixture.DevFixtures (DevSeedFixture (..),
                                         seedDevelopmentFixtureWithScenarioForWeekAndLeaveMonth)
 import Application.Fixture.Reset (resetDatabase)
 import Application.Fixture.Seed.Scenario
-import Application.Helper.ShiftTypeColours (ShiftTypeColourKeyEnum,
-                                            blankShiftTypeColourKey,
+import Application.Helper.ShiftTypeColours (blankShiftTypeColourKey,
                                             shiftTypeColourKeyCssValue)
 import Application.Helper.TimesheetPayLedger (backfillApprovedTimesheetPayCalculations)
 import Application.Helper.WeekBoundaries (defaultRosterWeekStartsOn,
@@ -17,8 +16,6 @@ import Control.Monad (foldM)
 import qualified Data.List as List
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
-import Data.Time.Calendar (Day, addDays)
-import Data.Time.Clock (getCurrentTime, utctDay)
 import qualified System.Environment as Environment
 import System.Exit (exitSuccess)
 import qualified Text.Read as TextRead

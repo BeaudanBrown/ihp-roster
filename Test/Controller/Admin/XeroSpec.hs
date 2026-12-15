@@ -9,18 +9,12 @@ import Application.Helper.FrontendContract.Surface.Admin.Resource
 import Application.Helper.LiveUpdate
 import Application.Helper.Pay (ensurePayVersionsForTimesheetApproval,
                                lockPayVersionsForApproval)
-import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
-                                        fetchActiveRosterGroupSlotNames)
-import Application.Helper.SurfaceResource
 import Application.Helper.TimesheetPayLedger (backfillApprovedTimesheetPayCalculations)
 import Application.Helper.TimesheetSelection (TimesheetSelectionIdentity (..),
                                               encodeTimesheetSelectionIdentity,
                                               timesheetSelectionIdentity)
 import Application.Helper.Xero
 import qualified Application.Helper.Xero as Xero
-import Application.Helper.XeroAdminTypes (XeroLocalEarningsBucket (..))
-import Application.Helper.XeroTimesheetReadiness (readinessBlockerCodes,
-                                                  validateXeroTimesheetReadiness)
 import Application.PayAssignment
 import Application.VenueTime.Model (decodeTimesheetTiming)
 import Application.Xero.Connection (refreshXeroConnectionAccess)
@@ -33,7 +27,6 @@ import Application.Xero.Timesheets.Prepare (loadXeroTimesheetPreparationView)
 import Config
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.Key as AesonKey
 import qualified Data.Aeson.KeyMap as AesonKeyMap
 import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.ByteString.Lazy.Char8 as LByteString
@@ -43,11 +36,6 @@ import qualified Data.List as List
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (NominalDiffTime, addUTCTime, diffUTCTime,
-                        getCurrentTime)
-import Data.Time.Format (defaultTimeLocale, formatTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.FrameworkConfig
@@ -70,7 +58,6 @@ import Web.Admin.Xero.Mutations (xeroConnectionTouchedResources,
                                  xeroReferenceSyncTouchedResources)
 import Web.Controller.Admin ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 continueSelectedShifts :: ContextParameters WebApplication => Id XeroTimesheetPreparationRun -> IO Response
@@ -1260,7 +1247,7 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                 venue <- createVenueWithConfig "Xero Multiple Defaults Venue"
                 admin <- createUserRecordWithPlatformRole "xero-multiple-defaults@example.com" "staff" (Just SuperAdmin) True
                 _ <- createVenueMembershipRecord venue admin VenueOwner
-                connection <- createSyncableXeroConnection venue admin
+                _ <- createSyncableXeroConnection venue admin
                 let tokenResponse = XeroTokenResponse "new-access-token" "new-refresh-token" 1800 (Just requiredXeroScopesText)
                 let employees = []
                 let earningsRates =
@@ -2136,7 +2123,7 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                         |> set #readinessSnapshotJson (Aeson.object [])
                         |> set #xeroDuplicateCheckJson (Aeson.object [])
                         |> createRecord
-                priorSubmission <-
+                _ <-
                     newRecord @XeroTimesheetSubmission
                         |> set #xeroSubmissionRunId (unpackId priorRun.id)
                         |> set #venueId (unpackId fixture.venue.id)

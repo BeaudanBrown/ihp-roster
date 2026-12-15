@@ -6,22 +6,14 @@ import Application.Helper.FrontendContract.Surface.Profile.Resource (staffLeaveR
 import qualified Application.Helper.FrontendContract.Surface.Roster.Live as RosterLive
 import Application.Helper.LiveUpdate
 import Application.Helper.RosterGroups (ensureVenueDefaultRosterGroup)
-import Application.Helper.SurfaceResource
-import Config
-import Control.Exception.Safe (SomeException, try)
+import Control.Exception.Safe (try)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as AesonKeyMap
 import qualified Data.ByteString.Lazy.Char8 as LByteString
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (UTCTime (..), getCurrentTime, secondsToDiffTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
-import IHP.ModelSupport (inputValue)
-import IHP.Prelude
 import IHP.Hspec
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
@@ -29,11 +21,9 @@ import Network.Wai (Response, responseHeaders, responseStatus)
 import Test.Hspec
 import Test.Support
 import Test.Support.Concurrency (runConcurrentActionsFromBarrier)
-import Web.FrontController ()
 import Web.LeaveRequests.Blackouts (currentVenueCalendarDay)
 import Web.LeaveRequests.Mutations (LeaveReviewDecision (..),
                                     leaveReviewTouchedResources)
-import Web.Routes
 import Web.Types
 import Web.LeaveRequests.Policy (LeavePolicyConflicts (..))
 import Web.View.LeaveRequests.Index (leavePendingCountFragmentId, leaveApprovedCountFragmentId, leaveDeniedCountFragmentId, leaveArchiveCountFragmentId)

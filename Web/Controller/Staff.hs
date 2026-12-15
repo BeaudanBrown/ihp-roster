@@ -281,7 +281,7 @@ instance Controller StaffController where
                     renderStaffEditResponse staff submittedRosterGroupIds selectedShiftPreferences
                 | otherwise -> do
                     maybeSelectedRosterGroupIds <- validateSubmittedRosterGroupIds staff submitted.submittedRosterGroupIds
-                    maybeSubmittedVenueRole <- if canManageStaffPay then validateSubmittedStaffVenueRole staff maybeVenueMembership submitted.submittedVenueRole else pure (Just Nothing)
+                    maybeSubmittedVenueRole <- if canManageStaffPay then validateSubmittedStaffVenueRole maybeVenueMembership submitted.submittedVenueRole else pure (Just Nothing)
                     maybeSubmittedPayRateSelection <- if canManageStaffPay then parseSubmittedStaffPayRateSelectionValue (fromMaybe StaffPayRateDefault submitted.submittedPayRateSelection) else pure (Just emptyStaffPayRateSelection)
                     let maybeSubmittedDefaultAwardLevelId = submittedAwardLevelId <$> maybeSubmittedPayRateSelection
                     let maybeSubmittedImportedXeroPayItemId = submittedImportedXeroPayItemId <$> maybeSubmittedPayRateSelection
@@ -598,9 +598,9 @@ resolveSubmittedRosterGroupIds retainableRosterGroupIds submittedRosterGroupIds 
                 pure Nothing
         else pure (Just resolvedRosterGroupIds)
 
-validateSubmittedStaffVenueRole :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Staff -> Maybe VenueMembership -> Maybe VenueRoleEnum -> IO (Maybe (Maybe VenueRoleEnum))
-validateSubmittedStaffVenueRole _ Nothing _ = pure (Just Nothing)
-validateSubmittedStaffVenueRole staff (Just membership) maybeSubmittedRole =
+validateSubmittedStaffVenueRole :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Maybe VenueMembership -> Maybe VenueRoleEnum -> IO (Maybe (Maybe VenueRoleEnum))
+validateSubmittedStaffVenueRole Nothing _ = pure (Just Nothing)
+validateSubmittedStaffVenueRole (Just membership) maybeSubmittedRole =
     case maybeSubmittedRole of
         Nothing -> do
             setErrorMessage "Choose a valid staff role."

@@ -144,7 +144,6 @@ import Application.Helper.FrontendContract.Surface.Values (ActionFieldSpecs,
                                                            surfaceField,
                                                            surfaceOptionalField,
                                                            (&:))
-import Data.Time (Day)
 import qualified Data.UUID as UUID
 import qualified Generated.Types as Types3
 import IHP.Prelude

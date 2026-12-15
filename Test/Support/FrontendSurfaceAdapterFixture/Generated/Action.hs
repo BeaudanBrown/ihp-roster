@@ -21,7 +21,6 @@ import Application.Helper.FrontendContract.Surface.Values (SurfaceActionFields,
                                                            surfaceNullableField,
                                                            surfaceOptionalField,
                                                            (&:))
-import Data.Time (Day)
 import qualified Data.UUID as UUID
 import IHP.Prelude
 import Network.Wai (Request)

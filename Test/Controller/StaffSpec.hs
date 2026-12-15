@@ -1,6 +1,5 @@
 module Test.Controller.StaffSpec where
 
-import Application.Async.Queue (EnqueueAppJobResult (..))
 import Application.EmailDelivery
 import qualified Application.Helper.FrontendContract.Surface.Admin.Live as AdminLive
 import Application.Helper.FrontendContract.Surface.LeaveRequests.Resource (leaveAvailabilityWarningsResource)
@@ -18,7 +17,6 @@ import Application.Helper.StaffShiftPreferences (encodeShiftPreferenceKey,
                                                  shiftPreferenceEndHourParamName,
                                                  shiftPreferenceStartHourParamName)
 import Application.Helper.LiveUpdate.DurableCodec (DurableResource (..), encodeDurableResource)
-import Application.Helper.SurfaceResource
 import Application.Helper.TimeRules (operationalDayForUtcTime)
 import Application.InvitationDelivery.Enqueue (enqueueVenueInvitationEmail)
 import Config
@@ -29,10 +27,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai
@@ -43,7 +38,6 @@ import Test.Support.EmailDelivery
 import Web.Controller.Staff ()
 import Web.FrontController ()
 import Web.LeaveRequests.Blackouts (currentVenueCalendarDay)
-import Web.Routes
 import Web.Staff.Mutations (staffCreateTouchedResources,
                             staffRosterGroupResources, staffTimesheetResources,
                             staffUpdateTouchedResources)

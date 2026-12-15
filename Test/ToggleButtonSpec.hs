@@ -9,7 +9,6 @@ import Application.Helper.FrontendContract.Surface.Roster (RosterStaffScopeValue
 import qualified Application.Helper.FrontendContract.Surface.Roster as RosterSurface
 import qualified Application.Helper.FrontendContract.Surface.Roster.Action as RosterAction
 import Application.Helper.View.ToggleButton
-import Config
 import qualified Data.Text as Text
 import IHP.HSX.Markup (Html)
 import qualified IHP.HSX.Markup as HtmlRenderer

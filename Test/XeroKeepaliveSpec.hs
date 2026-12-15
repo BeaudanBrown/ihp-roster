@@ -4,22 +4,16 @@ import Application.Async.Queue
 import Application.Helper.Xero
 import Application.Xero.Keepalive
 import Application.Xero.ReferenceSyncJob
-import Config
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.IORef as IORef
 import qualified Data.Text as Text
-import Data.Time.Clock (NominalDiffTime, addUTCTime, getCurrentTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support
 import Web.FrontController ()
-import Web.Routes
-import Web.Types
 
 tests :: Spec
 tests = aroundAll withDatabaseTestContext do
@@ -157,7 +151,7 @@ tests = aroundAll withDatabaseTestContext do
                 assertDurableXeroConnectionPublication "xero.connection.keepalive.reauthorization_required" connection
 
 assertDurableXeroConnectionPublication :: (?modelContext :: ModelContext) => Text -> XeroConnection -> Expectation
-assertDurableXeroConnectionPublication source connection = do
+assertDurableXeroConnectionPublication source _ = do
     [durableEvent] <- query @LiveInvalidationEvent |> filterWhere (#source, source) |> fetch
     [durableResource] <- query @LiveInvalidationEventResource |> filterWhere (#eventId, unpackId durableEvent.id) |> fetch
     durableResource.resourceKey `shouldSatisfy` Text.isPrefixOf "xero-connection:"

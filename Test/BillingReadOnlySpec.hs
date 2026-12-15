@@ -15,7 +15,6 @@ import Web.Controller.LeaveRequests ()
 import Web.Controller.RosterWeeks ()
 import Web.Controller.Timesheets ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 tests :: Spec

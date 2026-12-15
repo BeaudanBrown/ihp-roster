@@ -2,7 +2,6 @@ module Test.StripeContractSpec where
 
 import Application.Billing.Stripe
 import qualified Data.ByteString.Lazy as LByteString
-import Data.Text (Text)
 import IHP.Prelude
 import Test.Hspec
 import Test.StripeMock

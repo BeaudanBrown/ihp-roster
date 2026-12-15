@@ -6,12 +6,8 @@ import qualified Application.VenueTime.Seconds as Seconds
 import Application.WageEngine
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
-import Data.Time.Calendar (Day, fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
-import Data.Time.LocalTime (LocalTime (..), TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.QuickCheck (NonNegative (..), Positive (..), property)

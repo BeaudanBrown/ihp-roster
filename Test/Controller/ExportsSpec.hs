@@ -8,7 +8,6 @@ import Application.Helper.Export.Failure
 import Application.Helper.Export.WorkbookGeneration (generateWorkbookForVenue)
 import Application.Helper.Export.XeroPayItems (fetchWorkbookXeroQuantities)
 import Application.Helper.FrontendContract.Surface.Admin.Resource (adminExportsResource)
-import Application.Helper.SurfaceResource
 import Application.Helper.TimesheetPayLedger (loadApprovedTimesheetPayCalculation)
 import Application.Helper.TimesheetReview
 import Application.Helper.TimesheetSelection
@@ -18,7 +17,6 @@ import Application.VenueTime.Model (BoundaryModelError (BoundaryUnsupportedTimez
                                     TimesheetIntegrityError (TimesheetTimingInvalid))
 import qualified Application.WageEngine as Wage
 import qualified "zip-archive" Codec.Archive.Zip as Zip
-import Config
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString.Base64 as Base64
 import qualified Data.ByteString.Lazy as LBS
@@ -26,16 +24,10 @@ import Data.Either (isLeft, isRight)
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
-import Data.Time.Calendar (Day, fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
-import Data.Time.LocalTime (LocalTime (..), TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
 import IHP.HSX.Markup (renderMarkupLazyText)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Header (hContentDisposition, hContentType)
 import Network.HTTP.Types.Status
@@ -45,7 +37,6 @@ import Test.Support
 import Web.Controller.Exports ()
 import Web.Exports.Mutations (exportJobTouchedResources)
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 import Web.View.Admin.ExportFailure (BlockedExportRequest (..),
                                      exportFailureDialog)

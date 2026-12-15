@@ -3,7 +3,6 @@ module Test.XeroCandidateFilterSpec where
 import Application.Helper.FrontendContract.XeroCandidateFilter.Runtime
 import Application.Helper.Xero (XeroEarningsRateRef (..))
 import Application.Xero.Admin.ImportedPayItems (XeroImportedPayItemCandidate (..))
-import Config
 import Control.Exception (evaluate)
 import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text

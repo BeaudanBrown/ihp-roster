@@ -2,7 +2,6 @@
 
 module Test.Controller.VenueAccessSpec where
 
-import Application.Async.Queue (EnqueueAppJobResult (EnqueuedAppJob))
 import Application.EmailDelivery
 import Application.FwcMapd.Job (fwcMapdRefreshJobDedupeKey,
                                 fwcMapdRefreshJobKind)
@@ -15,23 +14,15 @@ import qualified Application.Helper.FrontendContract.Surface.Profile.Live as Pro
 import qualified Application.Helper.FrontendContract.Surface.Roster.Live as RosterLive
 import qualified Application.Helper.FrontendContract.Surface.Support.Live as SupportLive
 import qualified Application.Helper.FrontendContract.Surface.Timesheets.Live as TimesheetsLive
-import Application.Helper.LiveUpdate
 import Application.Helper.VenueScopedQueries (fetchActiveVenueMembershipsByUserIds)
 import Application.InvitationDelivery.Enqueue (enqueueVenueOnboardingInvitationEmail)
 import Config
-import Data.Coerce (coerce)
 import qualified Data.Serialize as Serialize
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (addUTCTime, diffUTCTime, getCurrentTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ControllerSupport (ControllerContext)
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
 import qualified IHP.LoginSupport.Helper.Controller as LoginSupport
-import IHP.Prelude
 import IHP.Test.Mocking
 import qualified Network.HTTP.Types as HTTP
 import Network.HTTP.Types.Status
@@ -175,7 +166,7 @@ tests = aroundAll withDatabaseTestContext do
                 venue <- createVenueWithConfig "Venue A"
                 user <- createUserRecord "worker-manager-bypass@example.com" "admin" True
                 _ <- createVenueMembershipRecord venue user Worker
-                rosterWeek <- createRosterWeekRecord venue 0 False
+                _ <- createRosterWeekRecord venue 0 False
 
                 response <- withUser user do
                     callAction ToggleRosterWeekLiveStatusAction
@@ -339,7 +330,7 @@ tests = aroundAll withDatabaseTestContext do
         it "lets super-admin open the support page and see active venues" $ withContext do
             withCleanDb do
                 venueA <- createVenueWithConfig "Alpha Venue"
-                venueB <- createVenueWithConfig "Beta Venue"
+                _ <- createVenueWithConfig "Beta Venue"
                 founder <- createUserRecordWithPlatformRole "founder-support-page@example.com" "staff" (Just SuperAdmin) True
                 _ <- createVenueMembershipRecord venueA founder VenueOwner
                 _ <- createTestPasskeyRecord founder "Support laptop"
@@ -935,7 +926,7 @@ tests = aroundAll withDatabaseTestContext do
         it "stores the requested active venue during beforeLogin for a super-admin without memberships" $ withContext do
             withCleanDb do
                 venueA <- createVenueWithConfig "Alpha Venue"
-                venueB <- createVenueWithConfig "Beta Venue"
+                _ <- createVenueWithConfig "Beta Venue"
                 founder <- createUserRecordWithPlatformRole "founder-login@example.com" "staff" (Just SuperAdmin) True
 
                 selectedVenueId <- withControllerTestContext do

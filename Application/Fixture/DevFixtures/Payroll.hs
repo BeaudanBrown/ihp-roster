@@ -23,17 +23,10 @@ import Application.VenueTime.Model
 import Control.Monad (void)
 import qualified Data.Aeson as Aeson
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Calendar (Day, addDays, fromGregorian)
-import Data.Time.Clock (UTCTime, getCurrentTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Data.Traversable (traverse)
-import Data.UUID (UUID)
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.ModelSupport (sqlExecDiscardResult)
-import IHP.ModelSupport.Types (CanCreate (createMany))
-import IHP.Prelude
 
 data PayFixture = PayFixture
     { floorShift      :: !ShiftType

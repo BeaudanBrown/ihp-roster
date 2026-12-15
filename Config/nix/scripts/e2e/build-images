@@ -8,12 +8,16 @@ GHC_OPTS="$4"
 # shellcheck source=../lib/verification.sh
 . "${BEPIS_SCRIPTS_ROOT:?}/lib/verification.sh"
 mkdir -p "$STATE_DIR/build" "$E2E_BUILD_DIR/bin"
+# Compile under the owned warning policy before linking; see compile-graph.
+bash "${BEPIS_SCRIPTS_ROOT:?}/haskell/compile-graph" "$E2E_BUILD_DIR" \
+    --entry Test.E2EAppMain=Test/E2EAppMain.hs --entry Test.E2EWorkerMain=Test/E2EWorkerMain.hs \
+    --entry Test.StripeProcessMockMain=Test/StripeProcessMockMain.hs 7>&-
 # GHC remains the freshness authority; private copies are never writable links
 # to a stable image. Runtime owners start only after this whole command succeeds.
 if [ "$E2E_SERVER_MODE" = compiled ]; then
     verification_phase e2e-app-compile 0 start
     # shellcheck disable=SC2086 # GHC_OPTS is an intentional argument vector.
-    verification_ghc e2e-app-link 0 $GHC_OPTS -main-is Test.E2EAppMain Test/E2EAppMain.hs -o "$E2E_BUILD_DIR/bin/RunE2EApp" -odir "$E2E_BUILD_DIR/obj" -hidir "$E2E_BUILD_DIR/hi" \
+    verification_ghc e2e-app-link 0 $GHC_OPTS -main-is Test.E2EAppMain Test/E2EAppMain.hs -o "$E2E_BUILD_DIR/bin/RunE2EApp" -dynamic-too -odir "$E2E_BUILD_DIR/obj" -hidir "$E2E_BUILD_DIR/hi" \
         7>&- 2>&1 | tee "$STATE_DIR/app-build.log"
     verification_phase e2e-app-compile 0 finish
     verification_phase e2e-app-copy 0 start
@@ -27,13 +31,13 @@ fi
 verification_phase e2e-worker-compile 0 start
 # shellcheck disable=SC2086 # GHC_OPTS is an intentional argument vector.
 verification_ghc e2e-worker-link 0 $GHC_OPTS -main-is Test.E2EWorkerMain Test/E2EWorkerMain.hs \
-    -o "$E2E_BUILD_DIR/bin/RunE2EWorker" -odir "$E2E_BUILD_DIR/obj" -hidir "$E2E_BUILD_DIR/hi" \
+    -o "$E2E_BUILD_DIR/bin/RunE2EWorker" -dynamic-too -odir "$E2E_BUILD_DIR/obj" -hidir "$E2E_BUILD_DIR/hi" \
     7>&- 2>&1 | tee "$STATE_DIR/worker-build.log"
 verification_phase e2e-worker-compile 0 finish
 verification_phase e2e-stripe-compile 0 start
 # shellcheck disable=SC2086 # GHC_OPTS is an intentional argument vector.
 verification_ghc e2e-stripe-link 0 $GHC_OPTS -main-is Test.StripeProcessMockMain Test/StripeProcessMockMain.hs \
-    -o "$E2E_BUILD_DIR/bin/StripeProcessMock" -odir "$E2E_BUILD_DIR/obj" -hidir "$E2E_BUILD_DIR/hi" \
+    -o "$E2E_BUILD_DIR/bin/StripeProcessMock" -dynamic-too -odir "$E2E_BUILD_DIR/obj" -hidir "$E2E_BUILD_DIR/hi" \
     7>&- 2>&1 | tee "$STATE_DIR/stripe-mock-build.log"
 verification_phase e2e-stripe-compile 0 finish
 verification_phase e2e-worker-copy 0 start

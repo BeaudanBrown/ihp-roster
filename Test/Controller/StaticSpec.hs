@@ -3,27 +3,21 @@ module Test.Controller.StaticSpec where
 import qualified Network.HTTP.Types as HTTP
 import Network.HTTP.Types.Status
 
-import Config
 import Control.Exception (bracket)
 import qualified Data.Text.IO as TextIO
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
 import IHP.Prelude
 import IHP.Test.Mocking
-import IHP.ViewSupport (liveReloadWebsocketUrl)
 import Test.Hspec
 import Test.Support
 import Test.Support.Environment (withEnvironmentVariable)
 
 import Generated.Types
-import IHP.ControllerPrelude
 import Network.Wai
 import qualified System.Directory as Directory
 import System.IO (hClose, openTempFile)
 import Web.Controller.Static ()
 import Web.FrontController ()
-import Web.Routes
 import Web.Types
 
 tests :: Spec

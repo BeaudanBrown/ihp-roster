@@ -9,7 +9,6 @@ import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceMount
 import qualified Application.Helper.FrontendContract.Surface.Timesheets.Live as TimesheetsLive
 import Application.Helper.FrontendContract.Surface.Timesheets.Resource
 import Application.Helper.LiveUpdate
-import Application.Helper.LiveUpdate.Runtime
 import Application.Helper.SurfaceResource
 import Application.Helper.TimeRules (currentOperationalDayForVenue)
 import Application.Helper.WeekBoundaries (startOfWeekFor)
@@ -29,23 +28,16 @@ import Application.VenueTime.Model (ShiftBoundaryInput (..),
                                     timesheetEntryElapsedSeconds,
                                     timesheetEntryOperationalDate)
 import qualified Application.VenueTime.Seconds as Seconds
-import Config
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as AesonKeyMap
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (Day, fromGregorian)
-import Data.Time.Clock (addUTCTime, getCurrentTime)
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.ModelSupport (inputValue, sqlExecDiscardResult)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai
@@ -54,9 +46,6 @@ import Test.Support
 import Test.Support.Concurrency (runConcurrentActionsImmediately)
 import Test.Support.Response (captureStoppedResponses)
 import Test.Support.SurfaceContract
-import Web.Controller.Timesheets ()
-import Web.FrontController ()
-import Web.Routes
 import Web.Timesheets.Filters (TimesheetViewFilters (..),
                                emptyTimesheetViewFilters)
 import Web.Timesheets.FrontendSurface
@@ -70,8 +59,6 @@ import Web.Timesheets.Mutations (TimesheetMaterializationKind (..),
                                  updateTimesheetEntryMutation)
 import Web.Timesheets.Projection (TimesheetFormContext (..),
                                   TimesheetFormReferences (..),
-                                  TimesheetProjectionFragment (..),
-                                  TimesheetProjectionRequest (..),
                                   canonicalTimesheetFilters,
                                   fetchTimesheetFormContext,
                                   fetchTimesheetRosterPrefillForRosterSlot,

@@ -13,11 +13,7 @@ module Application.Fixture.DevFixtures.Deterministic
 
 import Control.Monad (replicateM)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Text (Text)
 import qualified Data.Text as Text
-import Data.Time.Calendar (Day, addDays)
-import Data.Time.LocalTime (TimeOfDay (..))
-import Data.UUID (UUID)
 import qualified Data.UUID.V4 as UUIDv4
 import IHP.Prelude
 

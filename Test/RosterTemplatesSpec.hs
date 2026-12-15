@@ -3,7 +3,6 @@ module Test.RosterTemplatesSpec where
 import Application.RosterShiftAssignment (RosterShiftAssignment (..))
 import Application.RosterTemplates
 import Data.Either (isRight)
-import qualified Data.UUID as UUID
 import Generated.Types hiding (createRosterTemplate)
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

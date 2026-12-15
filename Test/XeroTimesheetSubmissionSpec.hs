@@ -16,9 +16,6 @@ import qualified Data.Aeson.KeyMap as AesonKeyMap
 import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.IORef as IORef
 import qualified Data.Text as Text
-import Data.Time.Clock (addUTCTime)
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.Vector as Vector
 import Generated.Types
 import IHP.ControllerPrelude

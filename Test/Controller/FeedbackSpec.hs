@@ -9,16 +9,13 @@ import Application.Feedback.ReadModel (PublicFeedbackCard (..),
 import Application.Helper.FrontendContract.Surface.Feedback.Live (feedbackPlatformLiveScope)
 import Application.Helper.FrontendContract.Surface.Feedback.Resource
 import Application.Helper.SurfaceResource (LiveMutationResult (..))
-import Control.Concurrent.Async (concurrently)
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time (UTCTime (..), fromGregorian)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
 import IHP.Hspec
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status

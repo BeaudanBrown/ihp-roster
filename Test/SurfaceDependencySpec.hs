@@ -27,9 +27,8 @@ import Application.Support.LiveUpdates (supportCandidateMountedFragments,
                                         supportSurfaceScope)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays)
-import Data.UUID (UUID, fromWords)
-import Generated.Types (RosterDay, RosterGroup, User)
+import Data.UUID (fromWords)
+import Generated.Types (RosterDay, RosterGroup)
 import IHP.ControllerPrelude (pathTo)
 import IHP.ModelSupport.Types (Id' (..))
 import IHP.Prelude
@@ -58,7 +57,6 @@ import Web.RosterWeeks.FrontendSurface (RosterMountedFragmentPlan (..),
                                         rosterMountedFragmentForProjection,
                                         rosterSurfaceScope)
 import Web.RosterWeeks.Types (RosterProjectionFragment (..))
-import Web.Routes ()
 import Web.SurfaceInvalidation (SurfaceInvalidationTarget (..),
                                 planSurfaceInvalidationsWithoutContext)
 import Web.Timesheets.Filters (TimesheetViewFilters (..))

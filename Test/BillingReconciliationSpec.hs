@@ -15,8 +15,6 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (withFrameworkConfig)
-import IHP.Job.Types (JobStatus (JobStatusRunning, JobStatusSucceeded))
 import Test.Hspec
 import Test.Support
 

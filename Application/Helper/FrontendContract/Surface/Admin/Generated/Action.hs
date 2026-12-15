@@ -130,7 +130,6 @@ import Application.Helper.FrontendContract.Surface.Values (ActionFieldSpecs,
                                                            surfaceOptionalField,
                                                            (&:))
 import qualified Application.PayRateSelection as Types4
-import Data.Time (Day)
 import qualified Data.UUID as UUID
 import qualified Generated.Types as Types5
 import IHP.Prelude

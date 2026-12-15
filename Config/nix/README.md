@@ -225,75 +225,24 @@ linked native inputs, private snapshots, contention and interrupted publication.
 
 ## Compiler Warning And Reachability Evidence
 
-`application-warnings` forces one GHC `--make` graph and filters structured
-compiler diagnostics against inventoried, non-generated production subjects.
-It rejects owned warnings, compiler failures and malformed diagnostics; generated
-warnings stay outside application authority. Forcing the graph prevents warm
-interfaces from hiding warnings, while `--make` avoids duplicate instances from
-multi-file `-c`. Real compiler fixtures retain cold/warm, generated-dependency
-and instance-import regressions. No separate warning cache or per-module GHC
-processes are needed. The native artifact owner serializes the entire warning
-pass, including option preparation and diagnostic consumption, for one canonical
-output directory. Missing warning attribution is malformed evidence, not a
-reason to silently classify a warning as generated. Different output directories
-remain independent. No stamp written before compilation certifies strict success.
+`typecheck` owns the single verification compile graph (`haskell/compile-graph`):
+IHP-generated modules first, then every owned module (`Main`, `WorkerMain`,
+`Application`, `Web`, `Config`, `Test`) with the warning policy in
+`lib/ghc.sh` as errors. Unused imports/bindings and missing methods are errors
+everywhere; application code additionally rejects incomplete uni-patterns,
+record updates and record selectors (including record-dot `getField`).
+Required controller/AutoRoute instance imports say `()` explicitly.
 
-At the post-staging #601 control (revision `f5efca62`, 586 owned subjects), seven
-warm runs measured median 90.010s / observed maximum 94.721s; three fresh-output
-runs measured 90.595s / 94.785s, retaining Nix/package/OS caches. This is material
-cost, not evidence of a safe cache speedup. Retain the forced graph rather than
-introduce an unproved complete-success certificate: the real-GHC fixtures show
-that Template Haskell file and environment changes must invalidate success even
-when module bytes are unchanged. A future result cache must first prove frozen
-inputs and complete compiler/TH/environment identity; the existing option stamp
-and source inventory do not do so. The unchanged-hit target does not apply while
-there is no success cache. Tests also cover deletion, compiler failure, malformed
-diagnostics, warning-policy overrides and concurrent callers; cooperative
-cancellation is owned by [the native artifact tool](../../tooling/README.md#lock-ownership).
+GHC omits warning flags from its recompilation fingerprint, so every writer of
+the graph — typecheck, Hspec and E2E image builds — compiles through
+`compile-graph` before linking. No module enters the graph without the policy.
 
-`typed-error-boundary-check` scans the same owned inventory with HLint's
-unchanged project restriction policy, disabling only shipped rewrite hints
-that this primitive/category gate does not report. Structured restriction and
-parse-error diagnostics fail the gate; ordinary `lint` retains all its hints.
-Real compiler/scanner fixtures compare restricted-function diagnostics and
-approved category owners with default HLint, including policy/parse failures.
+The same graph writes HIE. `weeder-check` runs `typecheck`, drops HIE for
+deleted modules and applies `weeder.toml` plus the baseline policy; it does not
+compile again.
 
-Unused imports are errors. Required controller/AutoRoute instance imports say
-`()` explicitly; marker/type imports remain normal compiler-checked uses.
-Totality rejects incomplete patterns, single-pattern bindings, record updates
-and **record-selector uses**, including unsaturated selectors and record-dot
-`getField`. GHC 9.10's `incomplete-record-selectors` replaces the previously
-ineffective declaration-level `partial-fields` rule: IHP routes and wire sums
-require constructor-local labels, not unsafe getters. Exhaustive constructor
-patterns remain valid; no route/JSON metadata or application ADTs change.
-
-`weeder-check` retains its complete source sweep, canonical `weeder.toml`,
-`unused-types=false` and baseline gate. For optional root-set diagnostics, run
-`bash ./bin/in-env weeder-check --advisory`. This emits
-`build/Verification/weeder/reachability-advisory.json` (under `WEEDER_BUILD_DIR`
-when overridden), reusing the same HIE rather than compiling another graph.
-The extra advisory analyses are not part of `verify-full`; default runs remove
-previous advisory evidence rather than leave an apparently current report.
-Root-set comparisons distinguish production from test/development retention.
-Script ownership comes from the existing module/script/executable inventories;
-canonical roots are narrowed, never supplemented with blanket handwritten roots.
-Class/instance/generated category roots remain conservative/unknown. The report
-names source positions, root groups, category policy, revision and source/HIE
-hashes; it is not a call-path report or evidence that every test seam is dead.
-Framework-generated executable mains have no value mapping in the executable
-inventory and remain explicitly qualified, rather than inventing one.
-
-Source/HIE additions or changes during compilation/analysis, missing or
-deleted-module HIE, baseline/analysis/tool executable drift, changed revision or
-dirty provenance, and scanner errors replace old success with an unavailable
-report. Capture provenance is retained, never relabelled from publication-time
-HEAD. Compiler/Weeder executable identity assumes the normal immutable Nix
-closure; it is not an arbitrary mutable external-input success certificate. Freshness relies
-on the owner's completed GHC sweep and unchanged source content across it, not
-mtime ordering: GHC can retain HIE for touched but byte-identical source. The
-snapshot/report helpers are phases of that owner, not a substitute for running
-the compiler. Advisory classifications never delete code or fail the complete gate. `verify-tooling` runs independent
-real-GHC/Weeder fixtures for these contracts once alongside warning fixtures.
+`typed-error-boundary-check` scans the owned inventory with HLint's project
+restriction policy; ordinary `lint` retains all hints.
 
 ## Authority Scanner Execution
 

@@ -5,7 +5,6 @@ import Data.Either (isLeft)
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
-import Data.Time.Calendar (fromGregorian)
 import IHP.Prelude
 import Test.Hspec
 

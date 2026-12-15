@@ -24,7 +24,6 @@ import qualified Data.Aeson.Key as AesonKey
 import Data.Either (isRight)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
 import Data.UUID (nil)
 import IHP.Prelude
 import System.Environment (unsetEnv)

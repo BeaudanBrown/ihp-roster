@@ -26,7 +26,9 @@ class VerificationBuildTests(unittest.TestCase):
             self.put(f'Test/{name}.hs', f'module Test.{name} where\nimport Shared\nmain :: IO ()\nmain = print value\n')
         for name in ('ghc.sh', 'verification.sh'):
             self.link(SCRIPTS / 'lib' / name, 'helpers/lib/' + name)
-        self.link(SCRIPTS / 'haskell/ghc-build-run', 'helpers/haskell/ghc-build-run')
+        for name in ('ghc-build-run', 'compile-graph'):
+            self.link(SCRIPTS / 'haskell' / name, 'helpers/haskell/' + name)
+        (self.root / 'build/Generated').mkdir(parents=True)
         # Only unrelated model/scanner setup is stubbed; the typecheck owner,
         # native lock/process owner, GHC and all image publishers are real.
         for name in ('generated-ensure', 'module-name-check'):

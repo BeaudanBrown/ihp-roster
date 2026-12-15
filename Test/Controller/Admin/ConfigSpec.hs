@@ -13,35 +13,19 @@ import Application.Helper.LiveUpdate
 import Application.Helper.LiveUpdate.Runtime
 import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults)
 import Application.Helper.ShiftTypeColours (blankShiftTypeColourKey)
-import Application.Helper.SurfaceResource
-import Application.Helper.Xero
-import Config
 import qualified Control.Concurrent.Async as Async
-import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.Key as AesonKey
-import qualified Data.Aeson.KeyMap as AesonKeyMap
-import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.ByteString.Lazy.Char8 as LByteString
-import qualified Data.IORef as IORef
 import qualified Data.List as List
-import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (NominalDiffTime, addUTCTime, diffUTCTime,
-                        getCurrentTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai (responseHeaders)
 import Test.Hspec
 import Test.Support
-import qualified Test.XeroMock as XeroMock
 import Web.Admin.Mutations (adminVenueSettingsTouchedResources,
                             rosterEndTimesTouchedResources,
                             rosterTimePickerWindowTouchedResources,
@@ -50,7 +34,6 @@ import Web.Admin.Mutations (adminVenueSettingsTouchedResources,
                             updateRosterWindowStartDayMutation)
 import Web.Controller.Admin ()
 import Web.FrontController ()
-import Web.Routes
 import Web.SurfaceInvalidation (SurfaceInvalidationTarget (..),
                                 planSurfaceInvalidations)
 import Web.Types

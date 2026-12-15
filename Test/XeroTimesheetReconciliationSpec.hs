@@ -6,7 +6,6 @@ import Application.Xero.Timesheets.ReconciliationReview
 import qualified Data.Aeson as Aeson
 import Data.Either (isLeft)
 import qualified Data.List as List
-import Data.Time.Calendar (fromGregorian)
 import Generated.Types
 import IHP.Prelude
 import Test.Hspec

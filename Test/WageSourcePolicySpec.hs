@@ -2,8 +2,6 @@ module Test.WageSourcePolicySpec where
 
 import Application.WageSourcePolicy
 import qualified Data.Set as Set
-import Data.Time.Calendar (DayOfWeek (Monday), fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
 import IHP.Prelude hiding (utc)
 import Test.Hspec
 import Test.QuickCheck (NonNegative (..), property)

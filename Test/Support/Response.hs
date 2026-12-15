@@ -5,7 +5,6 @@
 module Test.Support.Response (captureStoppedResponses) where
 
 import qualified Control.Exception as Exception
-import Data.IORef (modifyIORef', newIORef, readIORef)
 import qualified Data.Vault.Lazy as Vault
 import IHP.Controller.Response (EarlyReturnException, responseHeadersVaultKey)
 import IHP.ControllerSupport (Respond)

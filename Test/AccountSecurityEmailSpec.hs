@@ -11,7 +11,7 @@ import Application.Helper.Mail (loadAppMailSettings)
 import Application.Helper.PasskeySetupTokens
 import Application.Helper.PasswordResetTokens
 import Config (config)
-import Control.Exception (SomeException, try)
+import Control.Exception (try)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as AesonKey
 import qualified Data.Aeson.Types as AesonTypes
@@ -20,7 +20,6 @@ import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (withFrameworkConfig)
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

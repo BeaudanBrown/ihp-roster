@@ -88,7 +88,6 @@ module Application.Helper.FrontendContract.Surface.HaskellAdapter.Core
     , scopeAdapterIdentity
     , scopeAdapterLayout
     , sourceModuleAliases
-    , sourceTypeContainsDay
     , sourceTypeContainsUuid
     , stableDiagnostics
     , toRenderableAdapter
@@ -972,13 +971,6 @@ renderHaskellSourceType aliases = \case
         "Maybe " <> case inner of
             HaskellMaybeType _ -> "(" <> renderHaskellSourceType aliases inner <> ")"
             _                  -> renderHaskellSourceType aliases inner
-
-sourceTypeContainsDay :: HaskellSourceType -> Bool
-sourceTypeContainsDay = \case
-    HaskellNamedType HaskellDayType -> True
-    HaskellNamedType _ -> False
-    HaskellListType inner -> sourceTypeContainsDay inner
-    HaskellMaybeType inner -> sourceTypeContainsDay inner
 
 sourceTypeContainsUuid :: HaskellSourceType -> Bool
 sourceTypeContainsUuid = \case

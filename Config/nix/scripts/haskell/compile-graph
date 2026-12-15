@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Compile the shared verification graph under the owned warning policy.
+# Usage: compile-graph DIRECTORY [--entry MODULE=FILE]... [TARGET ...]
+#
+# Callers hold the graph lock (typecheck through ghc-build-run; Hspec and E2E
+# builders already run inside it). Every writer of the graph goes through this
+# script because GHC omits warning flags from its recompilation fingerprint: a
+# module compiled once without the policy would later be skipped, unchecked.
+# Without targets it compiles the complete owned inventory. Test targets and
+# entries first compile the complete application inventory. An entry compiles
+# FILE with -main-is MODULE, exactly as its later link step does, so linking
+# never recompiles it without the policy.
+# shellcheck source=../lib/ghc.sh
+. "${BEPIS_SCRIPTS_ROOT:?}/lib/ghc.sh"
+dir="$1"
+shift
+entries=()
+while [ "${1:-}" = --entry ]; do
+    entries+=("$2")
+    shift 2
+done
+opts="$(ihp_roster_ghc_opts) -iTest"
+common=(-no-link -dynamic-too -fwrite-ide-info -hiedir "$dir/hie" -odir "$dir/obj" -hidir "$dir/hi")
+compile() {
+    local scope="$1"
+    shift
+    # shellcheck disable=SC2086 # GHC option strings are intentional argument vectors.
+    ghc $opts $(ihp_roster_warning_policy "$scope") "${common[@]}" "$@"
+}
+
+mapfile -t generated < <(find build/Generated -type f -name '*.hs' | LC_ALL=C sort)
+# IHP-generated modules are dependencies, not policy subjects.
+# shellcheck disable=SC2086
+((${#generated[@]} == 0)) || ghc $opts "${common[@]}" "${generated[@]}"
+
+mapfile -t owned < <(ihp_roster_owned_haskell_sources)
+if ((!$# && !${#entries[@]})); then
+    set -- "${owned[@]}"
+fi
+application_targets=() test_targets=()
+for target in "$@"; do
+    case "$target" in
+        Test/*) test_targets+=("$target") ;;
+        *) application_targets+=("$target") ;;
+    esac
+done
+if ((${#test_targets[@]} || ${#entries[@]})); then
+    mapfile -t application_targets < <(printf '%s\n' "${owned[@]}" | grep -v '^Test/')
+fi
+((${#application_targets[@]} == 0)) || compile application "${application_targets[@]}"
+((${#test_targets[@]} == 0)) || compile test "${test_targets[@]}"
+for entry in "${entries[@]}"; do
+    compile test -main-is "${entry%%=*}" "${entry#*=}"
+done

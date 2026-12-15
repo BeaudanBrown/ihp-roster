@@ -8,13 +8,8 @@ import Application.Xero.ReferenceTrust.Service
 import Control.Monad (replicateM_)
 import qualified Data.Aeson as Aeson
 import qualified Data.Set as Set
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, diffUTCTime, getCurrentTime,
-                        secondsToDiffTime)
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.Job.Types
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

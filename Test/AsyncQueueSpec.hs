@@ -10,16 +10,13 @@ import Application.WageSourceAlert.Job (wageSourceHealthCheckJobKind)
 import Application.Xero.Keepalive (xeroConnectionKeepaliveJobKind)
 import Application.Xero.ReferenceSyncJob (xeroReferenceSyncJobKind)
 import Config
-import Control.Exception (AsyncException (ThreadKilled), SomeException)
+import Control.Exception (AsyncException (ThreadKilled))
 import qualified Control.Exception as BaseException
 import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig (withFrameworkConfig)
 import qualified IHP.Job.Queue as JobQueue
-import IHP.Job.Types
-import IHP.Prelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support

@@ -1,8 +1,6 @@
 module Test.TimesheetSelectionSpec where
 
 import Application.Helper.TimesheetSelection
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime)
 import Generated.Types
 import IHP.ControllerPrelude
 import Test.Hspec

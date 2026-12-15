@@ -4,9 +4,6 @@ import Application.VenueTime
 import Application.WageEngine
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import IHP.Prelude
 
 testEffectivePeriod :: EffectivePeriod

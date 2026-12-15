@@ -1,8 +1,6 @@
 module Test.Controller.RosterWeeks.FragmentsSpec where
 
-import Application.Helper.FrontendContract.Surface.Request.Runtime (FrontendSurfaceHtmxRequest (..),
-                                                                    FrontendSurfaceIntentForm,
-                                                                    intentFormName)
+import Application.Helper.FrontendContract.Surface.Request.Runtime (intentFormName)
 import qualified Application.Helper.FrontendContract.Surface.Roster.Live as RosterLive
 import Application.Helper.FrontendContract.Surface.Roster.Resource (rosterWeekResource)
 import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceMountConfig (..),
@@ -12,7 +10,6 @@ import Application.Helper.LiveUpdate
 import Application.Helper.LiveUpdate.Runtime
 import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
                                         syncStaffRosterGroupAssignments)
-import Application.Helper.SurfaceResource
 import Application.Helper.View (dialogOverlayMountId)
 import Application.VenueTime (RepeatedTimeOccurrence (..))
 import Application.VenueTime.Model (ShiftBoundaryInput (..),
@@ -27,34 +24,22 @@ import Application.VenueTime.Model (ShiftBoundaryInput (..),
                                     rosterSlotStartTime, storedInstantLocalTime,
                                     storedInstantOccurrence)
 import qualified Application.VenueTime.Seconds as Seconds
-import Config
 import qualified Control.Exception as Exception
 import Control.Monad (guard)
-import Data.ByteString (ByteString)
 import Data.Char (isDigit)
 import Data.Coerce (coerce)
-import Data.Maybe (fromJust)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (diffUTCTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.ModelSupport (sqlExecDiscardResult)
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai
 import Test.Hspec
 import Test.Support
 import qualified Text.Read as TextRead
-import Web.Controller.RosterWeeks ()
-import Web.FrontController ()
 import Web.RosterWeeks.Dom (rosterContentFragmentId, rosterDayColumnsFragmentId,
                             rosterDaySectionDomId, rosterGridFrameFragmentId,
                             rosterRowDomIdText, rosterStaffPanelFragmentId)
@@ -64,7 +49,6 @@ import Web.RosterWeeks.DropWorkflow (MoveRosterTimelineShiftIntent (..),
 import Web.RosterWeeks.FrontendSurface
 import Web.RosterWeeks.Service (copyRosterSlotToDay,
                                 rosterSlotCopyAmbiguousEndpoints)
-import Web.Routes
 import Web.SurfaceInvalidation (SurfaceInvalidationTarget (..),
                                 planSurfaceInvalidations)
 import Web.Types
@@ -301,7 +285,7 @@ tests = aroundAll withDatabaseTestContext do
                 currentWeek <- createRosterWeekRecord venue 0 False
                 currentDay <- createRosterDayRecord currentWeek 0
                 currentSlot <- createRosterSlotRecord currentDay slotName (Just staffA) 0
-                relatedCurrentSlot <- createRosterSlotRecord currentDay slotName (Just staffA) 1
+                _ <- createRosterSlotRecord currentDay slotName (Just staffA) 1
                 otherWeek <- createRosterWeekRecord venue 1 False
                 otherDay <- createRosterDayRecord otherWeek 0
                 _ <- createRosterSlotRecord otherDay slotName (Just staffA) 2
@@ -331,9 +315,9 @@ tests = aroundAll withDatabaseTestContext do
                     >>= updateRecord
                         . set #payAssignmentMode LegacyUnresolved
                         . set #isActive False
-                alternativeStaff <- createStaffRecord venue Nothing "AlternativeInvalid" "Crew"
+                _ <- createStaffRecord venue Nothing "AlternativeInvalid" "Crew"
                     >>= updateRecord . set #payAssignmentMode LegacyUnresolved
-                validStaff <- createStaffRecord venue Nothing "ValidOption" "Crew"
+                _ <- createStaffRecord venue Nothing "ValidOption" "Crew"
                 slotName <- fetchSlotNameRecord venue "Early"
                 rosterWeek <- createRosterWeekRecord venue 0 False
                 rosterDay <- createRosterDayRecord rosterWeek 0

@@ -10,10 +10,7 @@ import qualified Database.PostgreSQL.Simple.Types as PGTypes
 import Generated.Types
 import qualified Hasql.Errors as Hasql
 import IHP.ControllerPrelude
-import IHP.ModelSupport (unsafeSqlExecDiscardResult, unsafeSqlQueryScalar)
-import IHP.ModelSupport.Types (HasqlSessionError (..))
 import IHP.Test.Mocking (withContext)
-import System.IO.Error (ioeGetErrorString)
 import Test.Hspec
 import Test.Support
 

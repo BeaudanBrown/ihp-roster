@@ -1,27 +1,15 @@
 module Test.XeroTimesheetPreviewSpec where
 
-import Application.Fixture.PayrollFixtures (TimesheetFixtureValues,
-                                            createAndApproveEntry)
-import Application.Helper.Pay
-import Application.Helper.TimesheetPayLedger (loadApprovedTimesheetPayCalculation)
-import Application.Helper.Xero
-import Application.Helper.XeroAdminTypes
-import Application.Helper.XeroPayItems
 import Application.Helper.XeroTimesheetReadiness hiding
                                                  (validateXeroTimesheetReadiness)
 import qualified Application.Helper.XeroTimesheetReadiness as Readiness
 import Application.WageEngine (EarningsComponent (..), WageCalculation (..))
 import Application.Xero.Timesheets.Preview
-import Control.Exception (SomeException, try)
+import Control.Exception (try)
 import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Either (isLeft)
 import qualified Data.Map.Strict as Map
-import Data.Scientific (Scientific)
 import qualified Data.Text as Text
-import Data.Time.Calendar (Day, addDays, diffDays, fromGregorian)
-import Data.Time.Clock (addUTCTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

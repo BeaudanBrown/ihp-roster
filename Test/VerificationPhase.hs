@@ -6,7 +6,6 @@ import Control.Monad (void)
 import IHP.Prelude
 import qualified Prelude
 import System.Environment (lookupEnv)
-import System.FilePath ((</>))
 import qualified System.Process as Process
 import Text.Read (readMaybe)
 

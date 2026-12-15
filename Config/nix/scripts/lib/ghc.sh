@@ -15,6 +15,32 @@ ihp_roster_ghc_opts() {
         | sed 's/-iIHP[^ ]* //g; s/-fbyte-code//g'
 }
 
+# Warning policy for owned Haskell modules (everything except IHP-generated
+# build/Generated), applied by haskell/compile-graph. Tests may use partial
+# pattern bindings as assertions.
+ihp_roster_warning_policy() {
+    local unused="-Werror=unused-imports -Werror=unused-matches -Werror=unused-local-binds -Werror=missing-methods"
+    case "$1" in
+        application) printf '%s\n' "$unused -Werror=incomplete-uni-patterns -Werror=incomplete-record-updates -Werror=incomplete-record-selectors" ;;
+        test) printf '%s\n' "$unused" ;;
+        *) echo "ihp_roster_warning_policy: unknown scope $1" >&2; return 64 ;;
+    esac
+}
+
+# Complete owned source inventory: executables, application, scripts and tests.
+# Compile-failure fixtures are intentionally invalid and have their own gate.
+ihp_roster_owned_haskell_sources() {
+    local root
+    {
+        for root in Main.hs WorkerMain.hs; do
+            [ ! -f "$root" ] || printf '%s\n' "$root"
+        done
+        for root in Application Web Test Config; do
+            [ ! -d "$root" ] || find "$root" -type f -name '*.hs' ! -path 'Test/CompileFail/*'
+        done
+    } | LC_ALL=C sort
+}
+
 ihp_roster_prepare_artifacts() {
     [ -z "${IHP_ROSTER_ARTIFACTS_BINARY:-}" ] || return 0
     local launcher scripts_repo

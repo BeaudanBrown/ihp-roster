@@ -12,10 +12,8 @@ import qualified Application.Script.SeedDev as SeedDev
 import qualified Application.Script.SeedProfile as SeedProfile
 import qualified Application.Script.XeroPayItemProbe as XeroProbe
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
-import IHP.ControllerPrelude (newRecord, set, (|>))
+import IHP.ControllerPrelude (newRecord)
 import IHP.Prelude
 import Test.Hspec
 
