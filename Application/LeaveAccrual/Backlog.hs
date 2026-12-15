@@ -86,10 +86,11 @@ runLeaveBacklog deps scope = do
     let relevant = filter relevantSubmission (backlogSubmissions source)
     case relevant of
         [] -> pure (Left BacklogNoSubmissions)
-        _ -> do
-            let periods = map (\submission -> (submission.submissionRecord.payPeriodStart, submission.submissionRecord.payPeriodEnd)) relevant
-                rangeStart = minimum (map fst periods)
-                rangeEnd = maximum (map snd periods)
+        firstSubmission : otherSubmissions -> do
+            let periodOf submission = (submission.submissionRecord.payPeriodStart, submission.submissionRecord.payPeriodEnd)
+                (firstStart, firstEnd) = periodOf firstSubmission
+                rangeStart = List.foldl' (\earliest submission -> min earliest (fst (periodOf submission))) firstStart otherSubmissions
+                rangeEnd = List.foldl' (\latest submission -> max latest (snd (periodOf submission))) firstEnd otherSubmissions
             timesheetResult <- fetchTimesheets deps rangeStart rangeEnd
             case timesheetResult of
                 Left err -> pure (Left (BacklogXeroUnavailable err))
