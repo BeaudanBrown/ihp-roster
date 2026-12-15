@@ -23,6 +23,10 @@ import Application.PublicHolidays.Coverage (fetchPublicHolidayCoverage)
 import qualified Application.PublicHolidays.Policy as PublicHolidayPolicy
 import Application.VenueInvitation.Mutations (withVenueInvitationEmailLockInCurrentTransaction)
 import Application.VenueOnboardingInvitation.Mutations (withVenueOnboardingInvitationRenewalLock)
+import Application.LeaveAccrual.Backlog (BacklogReport (..), renderBacklogCsv)
+import Application.LeaveAccrual.BacklogRun (backlogRunErrorMessage,
+                                            runLeaveBacklogForVenue)
+import Application.LeaveAccrual.BacklogSource (BacklogScope (..))
 import Application.Xero.Timesheets.Diagnostic (XeroTimesheetDiagnosticError (..),
                                                fetchXeroTimesheetDiagnostic)
 import Control.Monad (guard, void)
@@ -32,6 +36,9 @@ import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import qualified Data.UUID as UUID
 import qualified Network.HTTP.Types.URI as URI
+import Network.HTTP.Types.Header (hContentDisposition, hContentType)
+import Network.HTTP.Types.Status (status200, status400)
+import Network.Wai (responseLBS)
 import Text.Read (readMaybe)
 import Web.Controller.Prelude
 import Web.RosterWeeks.Paths (supportVenueSwitchReturnPath)
@@ -102,6 +109,45 @@ instance Controller SupportController where
                                         Left diagnosticError -> pure (Nothing, Just (xeroTimesheetDiagnosticErrorMessage diagnosticError))
                                         Right diagnostic -> pure (Just diagnostic, Nothing)
         render IndexView { .. }
+
+    -- Read-only diagnostic: leave that part-time staff should have accrued on
+    -- timesheets already submitted to Xero. Generated and streamed, never stored.
+    action currentAction@DownloadXeroLeaveBacklogAction = runBepis currentAction BepisExportAction do
+        ensureCurrentVenue
+        ensureFreshPasskeyReady
+        let fromText = Text.strip (paramOrDefault @Text "" "from")
+            toText = Text.strip (paramOrDefault @Text "" "to")
+            staffText = Text.strip (paramOrDefault @Text "" "staffId")
+            parseOptionalDay value
+                | Text.null value = Right Nothing
+                | otherwise = maybe (Left ()) (Right . Just) (parseTimeM True defaultTimeLocale "%F" (Text.unpack value) :: Maybe Day)
+            parseOptionalStaff value
+                | Text.null value = Right Nothing
+                | Text.length value > 64 = Left ()
+                | otherwise = maybe (Left ()) (Right . Just . Id) (parseUUIDText value)
+        case (parseOptionalDay fromText, parseOptionalDay toText, parseOptionalStaff staffText) of
+            (Right fromDay, Right toDay, Right staffId) -> do
+                let scope =
+                        BacklogScope
+                            { scopeVenueId = currentVenue.id
+                            , scopeStaffId = staffId
+                            , scopeFromDate = fromDay
+                            , scopeToDate = toDay
+                            }
+                runLeaveBacklogForVenue scope >>= \case
+                    Left runError -> respondAndExit $ responseLBS status200 [(hContentType, "text/plain; charset=utf-8")] (cs (backlogRunErrorMessage runError))
+                    Right report -> do
+                        today <- utctDay <$> getCurrentTime
+                        let fileName = "xero-leave-backlog-" <> tshow today <> ".csv"
+                        respondAndExit $
+                            responseLBS
+                                status200
+                                [ (hContentType, "text/csv; charset=utf-8")
+                                , (hContentDisposition, cs ("attachment; filename=\"" <> fileName <> "\""))
+                                , ("Cache-Control", "no-store")
+                                ]
+                                (cs (renderBacklogCsv (reportRows report)))
+            _ -> respondAndExit $ responseLBS status400 [(hContentType, "text/plain; charset=utf-8")] "Dates must be YYYY-MM-DD and the staff ID a valid ID."
 
     action currentAction@ShowFwcMapdAwardRatesSectionAction = runBepis currentAction BepisPageAction do
         (fwcMapdAdminData, latestFwcMapdRefreshJob, activeFwcMapdRefreshJob) <- fetchFwcMapdAwardRatesSectionData

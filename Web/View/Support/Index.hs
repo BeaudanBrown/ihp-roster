@@ -86,6 +86,7 @@ instance View IndexView where
                         </form>
                         {renderVenueOnboardingInvitationList now onboardingInvitations}
                     |]
+            xeroLeaveBacklogPanel = renderXeroLeaveBacklogPanel
             xeroDiagnosticPanel =
                 renderXeroTimesheetDiagnosticPanel xeroDiagnosticSubmissionId xeroTimesheetDiagnostic xeroTimesheetDiagnosticError
             signInMethodsPanel =
@@ -115,6 +116,7 @@ instance View IndexView where
                         <div class="app-page-stack">
                             {notificationHealthPanel}
                             {xeroDiagnosticPanel}
+                            {xeroLeaveBacklogPanel}
                             {signInMethodsPanel}
                             {awardRatesPanel}
                             {publicHolidaysPanel}
@@ -796,3 +798,28 @@ renderDay day = [hsx|{tshow day}|]
 
 formatTimestamp :: UTCTime -> Text
 formatTimestamp = formatUtcTimestamp
+
+renderXeroLeaveBacklogPanel :: Html
+renderXeroLeaveBacklogPanel =
+    simpleAppPanel
+        "Xero Leave Backlog"
+        (Just "Download the annual and personal leave that part-time staff should have accrued on timesheets already submitted to Xero. Nothing is written to Xero or stored; a download can take up to a minute.")
+        [hsx|
+            <form method="POST" action={DownloadXeroLeaveBacklogAction} class="row g-3">
+                <div class="col-12 col-md-4 col-lg-3">
+                    <label class="form-label" for="support-leave-backlog-from">From</label>
+                    <input id="support-leave-backlog-from" class="form-control" type="date" name="from" />
+                </div>
+                <div class="col-12 col-md-4 col-lg-3">
+                    <label class="form-label" for="support-leave-backlog-to">To</label>
+                    <input id="support-leave-backlog-to" class="form-control" type="date" name="to" />
+                </div>
+                <div class="col-12 col-md-4 col-lg-3 d-flex align-items-end">
+                    <button class="btn btn-outline-primary w-100" type="submit">Download CSV</button>
+                </div>
+                <div class="col-12 form-text">
+                    Uses the venue selected for support. Leave both dates blank for everything since the first submission.
+                    Only part-time hours that Xero has processed are counted; every other row carries a flag explaining why.
+                </div>
+            </form>
+        |]

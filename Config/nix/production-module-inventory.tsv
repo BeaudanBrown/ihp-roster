@@ -351,6 +351,12 @@ Application/InvitationDelivery/Email.hs	production	runtime	Main	Reachable from M
 Application/InvitationDelivery/Enqueue.hs	production	runtime	Main	Reachable from Main
 Application/InvitationDelivery/Types.hs	production	runtime	Main	Reachable from Main
 Application/Job/App.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/LeaveAccrual/Backlog.hs	production	runtime	Main	Reachable from Main
+Application/LeaveAccrual/BacklogRun.hs	production	runtime	Main	Reachable from Main
+Application/LeaveAccrual/BacklogSource.hs	production	runtime	Main	Reachable from Main
+Application/LeaveAccrual/Calculate.hs	production	runtime	Main	Reachable from Main
+Application/LeaveAccrual/Types.hs	production	runtime	Main	Reachable from Main
+Application/LeaveAccrual/XeroEvidence.hs	production	runtime	Main	Reachable from Main
 Application/Legal/Documents.hs	production	runtime	Main	Reachable from Main
 Application/OperationalIncident.hs	production	runtime	Main	Reachable from Main
 Application/OperationalIncident/Email.hs	production	runtime	Main	Reachable from Main

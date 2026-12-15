@@ -12,7 +12,11 @@ import Application.Helper.OpaqueToken (hashOpaqueToken)
 import Application.Helper.Xero
 import Application.PublicHolidays.ActiveJob (activePublicHolidayJobKind)
 import Application.Support.LiveUpdates
+import Application.Xero.Timesheets.Reservation (XeroTimesheetReservation (..),
+                                                XeroTimesheetReservationOutcome (..),
+                                                reserveXeroTimesheetSubmissionRun)
 import Config
+import qualified Control.Monad
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as AesonKeyMap
 import Data.Bits (xor)
@@ -21,6 +25,7 @@ import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (addUTCTime)
+import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
@@ -36,6 +41,7 @@ import Test.Support
 import Test.Support.Concurrency (runConcurrentActionsImmediately)
 import Test.Support.SurfaceContract
 import Test.Support.XeroAdmin (testXeroConfig)
+import qualified Test.Support.XeroTimesheet as Preview
 import qualified Web.ClientSession as ClientSession
 import Web.Controller.Support ()
 import Web.FrontController ()
@@ -206,6 +212,65 @@ tests = aroundAll withDatabaseTestContext do
                     invalidResponse `responseBodyShouldContain` "Enter a valid Bepis Xero submission ID."
                     forM_ secrets \secret ->
                         invalidResponse `responseBodyShouldNotContain` cs secret
+
+        it "streams the Xero leave backlog CSV only to super admins for the selected venue" $ withContext do
+            withCleanDb do
+                fixture <- Preview.createPreviewFixture "weekly" [Preview.EntrySpec 0 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
+                founder <- createUserRecordWithPlatformRole "leave-backlog-founder@example.com" "staff" (Just SuperAdmin) True
+                now <- getCurrentTime
+                encryptedAccessToken <- encryptXeroToken testXeroConfig.tokenEncryptionKey "leave-backlog-access-token"
+                _ <-
+                    fixture.connection
+                        |> set #encryptedAccessToken (Just encryptedAccessToken)
+                        |> set #accessTokenExpiresAt (Just (addUTCTime 3600 now))
+                        |> updateRecord
+                submitFixtureEntries fixture
+                baseClient <- currentXeroClient
+                let remote =
+                        XeroTimesheetRef
+                            { xeroTimesheetId = Just "backlog-timesheet"
+                            , xeroTimesheetEmployeeId = "employee-a"
+                            , xeroTimesheetStartDate = fixture.periodStart
+                            , xeroTimesheetEndDate = fixture.periodEnd
+                            , xeroTimesheetStatus = Just "Completed"
+                            , xeroTimesheetHours = Just 4
+                            , xeroTimesheetRaw = Aeson.object []
+                            }
+                    backlogClient =
+                        baseClient
+                            { fetchTimesheetsForPeriod = \_ _ _ _ _ -> pure (Right [remote])
+                            , fetchPayrollEmployees = \_ _ -> pure (Right [])
+                            }
+
+                response <- withXeroConfigForTest (Right testXeroConfig) do
+                    withXeroClientForTest backlogClient do
+                        withPasskeyVerifiedUserAndCurrentVenue founder fixture.venue.id do
+                            callAction DownloadXeroLeaveBacklogAction
+
+                response `responseStatusShouldBe` status200
+                response `responseBodyShouldContain` "\"annual_leave_h\""
+                response `responseBodyShouldContain` "\"0.3077\",\"0.1538\""
+                response `responseBodyShouldNotContain` "leave-backlog-access-token"
+
+                otherVenue <- createVenueWithConfig "Leave Backlog Other Venue"
+                otherResponse <- withXeroConfigForTest (Right testXeroConfig) do
+                    withXeroClientForTest backlogClient do
+                        withPasskeyVerifiedUserAndCurrentVenue founder otherVenue.id do
+                            callAction DownloadXeroLeaveBacklogAction
+                otherResponse `responseBodyShouldContain` "no active Xero connection"
+                otherResponse `responseBodyShouldNotContain` "\"annual_leave_h\""
+
+                malformed <- withXeroConfigForTest (Right testXeroConfig) do
+                    withXeroClientForTest backlogClient do
+                        withPasskeyVerifiedUserAndCurrentVenue founder fixture.venue.id do
+                            callActionWithParams DownloadXeroLeaveBacklogAction [("from", "not-a-date")]
+                malformed `responseStatusShouldBe` status400
+
+                ordinaryUser <- createUserRecord "leave-backlog-ordinary@example.com" "staff" True
+                denied <- withPasskeyVerifiedUser ordinaryUser do
+                    callAction DownloadXeroLeaveBacklogAction
+                denied `responseStatusShouldBe` status302
+                denied `responseBodyShouldNotContain` "annual_leave_h"
 
         it "starts a signed impersonation session with distinct actual and effective context" $ withContext do
             withCleanDb do
@@ -1300,3 +1365,44 @@ tests = aroundAll withDatabaseTestContext do
                     |> filterWhereIn (#status, activeAppJobStatuses)
                     |> fetch
                 length activeJobs `shouldBe` 1
+
+-- Submits the fixture's approved entries through the real reservation path and
+-- marks the result submitted, so the backlog reads what production would hold.
+submitFixtureEntries :: (?modelContext :: ModelContext) => Preview.PreviewFixture -> IO ()
+submitFixtureEntries fixture = do
+    let template =
+            newRecord @XeroSubmissionRun
+                |> set #venueId (unpackId fixture.venue.id)
+                |> set #xeroConnectionId (unpackId fixture.connection.id)
+                |> set #submittedByUserId (unpackId fixture.owner.id)
+                |> set #payPeriodStart fixture.periodStart
+                |> set #payPeriodEnd fixture.periodEnd
+                |> set #sourceKind ApprovedTimesheets
+                |> set #status XeroSubmissionRunStatusEnumPending
+                |> set #previewPayloadJson (Aeson.object [])
+                |> set #readinessSnapshotJson (Aeson.object [])
+                |> set #xeroDuplicateCheckJson (Aeson.object [])
+        request =
+            Aeson.toJSON
+                [ Aeson.object
+                    [ "EmployeeID" Aeson..= ("employee-a" :: Text)
+                    , "StartDate" Aeson..= fixture.periodStart
+                    , "EndDate" Aeson..= fixture.periodEnd
+                    , "TimesheetLines"
+                        Aeson..= [Aeson.object ["EarningsRateID" Aeson..= ("bepis-rate" :: Text), "NumberOfUnits" Aeson..= ([4, 0, 0, 0, 0, 0, 0] :: [Scientific])]]
+                    ]
+                ]
+        reservation =
+            XeroTimesheetReservation
+                { reservationConnectionId = unpackId fixture.connection.id
+                , reservationStaffId = unpackId fixture.staffA.id
+                , reservationXeroEmployeeId = "employee-a"
+                , reservationPayPeriodStart = fixture.periodStart
+                , reservationPayPeriodEnd = fixture.periodEnd
+                , reservationRequestPayloadJson = request
+                , reservationSourceEntries = fixture.entries
+                }
+    reserveXeroTimesheetSubmissionRun template [reservation] [] >>= \case
+        XeroTimesheetReservationsCreated _ [submission] ->
+            Control.Monad.void (submission |> set #status XeroTimesheetSubmissionStatusEnumSubmitted |> updateRecord)
+        _ -> fail "expected one reservation"
