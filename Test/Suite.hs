@@ -79,6 +79,8 @@ import qualified Test.FwcMapdSyncSpec
 import qualified Test.HorizontalScrollSpec
 import qualified Test.HostWatchdogSpec
 import qualified Test.LeaveAccrualBacklogSourceSpec
+import qualified Test.LeaveAccrualBacklogCsvSpec
+import qualified Test.LeaveAccrualBacklogSpec
 import qualified Test.LeaveAccrualCalculateSpec
 import qualified Test.LeaveAccrualXeroEvidenceSpec
 import qualified Test.LiveUpdateSpec
@@ -522,6 +524,8 @@ allSuites =
     , pureSuite SuiteDefinition{definitionLabel = "WageEngine.Contract", definitionEstimatedRuntimeSeconds = 0.1, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = PayAndExports, definitionFixtureCost = FixtureFree, definitionExternalMocks = [], definitionOwnedInvariants = [], definitionPartialInvariants = []} Test.WageEngine.ContractSpec.tests
     , pureSuite SuiteDefinition{definitionLabel = "WageEngine.MealBreak", definitionEstimatedRuntimeSeconds = 0.1, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = PayAndExports, definitionFixtureCost = FixtureFree, definitionExternalMocks = [], definitionOwnedInvariants = [], definitionPartialInvariants = []} Test.WageEngine.MealBreakSpec.tests
     , databaseSuite BroadCleanStateRequired CommittedVisibilityNotRequired SuiteDefinition{definitionLabel = "LeaveAccrual.BacklogSource", definitionEstimatedRuntimeSeconds = 3.0, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = MediumFixture, definitionExternalMocks = [], definitionOwnedInvariants = [P6], definitionPartialInvariants = []} Test.LeaveAccrualBacklogSourceSpec.tests
+    , databaseSuite BroadCleanStateRequired CommittedVisibilityNotRequired SuiteDefinition{definitionLabel = "LeaveAccrual.Backlog", definitionEstimatedRuntimeSeconds = 3.0, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = MediumFixture, definitionExternalMocks = [], definitionOwnedInvariants = [P6], definitionPartialInvariants = []} Test.LeaveAccrualBacklogSpec.tests
+    , pureSuite SuiteDefinition{definitionLabel = "LeaveAccrual.BacklogCsv", definitionEstimatedRuntimeSeconds = 0.1, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = FixtureFree, definitionExternalMocks = [], definitionOwnedInvariants = [P6], definitionPartialInvariants = []} Test.LeaveAccrualBacklogCsvSpec.tests
     , pureSuite SuiteDefinition{definitionLabel = "LeaveAccrual.Calculate", definitionEstimatedRuntimeSeconds = 0.1, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = FixtureFree, definitionExternalMocks = [], definitionOwnedInvariants = [P2], definitionPartialInvariants = []} Test.LeaveAccrualCalculateSpec.tests
     , pureSuite SuiteDefinition{definitionLabel = "LeaveAccrual.XeroEvidence", definitionEstimatedRuntimeSeconds = 0.1, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = FixtureFree, definitionExternalMocks = [], definitionOwnedInvariants = [P6], definitionPartialInvariants = []} Test.LeaveAccrualXeroEvidenceSpec.tests
     , pureSuite SuiteDefinition{definitionLabel = "WageEngine.MinimumPayment", definitionEstimatedRuntimeSeconds = 0.1, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = PayAndExports, definitionFixtureCost = FixtureFree, definitionExternalMocks = [], definitionOwnedInvariants = [P2], definitionPartialInvariants = []} Test.WageEngine.MinimumPaymentSpec.pureTests
