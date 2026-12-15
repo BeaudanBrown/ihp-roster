@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Nix builds these packages on a remote builder while this machine compiles, so
-# start both first. Their gates below wait for the result and still run in full;
-# finish_package_build fails the run if the build failed.
+# Nix builds the production package on a remote builder while this machine
+# compiles, so start it first. Its gate below waits for the result and still runs
+# in full; finish_package_build fails the run if the build failed.
 package_logs="$(mktemp -d)"
 declare -A package_builds=()
 stop_package_builds() {
@@ -30,8 +30,7 @@ finish_package_build() {
     unset "package_builds[$1]"
 }
 
-echo "verify-full: start background package builds"
-start_package_build frontend-contract-tools
+echo "verify-full: start the background package build"
 start_package_build optimized-prod-server
 
 # Cheap checks come first so their failures do not wait for a compile.
@@ -97,15 +96,9 @@ hspec-test
 echo "verify-full: application reachability policy"
 weeder-check
 
-# Reuse the isolated package for every generator/freshness command below.
-export FRONTEND_CONTRACT_USE_PACKAGE=1
-echo "verify-full: isolated frontend-contract tooling package"
-# Retain the resolved tooling root for the later single production-closure
-# traversal, which proves tooling isolation without a second package build.
-finish_package_build frontend-contract-tools
-source "$(command -v frontend-contract-package-check)"
-
-echo "verify-full: generated frontend, TypeScript, and browser unit checks"
+echo "verify-full: generated contract drift, TypeScript, and browser unit checks"
+frontend-contracts-check
+frontend-surface-adapters-check
 frontend-runtime-check
 frontend-surface-compile-fail-check
 

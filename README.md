@@ -67,8 +67,7 @@ Local subsystem docs list narrower commands and test-selection rules.
 `frontend-check` runs contract drift, strict frontend and Playwright TypeScript
 validation including unused-code checks, frontend unit/DOM tests, and generated
 JS drift. `e2e-typecheck` is the focused static Playwright authority; browser
-execution remains owned by `e2e`. `verify-full`
-checks generated frontend contracts through its isolated tooling package.
+execution remains owned by `e2e`.
 Fingerprinted per-worktree
 verification caches retain successful compilation dependencies but never omit a
 validation subject. `dev-start` and

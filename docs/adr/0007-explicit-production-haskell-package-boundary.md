@@ -4,7 +4,10 @@ Date: 2026-08-08
 
 Status: Numerical footprint ceilings and historical count baselines are
 superseded by [ADR 0011](0011-structural-production-checks-not-footprint-budgets.md).
-The structural packaging, ownership, and isolation decisions remain in force.
+The separate frontend-contract tooling package is retired: the generators link
+from the shared verification graph and stay outside production roots through
+the module inventory. The remaining structural packaging and ownership
+decisions remain in force.
 
 ## Context
 

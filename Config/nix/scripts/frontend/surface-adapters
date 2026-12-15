@@ -10,18 +10,7 @@ cd "$repo_root"
 build_dir="${FRONTEND_SURFACE_ADAPTERS_BUILD_DIR:-$PWD/build/FrontendSurfaceAdapters}"
 publication_root="${FRONTEND_SURFACE_ADAPTERS_PUBLICATION_ROOT:-$PWD}"
 GHC_OPTS="$(ihp_roster_ghc_opts)"
-if generator="$(frontend_contract_tool_binary generate-frontend-surface-adapters)"; then
-    echo "frontend-surface-adapters: using isolated tooling package" >&2
-else
-    ihp_roster_prepare_ghc_build_dir "$build_dir" "$GHC_OPTS"
-    echo "frontend-surface-adapters: compiling checked-IR Haskell generator" >&2
-    ghc $GHC_OPTS Application/Script/GenerateFrontendSurfaceAdapters.hs \
-        -main-is Application.Script.GenerateFrontendSurfaceAdapters \
-        -odir "$build_dir/obj" \
-        -hidir "$build_dir/hi" \
-        -o "$build_dir/generate-frontend-surface-adapters" >/dev/null
-    generator="$build_dir/generate-frontend-surface-adapters"
-fi
+generator="$(frontend_contract_tool_binary generate-frontend-surface-adapters)"
 
 tmp_dir="$(mktemp -d)"
 proof_dir="$(mktemp -d)"

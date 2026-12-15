@@ -16,5 +16,3 @@ printf 'path\t%s\n' \
 find Application/Helper/FrontendContract -type d -name Generated -prune -o -type f -name '*.hs' -print \
     | LC_ALL=C sort | while IFS= read -r path; do printf 'path\t%s\n' "$path"; done
 printf 'value\tghc-version\t%s\n' "$(ghc --numeric-version 2>/dev/null || printf missing)"
-printf 'value\tuse-package\t%s\n' "${FRONTEND_CONTRACT_USE_PACKAGE:-0}"
-printf 'value\ttools-root\t%s\n' "${FRONTEND_CONTRACT_TOOLS_ROOT:-source-build}"

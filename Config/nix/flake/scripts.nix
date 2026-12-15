@@ -170,7 +170,6 @@ in
         repository-wiring-check = script ../scripts/verification/repository-wiring-check;
         frontend-request-closure-check = script ../scripts/verification/frontend-request-closure-check;
         documentation-repository-check = script ../scripts/verification/documentation-repository-check;
-        frontend-contract-package-check = script ../scripts/verification/frontend-contract-package;
         lint = script ../scripts/haskell/lint;
         format = script ../scripts/haskell/format;
         ghci-app = script ../scripts/haskell/ghci-app;

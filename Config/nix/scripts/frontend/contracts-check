@@ -15,21 +15,8 @@ cleanup() {
 }
 trap cleanup EXIT
 actual="$tmp_dir/contracts.ts"
-build_dir="${FRONTEND_CONTRACTS_BUILD_DIR:-$PWD/build/FrontendContracts}"
 
-if generator="$(frontend_contract_tool_binary generate-frontend-contracts)"; then
-    echo "frontend-contracts-check: using isolated tooling package" >&2
-else
-    GHC_OPTS="$(ihp_roster_ghc_opts)"
-    ihp_roster_prepare_ghc_build_dir "$build_dir" "$GHC_OPTS"
-    echo "frontend-contracts-check: compiling reflected FrontendContract generator" >&2
-    ghc $GHC_OPTS Application/Script/GenerateFrontendContracts.hs \
-        -main-is Application.Script.GenerateFrontendContracts \
-        -odir "$build_dir/obj" \
-        -hidir "$build_dir/hi" \
-        -o "$build_dir/generate-frontend-contracts" >/dev/null
-    generator="$build_dir/generate-frontend-contracts"
-fi
+generator="$(frontend_contract_tool_binary generate-frontend-contracts)"
 echo "frontend-contracts-check: rendering checked reflected registry" >&2
 "$generator" "$actual"
 

@@ -22,14 +22,6 @@ done <<< "$expected"
 production_derivation="$(nix-store --query --deriver "$output")"
 requisites="$(nix-store --query --requisites "$production_derivation")"
 
-# verify-full hands over its generated tooling root. Standalone package smoke
-# resolves the same root so production/tooling isolation remains unconditional.
-tooling_root="${FRONTEND_CONTRACT_TOOLS_ROOT:-$(nix build --no-link --print-out-paths .#frontend-contract-tools --accept-flake-config)}"
-if printf '%s\n' "$requisites" | grep -Fxq "$tooling_root"; then
-    echo "production-package-smoke: production closure references frontend-contract tooling output" >&2
-    exit 1
-fi
-
 # The optimized package traversal is the authority for the filtered project
 # source. Keep this coupled to package inspection so verify-full does not
 # independently evaluate a second filtered source derivation.

@@ -320,44 +320,13 @@ validated managed-tree replacement. HLS, generated Haskell, frontend contracts,
 Surface adapters, JavaScript bundles, and GHC cache adapters retain their public
 commands while supplying only application-specific inventories and recipes.
 
-## Frontend-contract tooling package
+## Frontend-contract generators
 
-`frontend-contract-tool-module-inventory.tsv` is the exact closure of the two
-contract and Surface-adapter generator roots.
-`frontend-contract-tooling-only-policy.tsv` is the reviewed, reason-bearing
-negative authority: those modules are forbidden from production reachability,
-and a new non-runtime tool module fails until explicitly classified there.
-`shared-authority` rows are the single canonical Haskell declarations
-legitimately consumed by both runtime and generation. Regenerate the derived
-closure with
-`bash ./bin/in-env node scripts/production-inventory.mjs --write-tooling` and
-review every ownership change.
-
-`.#frontend-contract-tools` compiles that closure independently and exposes
-exactly two generator binaries. Its source filter includes only the reviewed
-Haskell closure, `Application/Schema.sql`, and `Makefile`: tooling-only edits do
-not change the production derivation, and unrelated runtime edits do not change
-the tooling derivation. Development commands compile the working tree by default
-so uncommitted authoring remains usable; CI and `verify-full` set
-`FRONTEND_CONTRACT_USE_PACKAGE=1` and consume the isolated output.
-
-`frontend-contract-package-check` is blocking in both paths. It checks the
-exact binary set, retains interface/build-resource metrics, and reruns generated
-TypeScript and all generated Haskell adapters plus private proofs through the
-packaged binaries. Adapter validation reuses the locked
-compiler dependency cache, not generated results: each invocation renders and
-compiles fresh modules/private proofs and compares the exact managed output.
-Temporary staging paths must not invalidate unchanged dependency configuration.
-The dependency inventory includes authored/untracked Application, Web and Config
-sources plus ignored schema modules under `build/Generated`, schema SQL, effective
-options, compiler executable bytes/configuration and package database metadata.
-These conservative invalidation inputs are not proof-success certificates. GHC
-still validates every fresh subject and its dependencies; changed/missing/extra
-managed bytes and interrupted or invalid private proofs cannot inherit success.
-The compiler-probe metadata assumes the normal immutable Nix package closure;
-it does not certify arbitrary undeclared TH inputs or external mutable libraries.
-Real-owner regressions live in `scripts/surface-adapter-check.test.mjs`.
-In `verify-full`, the later single
-`production-package-smoke` traversal proves the optimized production closure
-does not reference this tooling output. Generated repository artifacts are
-accepted only when those package-backed freshness checks pass.
+The TypeScript contract and Surface-adapter generators
+(`Application/Script/GenerateFrontend*.hs`) link from the shared verification
+graph (`frontend/tool-package-lib`), so they are compiled under the same warning
+policy and reuse its objects. They are not production roots; the production
+module inventory classifies their closure as build tooling.
+`frontend-contracts-check` and `frontend-surface-adapters-check` regenerate into
+a temporary tree and reject missing, extra, unformatted or stale output;
+adapter checks also typecheck every fresh module and private proof.
