@@ -56,11 +56,11 @@ data LeavePayPeriod = LeavePayPeriod
     deriving (Eq, Ord, Show)
 
 data LeaveEntryInput = LeaveEntryInput
-    { leaveEntryPeriod           :: !LeavePayPeriod
-    , leaveEntryOperationalDate  :: !Day
-    , leaveEntryStartsAt         :: !UTCTime
-    , leaveEntryEmploymentBasis  :: !LeaveEmploymentBasis
-    , leaveEntrySegments         :: ![PaidTimeSegment]
+    { leaveEntryPeriod          :: !LeavePayPeriod
+    , leaveEntryOperationalDate :: !Day
+    , leaveEntryStartsAt        :: !UTCTime
+    , leaveEntryEmploymentBasis :: !LeaveEmploymentBasis
+    , leaveEntrySegments        :: ![PaidTimeSegment]
     }
     deriving (Eq, Show)
 
@@ -107,12 +107,12 @@ instance Monoid ExcludedSeconds where
     mempty = ExcludedSeconds 0 0 0 0 0 0
 
 data LeavePeriodResult = LeavePeriodResult
-    { resultPeriod          :: !LeavePayPeriod
-    , resultCounted         :: !CountedSeconds
-    , resultExcluded        :: !ExcludedSeconds
+    { resultPeriod             :: !LeavePayPeriod
+    , resultCounted            :: !CountedSeconds
+    , resultExcluded           :: !ExcludedSeconds
     , resultAnnualLeaveHours   :: !Rational
     , resultPersonalLeaveHours :: !Rational
-    , resultFlags           :: !(Set.Set LeaveAccrualFlag)
+    , resultFlags              :: !(Set.Set LeaveAccrualFlag)
     }
     deriving (Eq, Show)
 

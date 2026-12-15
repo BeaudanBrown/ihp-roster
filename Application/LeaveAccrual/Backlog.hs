@@ -27,11 +27,11 @@ import Application.LeaveAccrual.BacklogSource
 import Application.LeaveAccrual.Calculate
 import Application.LeaveAccrual.Types
 import Application.LeaveAccrual.XeroEvidence
+import Control.Monad (foldM)
+import Data.Either (fromRight, isLeft)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
-import Control.Monad (foldM)
-import Data.Either (fromRight, isLeft)
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
@@ -52,22 +52,22 @@ data BacklogFailure
     deriving (Eq, Show)
 
 data BacklogRow = BacklogRow
-    { rowStaffName         :: !Text
-    , rowXeroEmployeeId    :: !Text
-    , rowPeriod            :: !LeavePayPeriod
-    , rowXeroStatus        :: !(Maybe Text)
-    , rowCounted           :: !CountedSeconds
-    , rowExcluded          :: !ExcludedSeconds
-    , rowAnnualLeaveHours  :: !Rational
+    { rowStaffName          :: !Text
+    , rowXeroEmployeeId     :: !Text
+    , rowPeriod             :: !LeavePayPeriod
+    , rowXeroStatus         :: !(Maybe Text)
+    , rowCounted            :: !CountedSeconds
+    , rowExcluded           :: !ExcludedSeconds
+    , rowAnnualLeaveHours   :: !Rational
     , rowPersonalLeaveHours :: !Rational
-    , rowFlags             :: !(Set.Set LeaveAccrualFlag)
+    , rowFlags              :: !(Set.Set LeaveAccrualFlag)
     }
     deriving (Eq, Show)
 
 data BacklogReport = BacklogReport
-    { reportRows                 :: ![BacklogRow]
-    , reportExcludedOtherTenant  :: !Int
-    , reportEmployeeListPartial  :: !Bool
+    { reportRows                :: ![BacklogRow]
+    , reportExcludedOtherTenant :: !Int
+    , reportEmployeeListPartial :: !Bool
     }
 
 -- | Xero's own advice is to stay under 60 requests a minute; one a second keeps

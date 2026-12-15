@@ -2,10 +2,10 @@ module Test.LeaveAccrualBacklogSourceSpec where
 
 import Application.Helper.Xero.Types (XeroTimesheetRef (..))
 import Application.LeaveAccrual.BacklogSource
-import Application.TimesheetApproval (ExpectedApprovalIdentity (..),
-                                      refreshProblemApproval)
 import Application.LeaveAccrual.Calculate (LeaveEmploymentBasis (..))
 import Application.LeaveAccrual.Types
+import Application.TimesheetApproval (ExpectedApprovalIdentity (..),
+                                      refreshProblemApproval)
 import Application.WageEngine.Types (PaidTimeKind (..), PaidTimeSegment (..))
 import Application.Xero.Timesheets.Reservation
 import qualified Control.Monad

@@ -63,10 +63,10 @@ data XeroEvidenceInput = XeroEvidenceInput
     }
 
 data XeroEvidence = XeroEvidence
-    { evidenceProcessed      :: !Bool
-    , evidenceNeedsLines     :: !Bool
+    { evidenceProcessed  :: !Bool
+    , evidenceNeedsLines :: !Bool
       -- ^ Totals disagree, so a caller wanting the reason should fetch lines.
-    , evidenceFlags          :: !(Set.Set LeaveAccrualFlag)
+    , evidenceFlags      :: !(Set.Set LeaveAccrualFlag)
     }
     deriving (Eq, Show)
 

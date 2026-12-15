@@ -15,7 +15,7 @@ module Application.LeaveAccrual.BacklogSource
     ) where
 
 import Application.Helper.TimesheetPayLedger (ApprovedPayLedgerError,
-                                               paidSegmentFromRow)
+                                              paidSegmentFromRow)
 import Application.LeaveAccrual.Calculate (LeaveEmploymentBasis (..))
 import Application.LeaveAccrual.Types
 import Application.WageEngine.Types (PaidTimeSegment)
@@ -129,7 +129,7 @@ fetchCurrentSubmissions scope = do
         ]
 
 fetchStaff :: (?modelContext :: ModelContext) => [UUID] -> IO [Staff]
-fetchStaff [] = pure []
+fetchStaff []  = pure []
 fetchStaff ids = query @Staff |> filterWhereIn (#id, map Id ids) |> fetch
 
 fetchEntries :: (?modelContext :: ModelContext) => [UUID] -> IO [TimesheetEntry]
