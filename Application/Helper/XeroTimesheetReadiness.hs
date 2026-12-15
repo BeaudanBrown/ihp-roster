@@ -428,11 +428,14 @@ earningsMappingBlockers bucketEntryIdsByKey buckets mappings requirements =
                 else blockersForBucketEntries bucketEntryIdsByKey bucket.localBucketKey
                     ( blockerWith
                         "earnings_mapping_not_verified"
-                        "Every pay bucket must have a managed Xero pay item matched or created, or be imported from Xero in admin settings."
+                        (unmappedPayBucketMessage bucket (bucketRequirement bucket))
                     )
                         { xeroBlockerLocalBucketKey = Just bucket.localBucketKey
+                        , xeroBlockerActionHint = Just (unmappedPayBucketHint (bucketRequirement bucket))
                         }
     where
+        bucketRequirement bucket =
+            List.find (\record -> record.requirementKey == bucket.localBucketKey) requirements
         bucketHasMapping bucket =
             any (\mapping -> mapping.localBucketKey == bucket.localBucketKey && isJust mapping.xeroEarningsRateId) mappings
         bucketHasReadyRequirement bucket =
@@ -442,6 +445,24 @@ earningsMappingBlockers bucketEntryIdsByKey buckets mappings requirements =
                         && not (xeroPayItemRequirementIsIgnored record.requirementStatus)
                 )
                 requirements
+
+-- | Name the unmapped bucket and why it is unmapped; the generic rule alone
+-- gives operators no way to find the offending pay item. A requirement that
+-- reaches this blocker is necessarily ignored (usable ones are handled by
+-- 'payItemRequirementBlockers').
+unmappedPayBucketMessage :: XeroLocalEarningsBucket -> Maybe XeroPayItemRequirementRecord -> Text
+unmappedPayBucketMessage bucket = \case
+    Just record ->
+        "Pay item \"" <> record.displayName <> "\" is ignored for this Xero connection, so approved hours in it have no Xero pay item."
+    Nothing ->
+        "No Xero pay item has been proposed for pay bucket " <> bucket.localBucketKey <> " on the current Xero connection."
+
+unmappedPayBucketHint :: Maybe XeroPayItemRequirementRecord -> Text
+unmappedPayBucketHint = \case
+    Just _ ->
+        "Stop ignoring this pay item, then match or create it in Xero, or assign an imported Xero pay item to the affected shifts."
+    Nothing ->
+        "The approved timesheets were sealed against an Award rate, classification or employment basis that no current pay item covers. Check the affected staff's Award classification and employment basis and that the rate is still active, or correct and reapprove the timesheets, then prepare them again."
 
 payItemRequirementBlockers :: Map.Map Text [UUID] -> [XeroEarningsRateMapping] -> [XeroPayItemRequirementRecord] -> Maybe XeroPayItemAccountCodeSelection -> [XeroReadinessBlocker]
 payItemRequirementBlockers bucketEntryIdsByKey earningsMappings requirements maybeAccountCodeSelection =

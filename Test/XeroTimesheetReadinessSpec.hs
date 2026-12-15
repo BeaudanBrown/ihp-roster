@@ -403,6 +403,12 @@ tests = do
 
                 readinessBlockerCodes readiness `shouldNotSatisfy` elem "wage_publication_failed"
                 readinessBlockerCodes readiness `shouldSatisfy` elem "earnings_mapping_not_verified"
+                let mappingMessages =
+                        readiness.xeroReadinessBlockers
+                            |> filter ((== "earnings_mapping_not_verified") . (.xeroBlockerCode))
+                            |> map (.xeroBlockerMessage)
+                    ignoredNames = map (.displayName) requirements
+                mappingMessages `shouldSatisfy` all (\message -> any (`Text.isInfixOf` message) ignoredNames && "is ignored" `Text.isInfixOf` message)
 
         it "ignores deleted approved history when active approved entries remain" $ withContext do
             withCleanDb do
