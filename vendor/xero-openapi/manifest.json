@@ -25,7 +25,7 @@
       "classification": "official_upstream",
       "source_url": "https://raw.githubusercontent.com/XeroAPI/Xero-OpenAPI/448060d7829cae23166a2e443be48c2f2422280f/xero-payroll-au-v2.yaml",
       "sha256": "27eb1b8468e8fcd3afcff20e8349e7cd62de64a726ede3e9fec5a22abdd5faec",
-      "required_paths": ["/Timesheets"]
+      "required_paths": ["/Timesheets", "/Timesheets/{TimesheetID}"]
     },
     {
       "path": "xero-accounting.yaml",

@@ -222,6 +222,34 @@ tests =
                         Either String XeroTimesheetsResponse
             fmap (map (.xeroTimesheetHours) . unXeroTimesheetsResponse) decoded `shouldBe` Right [Just 12.5]
 
+        it "scopes Payroll AU v2 timesheet reads to a date range across every calendar" do
+            XeroMock.assertSpecOperation payrollV2Spec "/Timesheets" "get"
+            let request =
+                    buildFetchTimesheetsForPeriodRequest
+                        "access-token"
+                        "tenant-id"
+                        Nothing
+                        (fromGregorian 2026 4 27)
+                        (fromGregorian 2026 12 13)
+                        1
+            request.xeroRequestMethod `shouldBe` "GET"
+            request.xeroRequestUrl
+                `shouldBe` "https://api.xero.com/payroll.xro/2.0/Timesheets?startDate=2026-04-27&endDate=2026-12-13"
+            XeroMock.headerValue "Xero-Tenant-Id" request `shouldBe` Just "tenant-id"
+            XeroMock.headerValue "Authorization" request `shouldBe` Just "Bearer access-token"
+            request.xeroRequestBody `shouldBe` Nothing
+            -- Later pages are the only ones that name a page number.
+            (buildFetchTimesheetsForPeriodRequest "access-token" "tenant-id" Nothing (fromGregorian 2026 4 27) (fromGregorian 2026 12 13) 3).xeroRequestUrl
+                `shouldBe` "https://api.xero.com/payroll.xro/2.0/Timesheets?startDate=2026-04-27&endDate=2026-12-13&page=3"
+
+        it "reads a processed Payroll AU v2 timesheet status as Completed" do
+            let decoded =
+                    Aeson.eitherDecode
+                        "{\"timesheets\":[{\"timesheetID\":\"timesheet-id\",\"employeeID\":\"employee-id\",\"startDate\":\"2026-11-23T00:00:00\",\"endDate\":\"2026-11-29T00:00:00\",\"status\":\"Completed\",\"totalHours\":11.5}]}" ::
+                        Either String XeroTimesheetsResponse
+            fmap (map (.xeroTimesheetStatus) . unXeroTimesheetsResponse) decoded `shouldBe` Right [Just "Completed"]
+            fmap (map (.xeroTimesheetHours) . unXeroTimesheetsResponse) decoded `shouldBe` Right [Just 11.5]
+
         it "constructs typed protocol-specific Payroll AU writes" do
             XeroMock.assertSpecOperation payrollV2Spec "/Timesheets" "post"
             XeroMock.assertSpecOperation payrollSpec "/Timesheets/{TimesheetID}" "post"
