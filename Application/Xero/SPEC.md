@@ -387,6 +387,18 @@ Canonical calculation and bucket behavior lives in `Timesheets/Prepare.hs`,
 `Timesheets/Submission.hs`, and
 their focused/golden tests.
 
+## Leave Backlog Diagnostic
+
+- A super-admin-only Support action streams a CSV of the leave part-time staff
+  should have accrued on timesheets already submitted to Xero, for the venue
+  selected in support mode, with optional date range and staff. It writes
+  nothing to Xero or Bepis and stores no file.
+- Calculation rules, flags and provider call pattern are owned by
+  `Application/LeaveAccrual/README.md`. Provider access is GET-only with the
+  existing scopes; no OAuth scope change or venue reconnect is required.
+- Bepis hours are authoritative; Xero evidence decides only whether a submission
+  is processed (v2 `Completed`, v1 `PROCESSED`) and raises review flags.
+
 ## Live And Mutation Boundary
 
 - Internal Xero services do not directly broadcast process-local browser
