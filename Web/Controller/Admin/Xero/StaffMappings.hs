@@ -54,7 +54,11 @@ showXeroStaffMappingsWaitFragmentAction jobId = do
         Nothing -> respondWithStaffMappingsRefreshFailure "Xero staff refresh could not be found. Try opening Staff mappings again."
         Just job ->
             fetchCurrentVenueXeroConnection >>= \case
-                Just connection | job.relatedId == Just (unpackId connection.id) -> respondToStaffReferenceRequest connection job
+                Just connection | job.relatedId == Just (unpackId connection.id) ->
+                    staffReferenceState connection job >>= \case
+                        StaffReferenceReady -> loadXeroStaffMappingsView connection >>= respondHtml . renderXeroStaffMappingsReadyWaitFragment job.id
+                        StaffReferenceWaiting -> respondHtml (renderXeroStaffMappingsWaitFragment job.id)
+                        StaffReferenceFailed message -> respondWithStaffMappingsRefreshFailure message
                 _ -> respondWithStaffMappingsRefreshFailure "The Xero connection changed while staff were refreshing. Open Staff mappings again."
 
 applyXeroStaffMappingAction ::
@@ -83,19 +87,35 @@ respondToStaffReferenceRequest ::
     XeroConnection ->
     AppJob ->
     IO ResponseReceived
-respondToStaffReferenceRequest connection job = do
+respondToStaffReferenceRequest connection job =
+    staffReferenceState connection job >>= \case
+        StaffReferenceReady -> loadXeroStaffMappingsView connection >>= respondHtml . renderXeroStaffMappingsDialog
+        StaffReferenceWaiting -> respondHtml (renderXeroStaffMappingsWaitingDialog (unpackId currentVenueId) job.id)
+        StaffReferenceFailed message -> respondWithStaffMappingsRefreshFailure message
+
+data StaffReferenceState
+    = StaffReferenceReady
+    | StaffReferenceWaiting
+    | StaffReferenceFailed !Text
+
+staffReferenceState ::
+    (?modelContext :: ModelContext) =>
+    XeroConnection ->
+    AppJob ->
+    IO StaffReferenceState
+staffReferenceState connection job = do
     staffReferenceReady <- xeroStaffReferenceReadySince connection job.createdAt
     if staffReferenceReady
-        then loadXeroStaffMappingsView connection >>= respondHtml . renderXeroStaffMappingsDialog
+        then pure StaffReferenceReady
         else if job.status `elem` activeAppJobStatuses
-            then respondHtml (renderXeroStaffMappingsWaitingDialog (unpackId currentVenueId) job.id)
+            then pure StaffReferenceWaiting
             else if referenceSyncRetryScheduled job.result
                 then do
                     maybeContinuation <- fetchActiveConnectionReferenceJob connection
-                    case maybeContinuation of
-                        Just _ -> respondHtml (renderXeroStaffMappingsWaitingDialog (unpackId currentVenueId) job.id)
-                        Nothing -> respondWithStaffMappingsRefreshFailure (referenceSyncFailureMessage job)
-                else respondWithStaffMappingsRefreshFailure (referenceSyncFailureMessage job)
+                    pure case maybeContinuation of
+                        Just _  -> StaffReferenceWaiting
+                        Nothing -> StaffReferenceFailed (referenceSyncFailureMessage job)
+                else pure (StaffReferenceFailed (referenceSyncFailureMessage job))
 
 xeroStaffReferenceReadySince ::
     (?modelContext :: ModelContext) =>

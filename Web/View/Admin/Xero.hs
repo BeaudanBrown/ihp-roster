@@ -4,6 +4,7 @@ module Web.View.Admin.Xero
     ( XeroView (..)
     , renderXeroSection
     , renderXeroSectionFragment
+    , renderXeroShellFragmentRoot
     , renderXeroReferenceSyncFragment
     ) where
 
@@ -75,14 +76,23 @@ renderXeroSection :: XeroAdminSectionData -> Html
 renderXeroSection =
     renderXeroConnectionBody
 
+-- | The mounted Xero surface for full renders. Live refetches of the shell
+-- fragment must use 'renderXeroShellFragmentRoot': the runtime replaces the
+-- mounted target with the response, so re-mounting the surface there nests a
+-- second owner and orphans later reference-sync invalidations.
 renderXeroSectionFragment :: XeroAdminSectionData -> Html
 renderXeroSectionFragment xeroSectionData =
-    renderFrontendSurfaceMount (adminXeroSurfaceImpl AdminVenueScopeValue { adminVenueId = currentAdminVenueScopeId, adminRosterGroupId = Nothing }) [hsx|
-        <div id={surfaceFragmentTargetId @Surface.AdminXeroSurface @Surface.AdminXeroShellFragment noSurfaceFields}
-             hx-swap-oob={noOobSwap}>
-            {renderXeroSection xeroSectionData}
-        </div>
-    |]
+    renderFrontendSurfaceMount
+        (adminXeroSurfaceImpl AdminVenueScopeValue { adminVenueId = currentAdminVenueScopeId, adminRosterGroupId = Nothing })
+        (renderXeroShellFragmentRoot xeroSectionData)
+
+renderXeroShellFragmentRoot :: XeroAdminSectionData -> Html
+renderXeroShellFragmentRoot xeroSectionData = [hsx|
+    <div id={surfaceFragmentTargetId @Surface.AdminXeroSurface @Surface.AdminXeroShellFragment noSurfaceFields}
+         hx-swap-oob={noOobSwap}>
+        {renderXeroSection xeroSectionData}
+    </div>
+|]
 
 renderXeroConnectionBody :: XeroAdminSectionData -> Html
 renderXeroConnectionBody XeroAdminSectionData { xeroConnection = Nothing, xeroConnectionActionsAllowed } = [hsx|

@@ -5,6 +5,7 @@ module Web.View.Admin.Xero.StaffMappingDialog
     ( renderXeroStaffMappingsDialog
     , renderXeroStaffMappingsWaitingDialog
     , renderXeroStaffMappingsWaitFragment
+    , renderXeroStaffMappingsReadyWaitFragment
     ) where
 
 import Application.Helper.FrontendContract.AppShell (ApplyXeroStaffMappingOverlay,
@@ -33,10 +34,23 @@ renderXeroStaffMappingsWaitingDialog venueId jobId =
         (adminXeroStaffMappingsWaitSurfaceImpl AdminVenueScopeValue { adminVenueId = venueId, adminRosterGroupId = Nothing } jobId)
         (renderXeroStaffMappingsWaitFragment jobId)
 
+-- | Live refetch body while staff are still refreshing. The runtime replaces
+-- the mounted fragment root with this, so it must be that root and never a
+-- fresh surface mount.
 renderXeroStaffMappingsWaitFragment :: Id AppJob -> Html
-renderXeroStaffMappingsWaitFragment jobId = [hsx|
+renderXeroStaffMappingsWaitFragment jobId =
+    renderXeroStaffMappingsWaitFragmentRoot jobId renderXeroStaffMappingsWaitingOverlay
+
+-- | Live refetch body once staff are ready: the mapping dialog, still inside
+-- the fragment root so the mounted surface keeps a valid target.
+renderXeroStaffMappingsReadyWaitFragment :: Id AppJob -> XeroStaffMappingsView -> Html
+renderXeroStaffMappingsReadyWaitFragment jobId view =
+    renderXeroStaffMappingsWaitFragmentRoot jobId (renderXeroStaffMappingsDialog view)
+
+renderXeroStaffMappingsWaitFragmentRoot :: Id AppJob -> Html -> Html
+renderXeroStaffMappingsWaitFragmentRoot jobId content = [hsx|
     <div id={surfaceFragmentTargetId @Surface.AdminXeroSurface @Surface.AdminXeroStaffMappingsWaitFragment fields}>
-        {renderXeroStaffMappingsWaitingOverlay}
+        {content}
     </div>
 |]
   where

@@ -13,9 +13,9 @@ import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
                                         fetchActiveRosterGroupSlotNames)
 import Application.Helper.SurfaceResource
 import Application.Helper.TimesheetPayLedger (backfillApprovedTimesheetPayCalculations)
-import Application.Helper.TimesheetSelection (TimesheetSelectionIdentity (..), encodeTimesheetSelectionIdentity, timesheetSelectionIdentity)
-import Application.Xero.Timesheets.ApprovalRecovery (recoverPreparationApprovals)
-import Application.Xero.Timesheets.Prepare (loadXeroTimesheetPreparationView)
+import Application.Helper.TimesheetSelection (TimesheetSelectionIdentity (..),
+                                              encodeTimesheetSelectionIdentity,
+                                              timesheetSelectionIdentity)
 import Application.Helper.Xero
 import qualified Application.Helper.Xero as Xero
 import Application.Helper.XeroAdminTypes (XeroLocalEarningsBucket (..))
@@ -28,6 +28,8 @@ import Application.Xero.Keepalive (XeroKeepaliveSweepSummary (..),
                                    enqueueDueXeroMaintenanceJobsAt)
 import Application.Xero.ReferenceSyncJob
 import Application.Xero.ReferenceSyncRequest
+import Application.Xero.Timesheets.ApprovalRecovery (recoverPreparationApprovals)
+import Application.Xero.Timesheets.Prepare (loadXeroTimesheetPreparationView)
 import Config
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
@@ -50,16 +52,19 @@ import Generated.Types
 import IHP.ControllerPrelude
 import IHP.FrameworkConfig
 import IHP.HaskellSupport
-import IHP.Prelude
 import IHP.Hspec
+import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai (Response, responseHeaders)
 import Test.Hspec
 import Test.Support
+import Test.Support.SurfaceContract (liveFragmentResponseShouldRenderTarget)
 import Test.Support.XeroAdmin
 import qualified Test.Support.XeroTimesheet as Preview
 import qualified Test.XeroMock as XeroMock
+import Web.Admin.FrontendSurface (adminXeroShellFragment,
+                                  adminXeroStaffMappingsWaitFragment)
 import Web.Admin.Xero.Mutations (xeroConnectionTouchedResources,
                                  xeroPayItemsTouchedResources,
                                  xeroReferenceSyncTouchedResources)
@@ -250,6 +255,25 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                         |> filterWhereIn (#status, [JobStatusNotStarted, JobStatusRunning, JobStatusRetry])
                         |> fetchCount
                 activeJobCount `shouldBe` 1
+
+        it "refetches the Xero shell as its replaceable fragment root without a nested surface mount" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Xero Shell Fragment Root Venue"
+                founder <- createUserRecordWithPlatformRole "xero-shell-fragment-root@example.com" "staff" (Just SuperAdmin) True
+                _ <- createVenueMembershipRecord venue founder VenueOwner
+                _ <- createSyncableXeroConnection venue founder
+
+                -- The live runtime replaces #admin-xero-fragment with this body.
+                -- A body that re-wraps it in a new surface mount nests a second
+                -- admin-xero mount inside the first, after which reference-sync
+                -- invalidations target the outer (stale) owner and the status
+                -- panel stops updating until a full page reload.
+                response <- withPasskeyVerifiedUserAndCurrentVenue founder venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callAction ShowadminXeroShellLiveFragmentAction
+                liveFragmentResponseShouldRenderTarget response adminXeroShellFragment
+                response `responseBodyShouldContain` "id=\"admin-xero-reference-sync-fragment\""
+                response `responseBodyShouldNotContain` "data-bepis-surface-config"
 
         it "serves canonical reference-sync state through an owner-scoped read-only fragment" $ withContext do
             withCleanDb do
@@ -587,6 +611,39 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                 managerResponse `responseStatusShouldBe` status302
                 refreshedConnection <- fetch connection.id
                 refreshedConnection.lastSyncAt `shouldBe` Nothing
+
+        it "keeps the Staff mappings wait fragment root on live refetch while waiting and once ready" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Xero Staff Mapping Fragment Root Venue"
+                owner <- createUserRecord "xero-staff-mapping-fragment-root@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue owner VenueOwner
+                connection <- createSyncableXeroConnection venue owner
+                EnqueuedAppJob job <- enqueueXeroReferenceSyncCategories (Just owner.id) connection (Set.singleton XeroStaff)
+                let waitFragment = adminXeroStaffMappingsWaitFragment job.id
+
+                -- The live runtime replaces the mounted fragment root with this
+                -- response. A response without that root (or wrapped in a new
+                -- surface mount) orphans the fragment, so the completion
+                -- invalidation can never swap in the mapping table.
+                waitingResponse <- withPasskeyVerifiedUserAndCurrentVenue owner venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callAction (ShowadminXeroStaffMappingsWaitLiveFragmentAction job.id)
+                waitingResponse `responseBodyShouldContain` "Refreshing Xero staff"
+                liveFragmentResponseShouldRenderTarget waitingResponse waitFragment
+                waitingResponse `responseBodyShouldNotContain` "data-bepis-surface-config"
+
+                now <- getCurrentTime
+                _ <- newRecord @XeroReferenceSyncCategoryState
+                    |> set #venueId (unpackId venue.id)
+                    |> set #xeroConnectionId (unpackId connection.id)
+                    |> set #category XeroStaff
+                    |> set #lastSuccessAt (addUTCTime 1 now)
+                    |> createRecord
+                readyResponse <- withPasskeyVerifiedUserAndCurrentVenue owner venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callAction (ShowadminXeroStaffMappingsWaitLiveFragmentAction job.id)
+                readyResponse `responseBodyShouldContain` "id=\"xero-staff-mappings\""
+                liveFragmentResponseShouldRenderTarget readyResponse waitFragment
 
         it "closes the Staff mappings loading overlay and shows a safe toast after refresh failure" $ withContext do
             withCleanDb do

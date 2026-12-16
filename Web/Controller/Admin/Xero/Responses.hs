@@ -34,7 +34,7 @@ respondWithXeroSectionFragment ::
 respondWithXeroSectionFragment = do
     xeroSectionData <- fetchCurrentVenueXeroAdminSectionData
     fragmentHtml <- profileActionSpan "admin.xero.fragment.render" do
-        pure (renderXeroSectionFragment xeroSectionData)
+        pure (renderXeroShellFragmentRoot xeroSectionData)
     respondHtmlProfiled fragmentHtml
 
 respondWithXeroReferenceSyncFragment ::
