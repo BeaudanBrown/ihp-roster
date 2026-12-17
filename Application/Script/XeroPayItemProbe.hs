@@ -25,6 +25,7 @@ import Network.HTTP.Simple
 import Network.HTTP.Types.Header (HeaderName)
 import System.Environment (lookupEnv)
 import System.Exit (exitSuccess)
+import qualified Text.Read as TextRead
 
 data ProbeOptions = ProbeOptions
     { optionConnectionId         :: !(Maybe Text)
@@ -34,11 +35,14 @@ data ProbeOptions = ProbeOptions
     }
     deriving (Eq, Show)
 
--- | The two employee writes whose effect on the rest of the template is
--- measured. Each is compared against a fresh read taken just before it.
+-- | Employee writes whose effect on the template is measured. Each is compared
+-- with the state the write should produce, derived from a fresh read taken
+-- just before it. Xero replaces a whole template section when one is sent
+-- (staging evidence 2026-12-17), so the probe always sends a complete section.
 data PayTemplatePhase
     = OrdinaryRateNoopPhase
-    | PartialEarningsLinePhase
+    | EarningsSectionPhase
+    | RestorePhase
     deriving (Eq, Show)
 
 data PayTemplateTarget = PayTemplateTarget
@@ -54,12 +58,24 @@ data EmployeeSnapshot = EmployeeSnapshot
     }
     deriving (Eq, Show)
 
-data CategoryComparison = CategoryComparison
-    { comparisonCategory  :: !Text
-    , comparisonBefore    :: !Int
-    , comparisonAfter     :: !Int
-    , comparisonUnchanged :: !Int
+-- | One structural difference between the expected and actual template.
+-- Lines are identified by their position in the expected section, never by
+-- identifier, and fields by schema name only, so no payroll value is emitted.
+data LineDifference = LineDifference
+    { differenceCategory :: !Text
+    , differenceLine     :: !Int
+    , differenceChange   :: !LineChange
     }
+    deriving (Eq, Show)
+
+data LineChange
+    = LineMissing
+    | LineAdded
+    | FieldsChanged
+        { fieldsAdded   :: ![Text]
+        , fieldsRemoved :: ![Text]
+        , fieldsAltered :: ![Text]
+        }
     deriving (Eq, Show)
 
 data TargetLineOutcome = TargetLineOutcome
@@ -70,15 +86,14 @@ data TargetLineOutcome = TargetLineOutcome
     deriving (Eq, Show)
 
 data PayTemplateVerdict
-    = WritePreservedOtherLines
-    | WriteRemovedOrChangedOtherLines
-    | WriteTargetNotApplied
-    | NoopPreserved
-    | NoopChanged
+    = TemplateExact
+    | TemplateFieldsNormalised
+    | TemplateLinesLostOrAdded
+    | TemplateTargetNotApplied
     deriving (Eq, Show)
 
 data PayTemplateComparison = PayTemplateComparison
-    { comparisonCategories             :: ![CategoryComparison]
+    { comparisonDifferences            :: ![LineDifference]
     , comparisonOrdinaryRateUnchanged  :: !Bool
     , comparisonLeaveBalancesUnchanged :: !Bool
     , comparisonTarget                 :: !(Maybe TargetLineOutcome)
@@ -90,14 +105,13 @@ data ProbeReport = ProbeReport
     { reportEmployeesExamined :: !Int
     , reportBefore            :: !EmployeeSnapshot
     , reportNoop              :: !(Either Text PayTemplateComparison)
-    , reportPartial           :: !(Either Text PayTemplateComparison)
-    , reportRestore           :: !(Either Text Bool)
+    , reportSection           :: !(Either Text PayTemplateComparison)
+    , reportRestore           :: !(Either Text PayTemplateComparison)
     }
     deriving (Eq, Show)
 
 data ProbeConclusion
-    = SendManagedLinesOnly
-    | ReadModifyWriteWholeTemplate
+    = SendCompleteEarningsSection
     | TemplateDesignNeedsRevisiting
     | ProbeInconclusive
     deriving (Eq, Show)
@@ -261,8 +275,8 @@ earningsRatesResponseShape body =
         Just _ -> "JSON scalar"
 
 -- | Discover the demo connection and employee, measure an Ordinary Earnings
--- Rate-only write and a one-line partial template write, then always write the
--- original template back and confirm it.
+-- Rate-only write and a complete earnings-section write with one rate changed,
+-- then always write the original template back and confirm it.
 runAutomaticPayTemplateProbe :: (?modelContext :: ModelContext) => ProbeOptions -> IO ()
 runAutomaticPayTemplateProbe options = do
     authorizePayTemplateWrite
@@ -277,7 +291,7 @@ runAutomaticPayTemplateProbe options = do
     report <- runWriteSequence accessToken tenantId employeeId original target examined
     now <- getCurrentTime
     mapM_ TextIO.putStrLn (renderProbeSummary (utctDay now) report)
-    unless (report.reportRestore == Right True)
+    unless (either (const False) restoreConfirmed report.reportRestore)
         (liftIOError "The employee's original template could not be confirmed as restored; check the employee in Xero.")
 
 discoverDemoConnection :: (?modelContext :: ModelContext) => XeroConfig -> Maybe Text -> IO (XeroConnection, Text)
@@ -342,12 +356,12 @@ xeroReadPacingMicroseconds = 1100000
 
 runWriteSequence :: Text -> Text -> Text -> EmployeeSnapshot -> PayTemplateTarget -> Int -> IO ProbeReport
 runWriteSequence accessToken tenantId employeeId original target examined = do
-    (noop, partial) <-
+    (noop, section) <-
         Exception.onException
             ( do
-                noop <- measureWrite OrdinaryRateNoopPhase Nothing (ordinaryRateBody original)
-                partial <- measureWrite PartialEarningsLinePhase (Just target) (Right (partialEarningsLineBody target))
-                pure (noop, partial)
+                noop <- measureWrite OrdinaryRateNoopPhase
+                section <- measureWrite EarningsSectionPhase
+                pure (noop, section)
             )
             restoreOriginal
     restored <- restoreOriginal
@@ -355,25 +369,24 @@ runWriteSequence accessToken tenantId employeeId original target examined = do
         { reportEmployeesExamined = examined
         , reportBefore = original
         , reportNoop = noop
-        , reportPartial = partial
+        , reportSection = section
         , reportRestore = restored
         }
   where
-    measureWrite phase maybeTarget bodyResult = do
+    measureWrite phase = do
         TextIO.putStrLn ("Step: " <> phaseLabel phase)
-        baseline <- readEmployeeSnapshot accessToken tenantId employeeId
-        case (baseline, bodyResult) of
-            (Left message, _) -> pure (Left message)
-            (_, Left message) -> pure (Left message)
-            (Right before, Right body) ->
-                postEmployee accessToken tenantId employeeId body >>= \case
-                    Left message -> pure (Left message)
-                    Right () -> fmap (comparePayTemplateSnapshots phase maybeTarget before) <$> readEmployeeSnapshot accessToken tenantId employeeId
-    restoreOriginal = do
-        TextIO.putStrLn "Step: restore original template"
-        postEmployee accessToken tenantId employeeId (restoreBody original) >>= \case
+        readEmployeeSnapshot accessToken tenantId employeeId >>= \case
             Left message -> pure (Left message)
-            Right () -> fmap (snapshotsMatch original) <$> readEmployeeSnapshot accessToken tenantId employeeId
+            Right before -> case phaseWriteBody phase target before of
+                Left message -> pure (Left message)
+                Right body -> postAndCompare phase before body
+    restoreOriginal = do
+        TextIO.putStrLn ("Step: " <> phaseLabel RestorePhase)
+        postAndCompare RestorePhase original (restoreBody original)
+    postAndCompare phase before body =
+        postEmployee accessToken tenantId employeeId body >>= \case
+            Left message -> pure (Left message)
+            Right () -> fmap (comparePayTemplateSnapshots phase target before) <$> readEmployeeSnapshot accessToken tenantId employeeId
 
 postEmployee :: Text -> Text -> Text -> Aeson.Value -> IO (Either Text ())
 postEmployee accessToken tenantId employeeId body = do
@@ -501,9 +514,45 @@ ordinaryRateBody snapshot =
         Just rateId -> Right (Aeson.object ["OrdinaryEarningsRateID" Aeson..= rateId])
         Nothing -> Left "the employee has no Ordinary Earnings Rate to rewrite"
 
-partialEarningsLineBody :: PayTemplateTarget -> Aeson.Value
-partialEarningsLineBody target =
-    Aeson.object ["PayTemplate" Aeson..= Aeson.object ["EarningsLines" Aeson..= [enteredRateLine target]]]
+phaseWriteBody :: PayTemplatePhase -> PayTemplateTarget -> EmployeeSnapshot -> Either Text Aeson.Value
+phaseWriteBody phase target snapshot = case phase of
+    OrdinaryRateNoopPhase -> ordinaryRateBody snapshot
+    EarningsSectionPhase -> earningsSectionBody target snapshot
+    RestorePhase -> Right (restoreBody snapshot)
+
+-- | The design under test: send the employee's complete earnings section,
+-- exactly as read, with only the target line's rate changed.
+earningsSectionBody :: PayTemplateTarget -> EmployeeSnapshot -> Either Text Aeson.Value
+earningsSectionBody target snapshot
+    | any (isTargetLine target.targetEarningsRateId) earnings =
+        Right (Aeson.object ["PayTemplate" Aeson..= Aeson.object ["EarningsLines" Aeson..= map (withTargetRate target) earnings]])
+    | otherwise = Left "the target earnings rate is no longer on the employee's pay template"
+  where
+    earnings = templateLines "EarningsLines" snapshot.snapshotPayTemplate
+
+withTargetRate :: PayTemplateTarget -> Aeson.Value -> Aeson.Value
+withTargetRate target line@(Aeson.Object fields)
+    | isTargetLine target.targetEarningsRateId line =
+        Aeson.Object
+            ( fields
+                |> KeyMap.insert "CalculationType" (Aeson.String "ENTEREARNINGSRATE")
+                |> KeyMap.insert "RatePerUnit" (Aeson.Number target.targetRatePerUnit)
+            )
+withTargetRate _ line = line
+
+-- | The state a write should produce, so every remaining difference is
+-- something Xero did on its own.
+expectedAfter :: PayTemplatePhase -> PayTemplateTarget -> EmployeeSnapshot -> EmployeeSnapshot
+expectedAfter phase target before = case phase of
+    EarningsSectionPhase ->
+        before
+            { snapshotPayTemplate =
+                KeyMap.insert
+                    "EarningsLines"
+                    (Aeson.toJSON (map (withTargetRate target) (templateLines "EarningsLines" before.snapshotPayTemplate)))
+                    before.snapshotPayTemplate
+            }
+    _ -> before
 
 restoreBody :: EmployeeSnapshot -> Aeson.Value
 restoreBody snapshot =
@@ -513,6 +562,12 @@ restoreBody snapshot =
                 <> maybe [] (\rateId -> [("OrdinaryEarningsRateID", Aeson.String rateId)]) snapshot.snapshotOrdinaryEarningsRateId
             )
         )
+
+-- | A single-line earnings section; the request shape Bepis template writes
+-- extend with the employee's other earnings lines.
+enteredRateLineSection :: PayTemplateTarget -> Aeson.Value
+enteredRateLineSection target =
+    Aeson.object ["PayTemplate" Aeson..= Aeson.object ["EarningsLines" Aeson..= [enteredRateLine target]]]
 
 enteredRateLine :: PayTemplateTarget -> Aeson.Value
 enteredRateLine target =
@@ -526,64 +581,96 @@ isTargetLine :: Text -> Aeson.Value -> Bool
 isTargetLine rateId (Aeson.Object line) = (Text.toLower <$> textField "EarningsRateID" line) == Just (Text.toLower rateId)
 isTargetLine _ _ = False
 
-snapshotsMatch :: EmployeeSnapshot -> EmployeeSnapshot -> Bool
-snapshotsMatch expected actual =
-    expected.snapshotOrdinaryEarningsRateId == actual.snapshotOrdinaryEarningsRateId
-        && List.sort expected.snapshotLeaveBalanceTypeIds == List.sort actual.snapshotLeaveBalanceTypeIds
-        && all sameLines payTemplateCategories
-  where
-    sameLines category =
-        let expectedLines = templateLines category expected.snapshotPayTemplate
-            actualLines = templateLines category actual.snapshotPayTemplate
-         in null (expectedLines List.\\ actualLines) && null (actualLines List.\\ expectedLines)
-
-comparePayTemplateSnapshots :: PayTemplatePhase -> Maybe PayTemplateTarget -> EmployeeSnapshot -> EmployeeSnapshot -> PayTemplateComparison
+comparePayTemplateSnapshots :: PayTemplatePhase -> PayTemplateTarget -> EmployeeSnapshot -> EmployeeSnapshot -> PayTemplateComparison
 comparePayTemplateSnapshots phase target before after =
     PayTemplateComparison
-        { comparisonCategories = categories
+        { comparisonDifferences = differences
         , comparisonOrdinaryRateUnchanged = ordinaryUnchanged
         , comparisonLeaveBalancesUnchanged = leaveUnchanged
         , comparisonTarget = targetOutcome
         , comparisonVerdict = verdict
         }
   where
-    excludedTarget = case phase of
-        OrdinaryRateNoopPhase    -> Nothing
-        PartialEarningsLinePhase -> target
-    otherLines category snapshot =
-        templateLines category snapshot.snapshotPayTemplate
-            |> filter (\line -> not (category == "EarningsLines" && maybe False (\excluded -> isTargetLine excluded.targetEarningsRateId line) excludedTarget))
-    categories =
-        [ CategoryComparison
-            { comparisonCategory = category
-            , comparisonBefore = length beforeLines
-            , comparisonAfter = length afterLines
-            , comparisonUnchanged = length beforeLines - length (beforeLines List.\\ afterLines)
-            }
-        | category <- payTemplateCategories
-        , let beforeLines = otherLines category before
-              afterLines = otherLines category after
-        ]
-    otherLinesIntact = all (\comparison -> comparison.comparisonUnchanged == comparison.comparisonBefore) categories
-    noAdditions = all (\comparison -> comparison.comparisonUnchanged == comparison.comparisonAfter) categories
+    expected = expectedAfter phase target before
+    differences = concatMap (\category -> sectionDifferences category (templateLines category expected.snapshotPayTemplate) (templateLines category after.snapshotPayTemplate)) payTemplateCategories
     ordinaryUnchanged = before.snapshotOrdinaryEarningsRateId == after.snapshotOrdinaryEarningsRateId
     leaveUnchanged = List.sort before.snapshotLeaveBalanceTypeIds == List.sort after.snapshotLeaveBalanceTypeIds
-    targetOutcome = do
-        selected <- excludedTarget
-        let targetLines = filter (isTargetLine selected.targetEarningsRateId) (templateLines "EarningsLines" after.snapshotPayTemplate)
-        pure TargetLineOutcome
-            { targetPresentAfter = not (null targetLines)
-            , targetRateApplied = any (lineHasRate selected.targetRatePerUnit) targetLines
-            , targetEnteredRate = any lineHasEnteredRate targetLines
-            }
-    verdict = case phase of
-        OrdinaryRateNoopPhase
-            | otherLinesIntact && noAdditions && ordinaryUnchanged && leaveUnchanged -> NoopPreserved
-            | otherwise -> NoopChanged
-        PartialEarningsLinePhase
-            | not (otherLinesIntact && ordinaryUnchanged && leaveUnchanged) -> WriteRemovedOrChangedOtherLines
-            | maybe False (\outcome -> outcome.targetPresentAfter && outcome.targetRateApplied) targetOutcome -> WritePreservedOtherLines
-            | otherwise -> WriteTargetNotApplied
+    targetOutcome = case phase of
+        EarningsSectionPhase ->
+            let targetLines = filter (isTargetLine target.targetEarningsRateId) (templateLines "EarningsLines" after.snapshotPayTemplate)
+             in Just TargetLineOutcome
+                    { targetPresentAfter = not (null targetLines)
+                    , targetRateApplied = any (lineHasRate target.targetRatePerUnit) targetLines
+                    , targetEnteredRate = any lineHasEnteredRate targetLines
+                    }
+        _ -> Nothing
+    lineCountChanged = any (\difference -> difference.differenceChange `elem` [LineMissing, LineAdded]) differences
+    verdict
+        | lineCountChanged || not ordinaryUnchanged || not leaveUnchanged = TemplateLinesLostOrAdded
+        | maybe False (\outcome -> not (outcome.targetPresentAfter && outcome.targetRateApplied)) targetOutcome = TemplateTargetNotApplied
+        | null differences = TemplateExact
+        | otherwise = TemplateFieldsNormalised
+
+-- | Pair each expected line with the actual line of the same identity in
+-- order, so a renumbered or reordered section still pairs correctly.
+sectionDifferences :: Text -> [Aeson.Value] -> [Aeson.Value] -> [LineDifference]
+sectionDifferences category expectedLines actualLines =
+    go (zip [1 ..] expectedLines) actualLines
+  where
+    go [] remaining = [LineDifference category 0 LineAdded | _ <- remaining]
+    go ((position, expectedLine) : rest) remaining =
+        case List.break (sameIdentity expectedLine) remaining of
+            (_, []) -> LineDifference category position LineMissing : go rest remaining
+            (before, actualLine : after) ->
+                [ LineDifference category position change
+                | Just change <- [fieldChanges expectedLine actualLine]
+                ]
+                    <> go rest (before <> after)
+    sameIdentity left right = lineIdentity category left == lineIdentity category right
+
+-- | The field that names what a line pays or deducts, when present.
+lineIdentity :: Text -> Aeson.Value -> Maybe Text
+lineIdentity category (Aeson.Object fields) =
+    listToMaybe (mapMaybe (\key -> Text.toLower <$> textField key fields) identityKeys)
+        <|> Just (tshow (List.sort (KeyMap.keys fields)))
+  where
+    identityKeys = case category of
+        "EarningsLines"      -> ["EarningsRateID"]
+        "DeductionLines"     -> ["DeductionTypeID"]
+        "SuperLines"         -> ["SuperMembershipID", "ContributionType"]
+        "ReimbursementLines" -> ["ReimbursementTypeID"]
+        "LeaveLines"         -> ["LeaveTypeID"]
+        _                    -> []
+lineIdentity _ _ = Nothing
+
+fieldChanges :: Aeson.Value -> Aeson.Value -> Maybe LineChange
+fieldChanges (Aeson.Object expectedFields) (Aeson.Object actualFields)
+    | null added && null removed && null altered = Nothing
+    | otherwise = Just (FieldsChanged added removed altered)
+  where
+    keyNames = map Key.toText . List.sort . KeyMap.keys
+    added = keyNames (KeyMap.difference actualFields expectedFields)
+    removed = keyNames (KeyMap.difference expectedFields actualFields)
+    altered =
+        [ Key.toText key
+        | (key, expectedValue) <- List.sortOn fst (KeyMap.toList expectedFields)
+        , Just actualValue <- [KeyMap.lookup key actualFields]
+        , not (sameJsonValue expectedValue actualValue)
+        ]
+fieldChanges expectedLine actualLine
+    | expectedLine == actualLine = Nothing
+    | otherwise = Just (FieldsChanged [] [] ["(whole line)"])
+
+-- | Xero echoes some numbers as strings and some identifiers in another case;
+-- neither is a real change.
+sameJsonValue :: Aeson.Value -> Aeson.Value -> Bool
+sameJsonValue (Aeson.String left) (Aeson.String right) = Text.toLower left == Text.toLower right
+sameJsonValue (Aeson.Number left) (Aeson.String right) = Just left == TextRead.readMaybe (cs right)
+sameJsonValue (Aeson.String left) (Aeson.Number right) = TextRead.readMaybe (cs left) == Just right
+sameJsonValue left right = left == right
+
+restoreConfirmed :: PayTemplateComparison -> Bool
+restoreConfirmed comparison = comparison.comparisonVerdict `elem` [TemplateExact, TemplateFieldsNormalised]
 
 lineHasRate :: Scientific -> Aeson.Value -> Bool
 lineHasRate rate (Aeson.Object line) = KeyMap.lookup "RatePerUnit" line == Just (Aeson.Number rate)
@@ -595,11 +682,14 @@ lineHasEnteredRate _ = False
 
 probeConclusion :: ProbeReport -> ProbeConclusion
 probeConclusion report =
-    case ((.comparisonVerdict) <$> report.reportPartial, report.reportRestore) of
-        (Right WritePreservedOtherLines, _) -> SendManagedLinesOnly
-        (Right WriteRemovedOrChangedOtherLines, Right True) -> ReadModifyWriteWholeTemplate
-        (Right WriteRemovedOrChangedOtherLines, _) -> TemplateDesignNeedsRevisiting
+    case (verdictOf report.reportNoop, verdictOf report.reportSection, verdictOf report.reportRestore) of
+        (Just noop, Just section, Just restore)
+            | all safe [noop, section, restore] -> SendCompleteEarningsSection
+            | any (== TemplateLinesLostOrAdded) [noop, section, restore] -> TemplateDesignNeedsRevisiting
         _ -> ProbeInconclusive
+  where
+    verdictOf = either (const Nothing) (Just . (.comparisonVerdict))
+    safe verdict = verdict `elem` [TemplateExact, TemplateFieldsNormalised]
 
 -- Counts and verdicts only: no employee, earnings-rate, or organisation
 -- identifiers, names, or amounts leave the probe.
@@ -620,34 +710,44 @@ renderProbeSummary day report =
     , "Organisation: Xero demo company (confirmed by Xero)"
     , "Employees examined: " <> tshow report.reportEmployeesExamined
     , renderSnapshotCounts "Template before" report.reportBefore
-    , "Ordinary-rate-only write: " <> stepLabel report.reportNoop
-    , "Partial earnings-line write: " <> stepLabel report.reportPartial
     ]
-        <> either (const []) (map ("  " <>) . renderComparisonDetail) report.reportPartial
-        <> [ "Full-template write-back of the original: " <> restoreLabel report.reportRestore
-           , "Conclusion: " <> conclusionLabel (probeConclusion report)
-           ]
+        <> renderStep OrdinaryRateNoopPhase report.reportNoop
+        <> renderStep EarningsSectionPhase report.reportSection
+        <> renderStep RestorePhase report.reportRestore
+        <> ["Conclusion: " <> conclusionLabel (probeConclusion report)]
         <> map ("Caveat: " <>) (probeCaveats report)
   where
-    stepLabel = either ("FAILED - " <>) (verdictLabel . (.comparisonVerdict))
-    restoreLabel = \case
-        Right True -> "RESTORED - the template matches the original exactly"
-        Right False -> "DIFFERS - the template does not match the original; check the employee in Xero"
-        Left message -> "FAILED - " <> message <> "; check the employee in Xero"
+    renderStep phase = \case
+        Left message -> [phaseLabel phase <> ": FAILED - " <> message]
+        Right comparison ->
+            (phaseLabel phase <> ": " <> verdictLabel comparison.comparisonVerdict)
+                : map ("  " <>) (renderComparisonDetail comparison)
 
+-- Positions and schema field names only; never identifiers or values.
 renderComparisonDetail :: PayTemplateComparison -> [Text]
 renderComparisonDetail comparison =
-    map renderCategory comparison.comparisonCategories
+    map renderDifference comparison.comparisonDifferences
         <> [ "Ordinary Earnings Rate unchanged: " <> yesNo comparison.comparisonOrdinaryRateUnchanged
-           , "Leave balance types unchanged: " <> yesNo comparison.comparisonLeaveBalancesUnchanged
+           | not comparison.comparisonOrdinaryRateUnchanged
+           ]
+        <> [ "Leave balance types unchanged: " <> yesNo comparison.comparisonLeaveBalancesUnchanged
+           | not comparison.comparisonLeaveBalancesUnchanged
            ]
         <> maybe [] renderTarget comparison.comparisonTarget
   where
-    renderCategory category =
-        "Other " <> category.comparisonCategory
-            <> ": before=" <> tshow category.comparisonBefore
-            <> " after=" <> tshow category.comparisonAfter
-            <> " unchanged=" <> tshow category.comparisonUnchanged
+    renderDifference difference =
+        difference.differenceCategory <> lineLabel difference.differenceLine <> ": " <> case difference.differenceChange of
+            LineMissing -> "line missing after the write"
+            LineAdded -> "unexpected line added"
+            FieldsChanged added removed altered ->
+                Text.intercalate "; "
+                    ( ["fields added " <> names added | not (null added)]
+                        <> ["fields removed " <> names removed | not (null removed)]
+                        <> ["fields changed " <> names altered | not (null altered)]
+                    )
+    lineLabel 0 = ""
+    lineLabel position = " line " <> tshow position
+    names = Text.intercalate ","
     renderTarget outcome =
         [ "Target line present: " <> yesNo outcome.targetPresentAfter
             <> "; requested rate applied: " <> yesNo outcome.targetRateApplied
@@ -658,35 +758,31 @@ renderComparisonDetail comparison =
 
 probeCaveats :: ProbeReport -> [Text]
 probeCaveats report =
-    [ "only one earnings line, so removal of other earnings lines could not be observed"
+    [ "only one earnings line, so preservation of other earnings lines could not be observed"
     | length (templateLines "EarningsLines" report.reportBefore.snapshotPayTemplate) < 2
     ]
-        <> [ "rewriting only the Ordinary Earnings Rate changed the template"
-           | fmap (.comparisonVerdict) report.reportNoop == Right NoopChanged
-           ]
         <> [ "no leave balances, so loss of leave assignments could not be observed"
            | null report.reportBefore.snapshotLeaveBalanceTypeIds
            ]
 
 verdictLabel :: PayTemplateVerdict -> Text
 verdictLabel = \case
-    WritePreservedOtherLines -> "MERGED - every other template line survived and the target rate was applied"
-    WriteRemovedOrChangedOtherLines -> "REPLACED - other template lines, the ordinary rate, or leave types were removed or changed"
-    WriteTargetNotApplied -> "INCONCLUSIVE - other lines survived but the target line does not show the requested rate"
-    NoopPreserved -> "PRESERVED - the template was unchanged"
-    NoopChanged -> "CHANGED - the template or leave types changed"
+    TemplateExact -> "EXACT - the template is exactly as expected"
+    TemplateFieldsNormalised -> "NORMALISED - every line kept; only the listed fields differ"
+    TemplateLinesLostOrAdded -> "LINES CHANGED - lines, the ordinary rate, or leave types were lost or added"
+    TemplateTargetNotApplied -> "TARGET NOT APPLIED - every line kept but the target rate was not applied"
 
 conclusionLabel :: ProbeConclusion -> Text
 conclusionLabel = \case
-    SendManagedLinesOnly -> "template writes may send only the lines Bepis manages"
-    ReadModifyWriteWholeTemplate -> "template writes must read, modify and write back the whole template"
-    TemplateDesignNeedsRevisiting -> "neither a partial nor a whole-template write is safe; ADR 0012 template writes need revisiting"
+    SendCompleteEarningsSection -> "template writes must send the complete earnings section read back from Xero; other sections and the Ordinary Earnings Rate can be sent separately"
+    TemplateDesignNeedsRevisiting -> "a complete-section write lost or added lines; ADR 0012 template writes need revisiting"
     ProbeInconclusive -> "inconclusive; inspect the employee in Xero and rerun"
 
 phaseLabel :: PayTemplatePhase -> Text
 phaseLabel = \case
-    OrdinaryRateNoopPhase    -> "ordinary-rate-only write"
-    PartialEarningsLinePhase -> "partial earnings-line write"
+    OrdinaryRateNoopPhase -> "Ordinary-rate-only write"
+    EarningsSectionPhase  -> "Complete earnings-section write"
+    RestorePhase          -> "Restore original template"
 
 -- Xero validation text is shown only after the demo-organisation gate passed.
 providerMessages :: LByteString.ByteString -> [Text]

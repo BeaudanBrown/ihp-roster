@@ -121,8 +121,8 @@ tests =
                 payTemplateOf = \case
                     Aeson.Object body | Just template <- KeyMapLookup.lookup "PayTemplate" body -> template
                     _ -> Aeson.Null
-            XeroMock.assertJsonMatchesSchema payrollSpec payTemplateRef (payTemplateOf (XeroPayItemProbe.partialEarningsLineBody target))
-            let writeRequest = XeroPayItemProbe.employeeWriteRequest "access-token" "tenant-id" "idem-probe" employeeId (XeroPayItemProbe.partialEarningsLineBody target)
+            XeroMock.assertJsonMatchesSchema payrollSpec payTemplateRef (payTemplateOf (XeroPayItemProbe.enteredRateLineSection target))
+            let writeRequest = XeroPayItemProbe.employeeWriteRequest "access-token" "tenant-id" "idem-probe" employeeId (XeroPayItemProbe.enteredRateLineSection target)
             assertWriteRequest writeRequest ("/Employees/" <> employeeId) "idem-probe"
             XeroMock.jsonBody writeRequest `shouldSatisfy` XeroMock.isJsonArray
             (XeroPayItemProbe.organisationReadRequest "access-token" "tenant-id").xeroRequestUrl `shouldBe` "https://api.xero.com/api.xro/2.0/Organisation"
@@ -159,38 +159,49 @@ tests =
                 bare = snapshot (employee [earningsLine rateId "USEEARNINGSRATE"] ([] :: [Aeson.Value]) ([] :: [Aeson.Value]))
                 fixedOnly = snapshot (employee [earningsLine otherRateId "USEEARNINGSRATE"] [superLine] [leaveLine])
                 targetApplied = Aeson.object ["EarningsRateID" Aeson..= rateId, "CalculationType" Aeson..= ("ENTEREARNINGSRATE" :: Text), "RatePerUnit" Aeson..= (28.5 :: Double)]
-                merged = snapshot (employee [targetApplied, earningsLine otherRateId "USEEARNINGSRATE"] [superLine] [leaveLine])
-                replaced = snapshot (employee [targetApplied] ([] :: [Aeson.Value]) ([] :: [Aeson.Value]))
-                compareWrite = XeroPayItemProbe.comparePayTemplateSnapshots XeroPayItemProbe.PartialEarningsLinePhase (Just target) before
-                compareNoop = XeroPayItemProbe.comparePayTemplateSnapshots XeroPayItemProbe.OrdinaryRateNoopPhase Nothing before
+                sectionApplied = snapshot (employee [targetApplied, earningsLine otherRateId "USEEARNINGSRATE"] [superLine] [leaveLine])
+                normalisedOther = Aeson.object ["EarningsRateID" Aeson..= Text.toUpper otherRateId, "CalculationType" Aeson..= ("USEEARNINGSRATE" :: Text), "RatePerUnit" Aeson..= ("27.08" :: Text), "NormalNumberOfUnits" Aeson..= (0 :: Int)]
+                sectionNormalised = snapshot (employee [targetApplied, normalisedOther] [superLine] [leaveLine])
+                lostOther = snapshot (employee [targetApplied] [superLine] [leaveLine])
+                compareSection = XeroPayItemProbe.comparePayTemplateSnapshots XeroPayItemProbe.EarningsSectionPhase target before
+                compareNoop = XeroPayItemProbe.comparePayTemplateSnapshots XeroPayItemProbe.OrdinaryRateNoopPhase target before
+                compareRestore = XeroPayItemProbe.comparePayTemplateSnapshots XeroPayItemProbe.RestorePhase target before
 
             fmap fst (XeroPayItemProbe.chooseProbeEmployee rateTypes [("bare", bare), ("rich", before), ("fixed", fixedOnly)]) `shouldBe` Right "rich"
             XeroPayItemProbe.chooseProbeEmployee rateTypes [("bare", bare)] `shouldSatisfy` isLeft
             XeroPayItemProbe.chooseProbeEmployee rateTypes [("fixed", fixedOnly)] `shouldSatisfy` isLeft
             XeroPayItemProbe.selectProbeTarget rateTypes before `shouldBe` Just (XeroPayItemProbe.PayTemplateTarget rateId 28.19)
 
-            (compareWrite merged).comparisonVerdict `shouldBe` XeroPayItemProbe.WritePreservedOtherLines
-            (compareWrite replaced).comparisonVerdict `shouldBe` XeroPayItemProbe.WriteRemovedOrChangedOtherLines
-            (compareWrite before).comparisonVerdict `shouldBe` XeroPayItemProbe.WriteTargetNotApplied
-            (compareNoop before).comparisonVerdict `shouldBe` XeroPayItemProbe.NoopPreserved
-            (compareNoop replaced).comparisonVerdict `shouldBe` XeroPayItemProbe.NoopChanged
+            let sectionBody = either (error . cs) id (XeroPayItemProbe.earningsSectionBody target before)
+            XeroMock.assertJsonMatchesSchema payrollSpec payTemplateRef (payTemplateOf sectionBody)
+            payTemplateOf sectionBody `shouldBe` Aeson.object ["EarningsLines" Aeson..= [targetApplied, earningsLine otherRateId "USEEARNINGSRATE"]]
+            XeroPayItemProbe.earningsSectionBody target { XeroPayItemProbe.targetEarningsRateId = employeeId } before `shouldSatisfy` isLeft
 
-            XeroPayItemProbe.snapshotsMatch before before `shouldBe` True
-            XeroPayItemProbe.snapshotsMatch before merged `shouldBe` False
+            (compareSection sectionApplied).comparisonVerdict `shouldBe` XeroPayItemProbe.TemplateExact
+            (compareSection sectionNormalised).comparisonVerdict `shouldBe` XeroPayItemProbe.TemplateFieldsNormalised
+            (compareSection sectionNormalised).comparisonDifferences
+                `shouldBe` [XeroPayItemProbe.LineDifference "EarningsLines" 2 (XeroPayItemProbe.FieldsChanged ["NormalNumberOfUnits"] [] [])]
+            (compareSection lostOther).comparisonVerdict `shouldBe` XeroPayItemProbe.TemplateLinesLostOrAdded
+            (compareSection before).comparisonVerdict `shouldBe` XeroPayItemProbe.TemplateTargetNotApplied
+            (compareNoop before).comparisonVerdict `shouldBe` XeroPayItemProbe.TemplateExact
+            (compareRestore sectionApplied).comparisonVerdict `shouldBe` XeroPayItemProbe.TemplateFieldsNormalised
+            (compareRestore lostOther).comparisonVerdict `shouldBe` XeroPayItemProbe.TemplateLinesLostOrAdded
+
             XeroPayItemProbe.ordinaryRateBody before `shouldBe` Right (Aeson.object ["OrdinaryEarningsRateID" Aeson..= rateId])
             payTemplateOf (XeroPayItemProbe.restoreBody before) `shouldBe` Aeson.Object before.snapshotPayTemplate
             XeroMock.assertJsonMatchesSchema payrollSpec payTemplateRef (payTemplateOf (XeroPayItemProbe.restoreBody before))
 
-            let report partial restored = XeroPayItemProbe.ProbeReport 3 before (Right (compareNoop before)) partial restored
-            XeroPayItemProbe.probeConclusion (report (Right (compareWrite merged)) (Right True)) `shouldBe` XeroPayItemProbe.SendManagedLinesOnly
-            XeroPayItemProbe.probeConclusion (report (Right (compareWrite replaced)) (Right True)) `shouldBe` XeroPayItemProbe.ReadModifyWriteWholeTemplate
-            XeroPayItemProbe.probeConclusion (report (Right (compareWrite replaced)) (Right False)) `shouldBe` XeroPayItemProbe.TemplateDesignNeedsRevisiting
-            XeroPayItemProbe.probeConclusion (report (Left "Xero status 400") (Right True)) `shouldBe` XeroPayItemProbe.ProbeInconclusive
+            let report section restored = XeroPayItemProbe.ProbeReport 3 before (Right (compareNoop before)) section restored
+            XeroPayItemProbe.probeConclusion (report (Right (compareSection sectionNormalised)) (Right (compareRestore before))) `shouldBe` XeroPayItemProbe.SendCompleteEarningsSection
+            XeroPayItemProbe.probeConclusion (report (Right (compareSection lostOther)) (Right (compareRestore before))) `shouldBe` XeroPayItemProbe.TemplateDesignNeedsRevisiting
+            XeroPayItemProbe.probeConclusion (report (Left "Xero status 400") (Right (compareRestore before))) `shouldBe` XeroPayItemProbe.ProbeInconclusive
+            XeroPayItemProbe.restoreConfirmed (compareRestore sectionApplied) `shouldBe` True
+            XeroPayItemProbe.restoreConfirmed (compareRestore lostOther) `shouldBe` False
 
-            let rendered = Text.unlines (XeroPayItemProbe.renderProbeSummary (fromGregorian 2026 12 17) (report (Right (compareWrite merged)) (Right True)))
-            rendered `shouldSatisfy` Text.isInfixOf "Conclusion: template writes may send only the lines Bepis manages"
-            rendered `shouldSatisfy` Text.isInfixOf "RESTORED"
-            forM_ [rateId, otherRateId, "Private", "27.08", "28.5", employeeId] \private ->
+            let rendered = Text.unlines (XeroPayItemProbe.renderProbeSummary (fromGregorian 2026 12 17) (report (Right (compareSection sectionNormalised)) (Right (compareRestore sectionApplied))))
+            rendered `shouldSatisfy` Text.isInfixOf "Conclusion: template writes must send the complete earnings section"
+            rendered `shouldSatisfy` Text.isInfixOf "EarningsLines line 2: fields added NormalNumberOfUnits"
+            forM_ [rateId, otherRateId, Text.toUpper otherRateId, "Private", "27.08", "28.5", "28.19", employeeId] \private ->
                 rendered `shouldNotSatisfy` Text.isInfixOf private
 
         it "constructs Identity token exchange and refresh requests from the vendored token URL" do

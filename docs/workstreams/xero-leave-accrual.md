@@ -113,11 +113,25 @@ Established manually in the Xero AU Demo Company (UI, weekly calendar,
   is priced at the new template rate without resetting the payslip. Writing the
   template immediately before the timesheet is therefore sufficient.
 
-Still required, through the API on staging: `POST /Employees` with a partial
-`PayTemplate` merges lines rather than replacing the template. Template writes
-depend on this. Run the
-[pay-template merge probe](../runbooks/xero-pay-template-probe.md) and record
-its verdicts here.
+Established through the API on staging (Payroll AU v1, demo company,
+2026-12-17, probe at `ca9b8afc`). The test employee had 4 earnings, 1
+deduction, 1 super, 1 reimbursement and 2 leave lines, and 2 leave balances.
+
+- `POST /Employees/{id}` with only `OrdinaryEarningsRateID` left the pay
+  template unchanged.
+- A `PayTemplate` containing only one `EarningsLines` entry replaced the whole
+  earnings section: the other 3 earnings lines were removed.
+- That entry was stored with `ENTEREARNINGSRATE` and the requested rate.
+- Deduction, super, reimbursement and leave lines, the Ordinary Earnings Rate
+  and leave balance types were all unchanged.
+- Writing back the complete original template did not compare exactly equal.
+  That probe version could not tell lost lines apart from field normalisation.
+
+Xero therefore replaces each `PayTemplate` section that is sent and keeps the
+sections that are omitted. Template writes must send the complete earnings
+section read back from Xero. Still required: a
+[probe](../runbooks/xero-pay-template-probe.md) run of a complete-section write
+confirming every existing earnings line is kept.
 
 ## Sequencing Constraints
 

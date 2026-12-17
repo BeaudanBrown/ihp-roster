@@ -20,15 +20,16 @@ One command:
    under Xero's rate limit. It picks the one whose pay template has a
    rate-per-unit earnings line to rewrite, preferring the Ordinary Earnings
    Rate line, and the most other lines whose survival can be observed.
-3. **Measures two writes**, each against a fresh read:
+3. **Measures two writes.** Each is compared with the state it should produce,
+   based on a fresh read taken just before it:
    - an Ordinary-Earnings-Rate-only write;
-   - a one-line entered-rate earnings write at a rate that differs from the
-     current one.
+   - the design under test: the employee's complete earnings section, exactly
+     as read, with one rate changed to a value different from the current one.
 4. **Restores.** It always writes back the saved template and Ordinary Earnings
-   Rate, even after a failure, and confirms the result matches the original.
-   If the partial write had replaced the template, this restore is also the
-   whole-template write-back test.
-5. **Prints a summary block** containing only counts, verdicts and a conclusion.
+   Rate, even after a failure, and compares the result with the original.
+5. **Prints a summary block.** It reports each difference by section, line
+   position and field name, and ends with a conclusion. It never prints
+   values or identifiers.
 
 ## Safety Boundaries
 
@@ -74,13 +75,17 @@ From a development checkout against a local database, the same probe runs as
 Only when several demo connections exist, pass `--connection-id=<uuid>`. Pass
 `--employee-id=<uuid>` to force a specific employee.
 
-## Reading The Conclusion
+## Reading The Result
 
-- *may send only the lines Bepis manages*: the partial write merged.
-- *must read, modify and write back the whole template*: the partial write
-  replaced the template, but the full write-back restored it exactly.
-- *need revisiting*: neither form is safe.
-- *inconclusive*: rerun, or inspect the employee in Xero.
+Each step reports one of these:
 
-If the summary shows `DIFFERS` or `FAILED` for the restore, the command exits
-non-zero. Check that employee in Xero.
+- `EXACT`: the template is exactly as expected.
+- `NORMALISED`: every line was kept, and only the listed fields differ. For
+  example, Xero added a default field.
+- `LINES CHANGED`: lines, the Ordinary Earnings Rate, or leave types were lost
+  or added.
+- `TARGET NOT APPLIED`: every line was kept, but the requested rate is missing.
+
+The conclusion *must send the complete earnings section* means every step was
+`EXACT` or `NORMALISED`. If the restore step is anything else, the command exits
+non-zero; check that employee in Xero.
