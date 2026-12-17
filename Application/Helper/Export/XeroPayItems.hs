@@ -3,7 +3,10 @@ module Application.Helper.Export.XeroPayItems (fetchWorkbookXeroQuantities) wher
 import Application.Helper.Export.PayrollWorkbook (PayrollWorkbookXeroQuantity (..))
 import Application.Helper.TimesheetPayLedger (loadApprovedTimesheetPayCalculationResults)
 import Application.Helper.XeroPayItems (xeroPayItemNameForComponent)
-import Application.WageEngine.Types (WageCalculation (..), EarningsComponent (..), SourceCondition (..))
+import Application.WageEngine.Types (AwardBreakdown (..), EarningsComponent (..), SourceCondition (..),
+                                     WageCalculation (..), WageCalculationVersion (..),
+                                     awardBreakdownForVersion, sourceConditionValue)
+import Application.Xero.GeneralPayItems (generalPayItemForCondition, generalPayItemName)
 import Application.WagePublication (datedEarningsComponents)
 import Application.Xero.Timesheets.BucketKey
 import qualified Data.Map.Strict as Map
@@ -46,7 +49,7 @@ fetchWorkbookXeroQuantities venueId entries = do
         unless (calculation.publishedOperationalDate == Just entry.operationalDate && payCalculation.operationalDate == entry.operationalDate)
             (Left "Xero pay-items sheet: sealed Operational-date mismatch.")
         forM (filter ((> 0) . (.quantity) . snd) (datedEarningsComponents calculation)) \(componentDate, component) -> do
-            key <- componentBucketKey payCalculation.rosterWeekStartsOn context entry person component componentDate
+            key <- componentBucketKey (WageCalculationVersion payCalculation.calculationVersion) payCalculation.rosterWeekStartsOn context entry person component componentDate
             staffVersion <- require "approved staff pay version" (entry.staffPayVersionId >>= (`Map.lookup` context.bucketStaffPayVersions))
             shiftVersion <- require "approved shift pay version" (entry.shiftTypePayVersionId >>= (`Map.lookup` context.bucketShiftTypePayVersions))
             name <- case component.sourceCondition of
@@ -55,6 +58,12 @@ fetchWorkbookXeroQuantities venueId entries = do
                     unless (inputValue pinnedId == itemId) (Left "Xero pay-items sheet: imported component does not match the approved pay version.")
                     item <- require "approval-pinned imported pay item" (find ((== pinnedId) . (.id)) imported)
                     Right item.name
+                condition
+                    | awardBreakdownForVersion calculation.calculationVersion == Just OrdinaryDifferenceBreakdown ->
+                        maybe
+                            (Left ("Xero pay-items sheet: no general pay item for " <> sourceConditionValue condition))
+                            (Right . generalPayItemName)
+                            (generalPayItemForCondition condition)
                 _ -> do
                     levelId <- require "approved Award classification" (shiftVersion.overrideAwardLevelId <|> staffVersion.defaultAwardLevelId)
                     level <- require "Award classification" (find ((== levelId) . unpackId . (.id)) levels)

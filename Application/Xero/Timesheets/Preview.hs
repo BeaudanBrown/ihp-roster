@@ -381,7 +381,7 @@ lateBindingProposals input = fmap concat (mapM entryProposals input.previewTimes
                         | component.publishedXeroMappingLegacyFallback -> pure []
                         | otherwise -> do
                             let componentDate = fromMaybe payCalculation.operationalDate component.publishedComponentDate
-                            localBucketKey <- componentBucketKey payCalculation.rosterWeekStartsOn (previewBucketContext input) entry staff component componentDate
+                            localBucketKey <- componentBucketKey (WageCalculationVersion payCalculation.calculationVersion) payCalculation.rosterWeekStartsOn (previewBucketContext input) entry staff component componentDate
                             (earningsRateId, resolutionSource) <- case component.sourceCondition of
                                 ImportedFlatRateCondition itemId -> do
                                     item <- maybeToEither ("Missing approval-pinned imported Xero earnings rate for component " <> itemId) (approvedImportedPayItemForVersions input staffVersionId shiftVersionId)
@@ -450,7 +450,7 @@ resolveComponentEarningsRouting input payCalculation entry staff staffVersionId 
         (Just sealedBucketKey, Just sealedEarningsRateId) -> pure (sealedBucketKey, sealedEarningsRateId)
         (Nothing, Nothing)
             | component.publishedXeroMappingLegacyFallback -> do
-                historicalBucketKey <- componentBucketKey payCalculation.rosterWeekStartsOn (previewBucketContext input) entry staff component componentDate
+                historicalBucketKey <- componentBucketKey (WageCalculationVersion payCalculation.calculationVersion) payCalculation.rosterWeekStartsOn (previewBucketContext input) entry staff component componentDate
                 historicalEarningsRateId <- case component.sourceCondition of
                     ImportedFlatRateCondition itemId -> do
                         item <- maybeToEither ("Missing approval-pinned imported Xero earnings rate for component " <> itemId) (approvedImportedPayItemForVersions input staffVersionId shiftVersionId)

@@ -86,12 +86,13 @@ testCalculationInput =
                 }
         , calculationArrangement = AwardHourlyEmployment PermanentPartTime
         , calculationAwardRateContext =
-            Just (AwardRateContext (ResolvedAwardLevel HospitalityLevel1 "level-1" "Level 1") validatedTestRateBook)
+            Just (AwardRateContext (ResolvedAwardLevel HospitalityLevel1 "level-1" "Level 1") validatedTestRateBook HospitalityLevel1)
         , calculationStatewidePublicHolidayDates = Set.empty
         , calculationImportedOverrides = ImportedOverrideContext Nothing Nothing
         , calculationUnsupportedFeatures = Set.empty
         , calculationShiftSegments = [twoHourOrdinaryInterval]
         , calculationUnpaidMealBreak = Nothing
+        , calculationAwardBreakdown = SingleRateBreakdown
         }
 
 twoHourOrdinaryInterval :: AwardSegment

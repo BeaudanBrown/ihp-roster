@@ -7,6 +7,8 @@ import Application.Helper.Export.Types
 import Application.Helper.Staff (isTrialStaff)
 import Application.WageEngine
 import Application.WagePublication
+import Application.Xero.GeneralPayItems (generalPayItemForCondition,
+                                         generalPayItemName)
 import Data.Coerce (coerce)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
@@ -264,6 +266,12 @@ conditionLabel = \case
     EarlyMorningAdditionCondition    -> "Early Morning Addition"
     MissedMealBreakAdditionCondition -> "Missed Meal Break 50% Addition"
     ImportedFlatRateCondition _      -> "Imported Xero Rate"
+    condition@(LoadingCondition _)   -> generalLabel condition
+    condition@(HigherDutiesCondition _ _) -> generalLabel condition
+    condition@PublicHolidayMinimumTopUpCondition -> generalLabel condition
+    condition@(MissedMealBreakLevelCondition _) -> generalLabel condition
+  where
+    generalLabel condition = maybe (sourceConditionValue condition) generalPayItemName (generalPayItemForCondition condition)
 
 earningsUnitText :: EarningsUnit -> Text
 earningsUnitText Hours          = "hours"

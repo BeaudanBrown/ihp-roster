@@ -179,17 +179,8 @@ componentFromRow row = do
         }
 
 parseSourceCondition :: Text -> Either ApprovedPayLedgerError SourceCondition
-parseSourceCondition = \case
-    "ordinary" -> Right OrdinaryCondition
-    "saturday" -> Right SaturdayCondition
-    "sunday" -> Right SundayCondition
-    "public_holiday" -> Right PublicHolidayCondition
-    "evening_after_7pm_addition" -> Right EveningAdditionCondition
-    "late_night_after_midnight_addition" -> Right EarlyMorningAdditionCondition
-    "missed_meal_break_addition" -> Right MissedMealBreakAdditionCondition
-    value -> case Text.stripPrefix "external_imported_pay_item:" value of
-        Just itemId | not (Text.null itemId) -> Right (ImportedFlatRateCondition itemId)
-        _ -> Left (ApprovedPayLedgerUnknownSourceCondition value)
+parseSourceCondition value =
+    maybe (Left (ApprovedPayLedgerUnknownSourceCondition value)) Right (parseSourceConditionValue value)
 
 persistApprovedTimesheetPayCalculation ::
     (?modelContext :: ModelContext) =>
@@ -395,7 +386,7 @@ persistWithRateBoundaryFacts sealXeroMapping rateBoundaryFacts entry calculation
             |> createRecord
     forM_ (zip [0 :: Int ..] (datedEarningsComponents calculation)) \(ordinal, (componentDate, component)) -> do
         resolvedRateBoundaryDate <- resolveComponentRateBoundary rateBoundaryFacts venueConfig.rosterWeekStartsOn component
-        (xeroLocalBucketKey, xeroEarningsRateId) <- resolveApprovalXeroMapping xeroMappingContext venueConfig.rosterWeekStartsOn entry componentDate (component { publishedRateBoundaryDate = resolvedRateBoundaryDate })
+        (xeroLocalBucketKey, xeroEarningsRateId) <- resolveApprovalXeroMapping xeroMappingContext calculation.calculationVersion venueConfig.rosterWeekStartsOn entry componentDate (component { publishedRateBoundaryDate = resolvedRateBoundaryDate })
         void $ newRecord @TimesheetPayEarningsComponent
             |> set #timesheetPayCalculationId (unpackId calculationRecord.id)
             |> set #ordinal ordinal
@@ -462,10 +453,10 @@ loadApprovalXeroMappingContext entry = do
             , approvalImportedPayItems = importedPayItems
             }
 
-resolveApprovalXeroMapping :: Maybe ApprovalXeroMappingContext -> Int -> TimesheetEntry -> Day -> EarningsComponent -> IO (Maybe Text, Maybe Text)
-resolveApprovalXeroMapping Nothing _ _ _ _ = pure (Nothing, Nothing)
-resolveApprovalXeroMapping (Just context) rosterWeekStartsOn entry componentDate component = do
-    localBucketKey <- either (externalRuntimeInvariantFailure PersistedRuntimeInvariant . cs) pure (componentBucketKey rosterWeekStartsOn context.approvalBucketContext entry context.approvalStaff component componentDate)
+resolveApprovalXeroMapping :: Maybe ApprovalXeroMappingContext -> WageCalculationVersion -> Int -> TimesheetEntry -> Day -> EarningsComponent -> IO (Maybe Text, Maybe Text)
+resolveApprovalXeroMapping Nothing _ _ _ _ _ = pure (Nothing, Nothing)
+resolveApprovalXeroMapping (Just context) version rosterWeekStartsOn entry componentDate component = do
+    localBucketKey <- either (externalRuntimeInvariantFailure PersistedRuntimeInvariant . cs) pure (componentBucketKey version rosterWeekStartsOn context.approvalBucketContext entry context.approvalStaff component componentDate)
     let earningsRateId = case component.sourceCondition of
             ImportedFlatRateCondition itemId ->
                 context.approvalImportedPayItems

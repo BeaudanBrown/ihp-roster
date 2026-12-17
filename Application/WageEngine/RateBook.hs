@@ -180,9 +180,14 @@ data ValidatedRateBook = ValidatedRateBook
     }
     deriving (Eq, Show)
 
+-- | 'awardRateLevel' is the level selected for the shift (override or staff
+-- default). 'awardOwnClassification' is the employee's own level, used by the
+-- ordinary-plus-differences breakdown; it equals the selected level when the
+-- employee has no default level.
 data AwardRateContext = AwardRateContext
-    { awardRateLevel :: !ResolvedAwardLevel
-    , awardRateBook  :: !ValidatedRateBook
+    { awardRateLevel         :: !ResolvedAwardLevel
+    , awardRateBook          :: !ValidatedRateBook
+    , awardOwnClassification :: !AwardClassification
     }
     deriving (Eq, Show)
 

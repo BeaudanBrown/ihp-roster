@@ -16,7 +16,7 @@ import Application.Helper.Telemetry (addTelemetryEvent)
 import Application.Helper.TimesheetPayLedger (ApprovedPayLedgerError (..),
                                               loadApprovedTimesheetPayCalculationResults)
 import Application.Helper.XeroAdminTypes
-import Application.WageEngine.Types (EarningsComponent (..), WageCalculation)
+import Application.WageEngine.Types (EarningsComponent (..), WageCalculation, WageCalculationVersion (..))
 import Application.WagePublication (datedEarningsComponents)
 import Application.Xero.Timesheets.BucketKey
 import qualified Data.List as List
@@ -177,7 +177,7 @@ entryBuckets loadedCalculations staffMap payCalculationsByEntryId context entry 
         case (publishedXeroLocalBucketKey, publishedXeroEarningsRateId) of
             (Just sealedBucketKey, Just _) -> ([], [XeroLocalEarningsBucket sealedBucketKey sealedBucketKey])
             (Nothing, Nothing) ->
-                case componentBucketKey payCalculation.rosterWeekStartsOn context entry staff component componentDate of
+                case componentBucketKey (WageCalculationVersion payCalculation.calculationVersion) payCalculation.rosterWeekStartsOn context entry staff component componentDate of
                     Left message -> blocked (XeroBucketKeyDerivationFailed message)
                     Right key    -> ([], [XeroLocalEarningsBucket key key])
             _ -> blocked XeroBucketIncompleteSealedEarningsMapping

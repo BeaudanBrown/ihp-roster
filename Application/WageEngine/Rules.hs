@@ -18,7 +18,8 @@ import Application.WageEngine.Components (awardHourlyComponent,
                                           importedHourlyComponent,
                                           missedMealBreakAdditionComponent,
                                           paidSegment, paidSegmentWithKind)
-import Application.WageEngine.RateBook (AwardRateContext (awardRateBook, awardRateLevel),
+import Application.WageEngine.RateBook (AwardClassification,
+                                        AwardRateContext (awardOwnClassification, awardRateBook, awardRateLevel),
                                         BaseRateKind (..), EmploymentBasis (..),
                                         ResolvedAwardLevel (resolvedAwardClassification),
                                         ValidatedRateKey (ClassificationRate),
@@ -63,6 +64,8 @@ calculateTimesheetPay calculationInput = do
                         (Seconds.subtract (minimumPaymentRequiredSeconds basis minimumPayment) (paidIntervalElapsedSeconds intervals))
                 )
                 selectedMinimum
+        let breakdown = calculationInput.calculationAwardBreakdown
+            paidClassification = awardPaidClassification breakdown awardRateContext
         intervalResults <- traverse (calculateAwardInterval Worked awardRateContext basis) intervals
         minimumResults <-
             case selectedMinimum of
@@ -78,16 +81,16 @@ calculateTimesheetPay calculationInput = do
                 intervals
         missedMealBreakComponents <-
             traverse
-                (missedMealBreakAdditionComponent awardRateContext.awardRateBook awardRateContext.awardRateLevel.resolvedAwardClassification)
+                (missedMealBreakAdditionComponent breakdown awardRateContext.awardRateBook paidClassification)
                 missedInterval
         pure
             WageCalculation
                 { calculatedEntryId = calculationInput.calculationEntryId
-                , calculationVersion = currentWageCalculationVersion
+                , calculationVersion = awardBreakdownVersion breakdown
                 , calculationRateBookVersion = Just (validatedRateBookVersion awardRateContext.awardRateBook)
                 , publishedOperationalDate = Nothing
                 , paidTimeSegments = map fst intervalResults <> map fst minimumResults
-                , earningsComponents = map snd intervalResults <> map snd minimumResults <> additionComponents <> maybeToList missedMealBreakComponents
+                , earningsComponents = concatMap snd intervalResults <> concatMap snd minimumResults <> additionComponents <> maybeToList missedMealBreakComponents
                 }
 
     calculateImportedPay importedPayItem intervals = do
@@ -101,7 +104,7 @@ calculateTimesheetPay calculationInput = do
         pure
             WageCalculation
                 { calculatedEntryId = calculationInput.calculationEntryId
-                , calculationVersion = currentWageCalculationVersion
+                , calculationVersion = awardBreakdownVersion calculationInput.calculationAwardBreakdown
                 , calculationRateBookVersion = Nothing
                 , publishedOperationalDate = Nothing
                 , paidTimeSegments = map (paidSegment condition) intervals
@@ -123,15 +126,60 @@ calculateTimesheetPay calculationInput = do
             basis
             (PublicHolidayRate, PublicHolidayCondition)
 
-    calculateAwardIntervalForCondition paidKind awardRateContext basis (rateKind, condition) interval = do
-        let key = ClassificationRate awardRateContext.awardRateLevel.resolvedAwardClassification basis rateKind
-        validatedRate <-
-            lookupValidatedRateWithSource key awardRateContext.awardRateBook
-                |> Bifunctor.first (\(ValidatedRateMissing missingKey) -> MissingValidatedRate missingKey)
-        pure
-            ( paidSegmentWithKind paidKind condition interval
-            , awardHourlyComponent validatedRate condition interval
-            )
+    calculateAwardIntervalForCondition paidKind awardRateContext basis (rateKind, condition) interval =
+        case calculationInput.calculationAwardBreakdown of
+            SingleRateBreakdown -> do
+                validatedRate <- lookupRate awardRateContext (ClassificationRate awardRateContext.awardRateLevel.resolvedAwardClassification basis rateKind)
+                pure
+                    ( paidSegmentWithKind paidKind condition interval
+                    , [awardHourlyComponent validatedRate condition interval]
+                    )
+            OrdinaryDifferenceBreakdown -> do
+                let ownLevel = awardRateContext.awardOwnClassification
+                    paidLevel = awardPaidClassification OrdinaryDifferenceBreakdown awardRateContext
+                    rateKey level kind = ClassificationRate level basis kind
+                    -- Part-time public-holiday minimum top-ups stay off ordinary
+                    -- hours so payroll does not accrue leave on them.
+                    baseKind = if paidKind == PublicHolidayMinimumTopUp then PublicHolidayRate else OrdinaryRate
+                    baseCondition = if paidKind == PublicHolidayMinimumTopUp then PublicHolidayMinimumTopUpCondition else OrdinaryCondition
+                baseRate <- lookupRate awardRateContext (rateKey ownLevel baseKind)
+                loading <-
+                    if rateKind == baseKind
+                        then Right []
+                        else
+                            pure <$> differenceComponent awardRateContext (rateKey ownLevel rateKind) (rateKey ownLevel baseKind) (LoadingCondition rateKind) interval
+                higherDuties <-
+                    if paidLevel == ownLevel
+                        then Right []
+                        else
+                            pure <$> differenceComponent awardRateContext (rateKey paidLevel rateKind) (rateKey ownLevel rateKind) (HigherDutiesCondition paidLevel rateKind) interval
+                pure
+                    ( paidSegmentWithKind paidKind condition interval
+                    , awardHourlyComponent baseRate baseCondition interval : loading <> higherDuties
+                    )
+
+    lookupRate awardRateContext key =
+        lookupValidatedRateWithSource key awardRateContext.awardRateBook
+            |> Bifunctor.first (\(ValidatedRateMissing missingKey) -> MissingValidatedRate missingKey)
+
+    -- A difference is the higher published dollar rate minus the lower one,
+    -- never a multiplier. It carries the higher rate's source identity.
+    differenceComponent awardRateContext higherKey lowerKey condition interval = do
+        (higherRate, higherIdentity) <- lookupRate awardRateContext higherKey
+        (lowerRate, _) <- lookupRate awardRateContext lowerKey
+        let difference = higherRate - lowerRate
+        when (difference < 0) (Left (NegativeAwardDifference higherKey lowerKey))
+        pure (awardHourlyComponent (difference, higherIdentity) condition interval)
+
+-- | Award cl 22.3: an override below the employee's own level pays the own
+-- level. v1 keeps paying the selected level unchanged.
+awardPaidClassification :: AwardBreakdown -> AwardRateContext -> AwardClassification
+awardPaidClassification breakdown awardRateContext =
+    case breakdown of
+        SingleRateBreakdown -> selected
+        OrdinaryDifferenceBreakdown -> max selected awardRateContext.awardOwnClassification
+  where
+    selected = awardRateContext.awardRateLevel.resolvedAwardClassification
 
 validateCalculationContext :: WageCalculationInput -> Either WageCalculationError ()
 validateCalculationContext calculationInput = do

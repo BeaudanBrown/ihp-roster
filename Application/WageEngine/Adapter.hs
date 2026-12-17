@@ -288,6 +288,12 @@ buildLoadedContext entryContextById importedPayItemById awardLevelById holidayDa
                 selectedAwardLevelId <- maybe (Left (MissingCalculationContext request.requestedEntryId)) Right (contextRow.contextShiftAwardLevelId <|> contextRow.contextStaffAwardLevelId)
                 awardLevel <- maybe (Left (MissingCalculationContext request.requestedEntryId)) Right (Map.lookup selectedAwardLevelId awardLevelById)
                 classification <- maybe (Left (MissingCalculationContext request.requestedEntryId)) Right (awardClassificationFromFixedId awardLevel.projectedClassificationFixedId)
+                ownClassification <-
+                    case contextRow.contextStaffAwardLevelId of
+                        Nothing -> Right classification
+                        Just staffLevelId -> do
+                            staffLevel <- maybe (Left (MissingCalculationContext request.requestedEntryId)) Right (Map.lookup staffLevelId awardLevelById)
+                            maybe (Left (MissingCalculationContext request.requestedEntryId)) Right (awardClassificationFromFixedId staffLevel.projectedClassificationFixedId)
                 pure
                     ( Just
                         ( AwardRateContext
@@ -297,6 +303,7 @@ buildLoadedContext entryContextById importedPayItemById awardLevelById holidayDa
                                 awardLevel.projectedClassificationName
                             )
                             rateBook
+                            ownClassification
                         )
                     )
     pure
@@ -494,6 +501,7 @@ calculationInputFromLoadedContext loadedContext shiftSegments unpaidMealBreak =
         , calculationUnsupportedFeatures = Set.empty
         , calculationShiftSegments = shiftSegments
         , calculationUnpaidMealBreak = unpaidMealBreak
+        , calculationAwardBreakdown = SingleRateBreakdown
         }
 
 loadWageEngineContextsForEntries :: (?modelContext :: ModelContext) => [G.TimesheetEntry] -> IO (Either [WageEngineAdapterError] (Map.Map UUID LoadedCalculationContext))

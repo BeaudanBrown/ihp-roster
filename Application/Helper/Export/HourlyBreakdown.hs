@@ -165,12 +165,14 @@ wageCentsForEntryBySlot entry calculation = do
 intervalSharesForCalculation :: Text -> UTCTime -> UTCTime -> WageCalculation -> Either Text [IntervalEarningsShare]
 intervalSharesForCalculation timezone entryStartsAt entryEndsAt calculation = do
     let paidSegments = calculation.paidTimeSegments
-        (paidComponents, extraComponents) = List.splitAt (length paidSegments) calculation.earningsComponents
         workedSegments = filter ((== Worked) . (.paidTimeKind)) paidSegments
         workedSeconds = Seconds.sum (map paidTimeDurationSeconds workedSegments)
-    when (length paidComponents /= length paidSegments) $
-        Left "Approved wage calculation does not contain one base earnings component per paid-time segment."
-    paidShares <- concat <$> zipWithM (sharesForPaidComponent workedSegments workedSeconds) paidSegments paidComponents
+    (paidGroups, extraComponents) <- groupPaidComponents paidSegments calculation.earningsComponents
+    paidShares <-
+        concat <$> sequence
+            [ concat <$> mapM (sharesForPaidComponent workedSegments workedSeconds segment) components
+            | (segment, components) <- paidGroups
+            ]
     extraShares <- sharesForExtraComponents timezone entryStartsAt entryEndsAt workedSegments extraComponents
     pure (paidShares <> extraShares)
 
@@ -191,12 +193,37 @@ sharesForPaidComponent workedSegments workedSeconds segment component = do
                     | worked <- workedSegments
                     ]
 
+-- | Pair each paid-time segment with its base component and, for
+-- @hospitality-award-v2@, the difference components that follow it.
+groupPaidComponents :: [PaidTimeSegment] -> [EarningsComponent] -> Either Text ([(PaidTimeSegment, [EarningsComponent])], [EarningsComponent])
+groupPaidComponents [] components = Right ([], components)
+groupPaidComponents (segment : segments) (base : components)
+    | isDifferenceCondition base.sourceCondition =
+        Left "Approved wage calculation difference component has no base component."
+    | otherwise = do
+        let (differences, rest) = List.span (isDifferenceCondition . (.sourceCondition)) components
+        (groups, extras) <- groupPaidComponents segments rest
+        pure ((segment, base : differences) : groups, extras)
+groupPaidComponents _ [] =
+    Left "Approved wage calculation does not contain one base earnings component per paid-time segment."
+
 validatePaidComponent :: PaidTimeSegment -> EarningsComponent -> Either Text ()
 validatePaidComponent segment component
     | component.unitType /= Hours = Left "Approved wage calculation base component is not hourly."
     | component.quantity /= roundWageLedgerRational (Seconds.toHours (paidTimeDurationSeconds segment)) = Left "Approved wage calculation base component quantity does not match its paid-time segment."
-    | component.sourceCondition /= segment.paidTimeSourceCondition = Left "Approved wage calculation base component condition does not match its paid-time segment."
+    | not (conditionMatchesSegment component.sourceCondition segment) = Left "Approved wage calculation base component condition does not match its paid-time segment."
     | otherwise = Right ()
+  where
+    -- v2 bases are ordinary or the public-holiday top-up; differences carry
+    -- the loading or higher-duties condition.
+    conditionMatchesSegment condition paidSegment
+        | condition == paidSegment.paidTimeSourceCondition = True
+        | otherwise = case condition of
+            OrdinaryCondition -> True
+            LoadingCondition _ -> True
+            HigherDutiesCondition _ _ -> True
+            PublicHolidayMinimumTopUpCondition -> paidSegment.paidTimeKind == PublicHolidayMinimumTopUp
+            _ -> False
 
 sharesForExtraComponents :: Text -> UTCTime -> UTCTime -> [PaidTimeSegment] -> [EarningsComponent] -> Either Text [IntervalEarningsShare]
 sharesForExtraComponents timezone entryStartsAt entryEndsAt workedSegments components = snd <$> foldM allocate (Map.empty, []) components
@@ -205,10 +232,16 @@ sharesForExtraComponents timezone entryStartsAt entryEndsAt workedSegments compo
         case (component.unitType, component.sourceCondition) of
             (CommencedHours, condition@EveningAdditionCondition) -> allocateCommenced conditionCounts shares condition component
             (CommencedHours, condition@EarlyMorningAdditionCondition) -> allocateCommenced conditionCounts shares condition component
-            (Hours, MissedMealBreakAdditionCondition) -> do
-                missedShare <- shareForMissedBreak entryStartsAt entryEndsAt component
-                pure (conditionCounts, shares <> [missedShare])
+            (Hours, condition)
+                | isMissedMealBreak condition -> do
+                    missedShare <- shareForMissedBreak entryStartsAt entryEndsAt component
+                    pure (conditionCounts, shares <> [missedShare])
             _ -> Left "Approved wage calculation contains an unsupported extra earnings component for hourly attribution."
+
+    isMissedMealBreak = \case
+        MissedMealBreakAdditionCondition -> True
+        MissedMealBreakLevelCondition _ -> True
+        _ -> False
 
     allocateCommenced conditionCounts shares condition component = do
         let eligible = filter (qualifiesForCommenced timezone condition) workedSegments

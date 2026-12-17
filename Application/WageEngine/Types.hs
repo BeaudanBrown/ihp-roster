@@ -2,6 +2,9 @@ module Application.WageEngine.Types
     ( CalculationEntryId (..)
     , WageCalculationVersion (..)
     , currentWageCalculationVersion
+    , AwardBreakdown (..)
+    , awardBreakdownVersion
+    , awardBreakdownForVersion
     , VenueTimeZone (..)
     , StatewideHolidayJurisdiction (..)
     , VenueAwardContext (..)
@@ -17,6 +20,8 @@ module Application.WageEngine.Types
     , paidTimeKindValue
     , SourceCondition (..)
     , sourceConditionValue
+    , parseSourceConditionValue
+    , isDifferenceCondition
     , PaidTimeSegment (..)
     , paidTimeDurationSeconds
     , EarningsUnit (..)
@@ -35,11 +40,16 @@ where
 
 import Application.VenueTime (AwardSegment, ResolvedInterval, VenueTimeError)
 import qualified Application.VenueTime.Seconds as Seconds
-import Application.WageEngine.RateBook (AwardRateContext, EmploymentBasis,
-                                        RateBookVersion, RateSourceIdentity,
-                                        ValidatedRateKey)
+import Application.WageEngine.RateBook (AwardClassification,
+                                        AwardRateContext, BaseRateKind (..),
+                                        EmploymentBasis, RateBookVersion,
+                                        RateSourceIdentity, ValidatedRateKey,
+                                        awardClassificationFixedId,
+                                        awardClassificationFromFixedId)
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
+import qualified Data.Text as Text
+import Text.Read (readMaybe)
 import IHP.Prelude
 
 newtype CalculationEntryId = CalculationEntryId Text
@@ -49,7 +59,28 @@ newtype WageCalculationVersion = WageCalculationVersion Text
     deriving (Eq, Ord, Show)
 
 currentWageCalculationVersion :: WageCalculationVersion
-currentWageCalculationVersion = WageCalculationVersion "hospitality-award-v1"
+currentWageCalculationVersion = awardBreakdownVersion SingleRateBreakdown
+
+-- | How Award pay is split into earnings components.
+--
+-- 'SingleRateBreakdown' (@hospitality-award-v1@) pays each paid interval as
+-- one full-rate component at the selected level. 'OrdinaryDifferenceBreakdown'
+-- (@hospitality-award-v2@) pays every Award hour at the employee's own-level
+-- ordinary rate plus non-negative loading and higher-duties differences, so
+-- payroll accrues leave from one ordinary pay item (ADR 0012).
+data AwardBreakdown
+    = SingleRateBreakdown
+    | OrdinaryDifferenceBreakdown
+    deriving (Eq, Show, Enum, Bounded)
+
+awardBreakdownVersion :: AwardBreakdown -> WageCalculationVersion
+awardBreakdownVersion = \case
+    SingleRateBreakdown         -> WageCalculationVersion "hospitality-award-v1"
+    OrdinaryDifferenceBreakdown -> WageCalculationVersion "hospitality-award-v2"
+
+awardBreakdownForVersion :: WageCalculationVersion -> Maybe AwardBreakdown
+awardBreakdownForVersion version =
+    find ((== version) . awardBreakdownVersion) [minBound .. maxBound]
 
 data VenueTimeZone = AustraliaMelbourne
     deriving (Eq, Show)
@@ -126,6 +157,7 @@ data WageCalculationInput = WageCalculationInput
     , calculationUnsupportedFeatures         :: !(Set.Set UnsupportedFeature)
     , calculationShiftSegments               :: ![AwardSegment]
     , calculationUnpaidMealBreak             :: !(Maybe ResolvedInterval)
+    , calculationAwardBreakdown              :: !AwardBreakdown
     }
     deriving (Eq, Show)
 
@@ -150,7 +182,25 @@ data SourceCondition
     | EarlyMorningAdditionCondition
     | MissedMealBreakAdditionCondition
     | ImportedFlatRateCondition !Text
+    -- | v2: own-level Saturday, Sunday or public-holiday rate minus the
+    -- own-level ordinary rate. Never carries 'OrdinaryRate'.
+    | LoadingCondition !BaseRateKind
+    -- | v2: paid (higher) level rate minus own-level rate for one condition.
+    | HigherDutiesCondition !AwardClassification !BaseRateKind
+    -- | v2: part-time public-holiday minimum top-up hours at the employee's
+    -- own full public-holiday rate, kept off ordinary hours.
+    | PublicHolidayMinimumTopUpCondition
+    -- | v2: missed-meal-break addition priced at the paid level.
+    | MissedMealBreakLevelCondition !AwardClassification
     deriving (Eq, Ord, Show)
+
+-- | v2 difference components belong to the immediately preceding base
+-- component, which shares their paid-time segment.
+isDifferenceCondition :: SourceCondition -> Bool
+isDifferenceCondition = \case
+    LoadingCondition _        -> True
+    HigherDutiesCondition _ _ -> True
+    _                         -> False
 
 sourceConditionValue :: SourceCondition -> Text
 sourceConditionValue = \case
@@ -162,6 +212,45 @@ sourceConditionValue = \case
     EarlyMorningAdditionCondition      -> "late_night_after_midnight_addition"
     MissedMealBreakAdditionCondition   -> "missed_meal_break_addition"
     ImportedFlatRateCondition itemId   -> "external_imported_pay_item:" <> itemId
+    LoadingCondition rateKind          -> "loading:" <> rateKindValue rateKind
+    HigherDutiesCondition level rateKind ->
+        "higher_duties:" <> tshow (awardClassificationFixedId level) <> ":" <> rateKindValue rateKind
+    PublicHolidayMinimumTopUpCondition -> "public_holiday_minimum_top_up"
+    MissedMealBreakLevelCondition level ->
+        "missed_meal_break_addition:" <> tshow (awardClassificationFixedId level)
+
+parseSourceConditionValue :: Text -> Maybe SourceCondition
+parseSourceConditionValue = \case
+    "ordinary" -> Just OrdinaryCondition
+    "saturday" -> Just SaturdayCondition
+    "sunday" -> Just SundayCondition
+    "public_holiday" -> Just PublicHolidayCondition
+    "evening_after_7pm_addition" -> Just EveningAdditionCondition
+    "late_night_after_midnight_addition" -> Just EarlyMorningAdditionCondition
+    "missed_meal_break_addition" -> Just MissedMealBreakAdditionCondition
+    "public_holiday_minimum_top_up" -> Just PublicHolidayMinimumTopUpCondition
+    value
+        | Just itemId <- Text.stripPrefix "external_imported_pay_item:" value ->
+            if Text.null itemId then Nothing else Just (ImportedFlatRateCondition itemId)
+        | Just rawKind <- Text.stripPrefix "loading:" value -> do
+            rateKind <- parseRateKind rawKind
+            if rateKind == OrdinaryRate then Nothing else Just (LoadingCondition rateKind)
+        | Just rest <- Text.stripPrefix "higher_duties:" value
+        , [rawLevel, rawKind] <- Text.splitOn ":" rest ->
+            HigherDutiesCondition <$> parseLevel rawLevel <*> parseRateKind rawKind
+        | Just rawLevel <- Text.stripPrefix "missed_meal_break_addition:" value ->
+            MissedMealBreakLevelCondition <$> parseLevel rawLevel
+        | otherwise -> Nothing
+  where
+    parseLevel raw = readMaybe (cs raw) >>= awardClassificationFromFixedId
+    parseRateKind raw = find ((== raw) . rateKindValue) [minBound .. maxBound]
+
+rateKindValue :: BaseRateKind -> Text
+rateKindValue = \case
+    OrdinaryRate      -> "ordinary"
+    SaturdayRate      -> "saturday"
+    SundayRate        -> "sunday"
+    PublicHolidayRate -> "public_holiday"
 
 data PaidTimeSegment = PaidTimeSegment
     { paidTimeKind            :: !PaidTimeKind
@@ -260,6 +349,7 @@ data WageCalculationError
     | AuthoritativeSegmentationFailure !VenueTimeError
     | UnsupportedCalculationInput !UnsupportedInput
     | MissingValidatedRate !ValidatedRateKey
+    | NegativeAwardDifference !ValidatedRateKey !ValidatedRateKey
     deriving (Eq, Show)
 
 selectedImportedPayItem :: ImportedOverrideContext -> Maybe ImportedPayItem

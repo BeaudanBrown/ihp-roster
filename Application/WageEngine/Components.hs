@@ -63,8 +63,8 @@ importedHourlyComponent importedPayItem condition interval =
         ExternalImportedPayItem
         Nothing
 
-missedMealBreakAdditionComponent :: ValidatedRateBook -> AwardClassification -> ResolvedInterval -> Either WageCalculationError EarningsComponent
-missedMealBreakAdditionComponent rateBook classification delayedInterval = do
+missedMealBreakAdditionComponent :: AwardBreakdown -> ValidatedRateBook -> AwardClassification -> ResolvedInterval -> Either WageCalculationError EarningsComponent
+missedMealBreakAdditionComponent breakdown rateBook classification delayedInterval = do
     (ordinaryRate, ordinaryRateIdentity) <-
         lookupValidatedRateWithSource
             (ClassificationRate classification PermanentPartTime OrdinaryRate)
@@ -74,7 +74,10 @@ missedMealBreakAdditionComponent rateBook classification delayedInterval = do
         hourlyComponent
             (Seconds.toHours (resolvedIntervalElapsedSeconds delayedInterval))
             (ordinaryRate / 2)
-            MissedMealBreakAdditionCondition
+            ( case breakdown of
+                SingleRateBreakdown         -> MissedMealBreakAdditionCondition
+                OrdinaryDifferenceBreakdown -> MissedMealBreakLevelCondition classification
+            )
             HospitalityAward
             (Just ordinaryRateIdentity)
 

@@ -85,6 +85,8 @@ datedEarningsComponentsWithOrdinal calculation =
     fallbackDate = maybe (externalRuntimeInvariantFailure PersistedRuntimeInvariant "approved wage calculation has no paid-time date") (.paidTimeLocalDate) (lastMay paidSegments)
     initialState = (hourlyDates, eveningDates, earlyDates)
 
+    -- The last hourly date taken is carried so v2 difference components date
+    -- with the base component of their paid-time segment.
     go state [] = (state, [])
     go state ((ordinal, component) : rest) =
         let (nextState, contributions) = dateComponent state component
@@ -100,6 +102,11 @@ datedEarningsComponentsWithOrdinal calculation =
         undatedComponent = case (component.unitType, component.sourceCondition) of
             (Hours, MissedMealBreakAdditionCondition) ->
                 (state, missedMealBreakContributions component)
+            (Hours, MissedMealBreakLevelCondition _) ->
+                (state, missedMealBreakContributions component)
+            (Hours, condition)
+                | isDifferenceCondition condition ->
+                    (state, [(previousHourlyDate remainingHourly, component)])
             (Hours, _) ->
                 let (date, dates) = takeDate fallbackDate remainingHourly
                  in ((dates, remainingEvening, remainingEarly), [(date, component)])
@@ -147,6 +154,10 @@ datedEarningsComponentsWithOrdinal calculation =
             { quantity = component.quantity * share
             , amount = component.amount * share
             }
+
+    -- The date most recently consumed by a base component.
+    previousHourlyDate remainingHourly =
+        fromMaybe fallbackDate (lastMay (take (length hourlyDates - length remainingHourly) hourlyDates))
 
     qualifyingDates wanted =
         workedSegments

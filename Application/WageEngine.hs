@@ -30,6 +30,9 @@ module Application.WageEngine
     , CalculationEntryId (..)
     , WageCalculationVersion (..)
     , currentWageCalculationVersion
+    , AwardBreakdown (..)
+    , awardBreakdownVersion
+    , awardBreakdownForVersion
     , VenueTimeZone (..)
     , StatewideHolidayJurisdiction (..)
     , VenueAwardContext (..)
@@ -45,6 +48,8 @@ module Application.WageEngine
     , paidTimeKindValue
     , SourceCondition (..)
     , sourceConditionValue
+    , parseSourceConditionValue
+    , isDifferenceCondition
     , PaidTimeSegment (..)
     , paidTimeDurationSeconds
     , EarningsUnit (..)

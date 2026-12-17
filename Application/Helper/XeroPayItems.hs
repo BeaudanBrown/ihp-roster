@@ -304,6 +304,7 @@ xeroPayItemNameForComponent classification basis component =
         Wage.PublicHolidayCondition -> named (PenaltyCondition PublicHolidayPenalty)
         Wage.EveningAdditionCondition -> named (PenaltyCondition EveningAfter7Pm)
         Wage.EarlyMorningAdditionCondition -> named (PenaltyCondition LateNightAfterMidnight)
+        condition -> Left ("Sealed hospitality-award-v1 component has a v2 condition: " <> Wage.sourceConditionValue condition)
   where
     named condition = Right (managedPayItemLabel (conditionLabel condition) classification basis component.publishedRateBoundaryDate)
 
