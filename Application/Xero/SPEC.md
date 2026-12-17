@@ -220,9 +220,10 @@ issue and, when cross-system design remains unresolved, a new workstream.
   ad hoc probe output. The Payroll AU v2 Earnings Rates gap probe is operator-only,
   read-only, refuses CI, requires an exact tenant-id gate, and emits structural
   response facts rather than customer/provider payloads. The pay-template merge
-  probe is the only write probe: it writes one employee per run, only after Xero
-  reports a demo organisation and an explicit write acknowledgement is given,
-  and emits line counts and verdicts only
+  probe is the only write probe. It only considers connections named like a
+  demo company, writes only after Xero reports a demo organisation and an
+  explicit write acknowledgement is given, always restores the employee's
+  original template, and emits line counts and verdicts only
   ([runbook](../../docs/runbooks/xero-pay-template-probe.md)).
 
 

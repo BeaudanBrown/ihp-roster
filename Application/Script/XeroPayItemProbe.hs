@@ -4,15 +4,21 @@ import Application.Helper.Xero
 import Application.Operator.Error
 import Application.Script.Prelude
 import Application.Xero.Connection
+import Control.Concurrent (threadDelay)
+import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Functor ((<&>))
 import qualified Data.ByteString.Lazy.Char8 as LByteString
 import qualified Data.List as List
+import qualified Data.Map.Strict as Map
+import Data.Ord (Down (..))
 import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import qualified Data.Text.IO as TextIO
+import Data.Time.Clock (utctDay)
 import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUIDv4
 import qualified Data.Vector as Vector
@@ -20,24 +26,20 @@ import Network.HTTP.Simple
 import Network.HTTP.Types.Header (HeaderName)
 import System.Environment (lookupEnv)
 import System.Exit (exitSuccess)
-import qualified Text.Read as TextRead
 
 data ProbeOptions = ProbeOptions
     { optionConnectionId         :: !(Maybe Text)
     , optionProbeEarningsRatesV2 :: !Bool
-    , optionPayTemplatePhase     :: !(Maybe PayTemplatePhase)
+    , optionProbePayTemplate     :: !Bool
     , optionEmployeeId           :: !(Maybe Text)
-    , optionEarningsRateId       :: !(Maybe Text)
-    , optionRatePerUnit          :: !(Maybe Scientific)
     }
     deriving (Eq, Show)
 
--- | One deliberately small Xero employee write per run, so each outcome is
--- attributable to exactly one request shape.
+-- | The two employee writes whose effect on the rest of the template is
+-- measured. Each is compared against a fresh read taken just before it.
 data PayTemplatePhase
-    = PartialEarningsLinePhase
-    | OrdinaryRateNoopPhase
-    | FullTemplateRoundTripPhase
+    = OrdinaryRateNoopPhase
+    | PartialEarningsLinePhase
     deriving (Eq, Show)
 
 data PayTemplateTarget = PayTemplateTarget
@@ -62,9 +64,9 @@ data CategoryComparison = CategoryComparison
     deriving (Eq, Show)
 
 data TargetLineOutcome = TargetLineOutcome
-    { targetPresentAfter  :: !Bool
-    , targetRateApplied   :: !Bool
-    , targetEnteredRate   :: !Bool
+    { targetPresentAfter :: !Bool
+    , targetRateApplied  :: !Bool
+    , targetEnteredRate  :: !Bool
     }
     deriving (Eq, Show)
 
@@ -77,12 +79,28 @@ data PayTemplateVerdict
     deriving (Eq, Show)
 
 data PayTemplateComparison = PayTemplateComparison
-    { comparisonCategories            :: ![CategoryComparison]
-    , comparisonOrdinaryRateUnchanged :: !Bool
+    { comparisonCategories             :: ![CategoryComparison]
+    , comparisonOrdinaryRateUnchanged  :: !Bool
     , comparisonLeaveBalancesUnchanged :: !Bool
-    , comparisonTarget                :: !(Maybe TargetLineOutcome)
-    , comparisonVerdict               :: !PayTemplateVerdict
+    , comparisonTarget                 :: !(Maybe TargetLineOutcome)
+    , comparisonVerdict                :: !PayTemplateVerdict
     }
+    deriving (Eq, Show)
+
+data ProbeReport = ProbeReport
+    { reportEmployeesExamined :: !Int
+    , reportBefore            :: !EmployeeSnapshot
+    , reportNoop              :: !(Either Text PayTemplateComparison)
+    , reportPartial           :: !(Either Text PayTemplateComparison)
+    , reportRestore           :: !(Either Text Bool)
+    }
+    deriving (Eq, Show)
+
+data ProbeConclusion
+    = SendManagedLinesOnly
+    | ReadModifyWriteWholeTemplate
+    | TemplateDesignNeedsRevisiting
+    | ProbeInconclusive
     deriving (Eq, Show)
 
 defaultProbeOptions :: ProbeOptions
@@ -90,10 +108,8 @@ defaultProbeOptions =
     ProbeOptions
         { optionConnectionId = Nothing
         , optionProbeEarningsRatesV2 = False
-        , optionPayTemplatePhase = Nothing
+        , optionProbePayTemplate = False
         , optionEmployeeId = Nothing
-        , optionEarningsRateId = Nothing
-        , optionRatePerUnit = Nothing
         }
 
 run :: Script
@@ -102,76 +118,44 @@ run = do
     when ("--help" `elem` args) (liftIO usageAndExitSuccess)
     options <- liftIO (requireScriptResult (parseOptions defaultProbeOptions args))
     liftIO (requireScriptResult (either (Left . InvalidScriptArgument) Right (validateProbeOptions options)))
-    connection <- resolveConnection options.optionConnectionId
-    liftIO (authorizeLiveProbe connection)
-    case options.optionPayTemplatePhase of
-        Nothing -> do
+    if options.optionProbePayTemplate
+        then runAutomaticPayTemplateProbe options
+        else do
+            connection <- resolveConnection options.optionConnectionId
+            liftIO (authorizeLiveProbe connection)
             accessToken <- readStoredAccessTokenForProbe connection
             liftIO (probeEarningsRatesV2 connection accessToken)
-        Just phase -> do
-            liftIO (authorizePayTemplateWrite connection)
-            accessToken <- readStoredAccessTokenForProbe connection
-            liftIO (runPayTemplateProbe connection accessToken phase options)
 
 parseOptions :: ProbeOptions -> [Text] -> Either ScriptError ProbeOptions
 parseOptions options [] = Right options
 parseOptions options (arg : rest)
     | arg == "--probe-earnings-rates-v2" = parseOptions options { optionProbeEarningsRatesV2 = True } rest
-    | Just value <- Text.stripPrefix "--probe-pay-template=" arg =
-        case payTemplatePhaseFromText value of
-            Just phase -> parseOptions options { optionPayTemplatePhase = Just phase } rest
-            Nothing -> Left (InvalidScriptArgument "--probe-pay-template must be partial-earnings-line, ordinary-rate-noop or full-template-round-trip")
+    | arg == "--probe-pay-template=auto" = parseOptions options { optionProbePayTemplate = True } rest
+    | "--probe-pay-template" `Text.isPrefixOf` arg = Left (InvalidScriptArgument "--probe-pay-template only supports =auto")
     | Just value <- Text.stripPrefix "--connection-id=" arg
     , not (Text.null value) = parseOptions options { optionConnectionId = Just value } rest
     | Just value <- Text.stripPrefix "--employee-id=" arg
     , not (Text.null value) = parseOptions options { optionEmployeeId = Just value } rest
-    | Just value <- Text.stripPrefix "--earnings-rate-id=" arg
-    , not (Text.null value) = parseOptions options { optionEarningsRateId = Just value } rest
-    | Just value <- Text.stripPrefix "--rate=" arg =
-        case TextRead.readMaybe (cs value) :: Maybe Scientific of
-            Just rate | rate > 0 -> parseOptions options { optionRatePerUnit = Just rate } rest
-            _ -> Left (InvalidScriptArgument "--rate must be a positive decimal")
-    | arg `elem` ["--connection-id=", "--employee-id=", "--earnings-rate-id="] =
+    | arg `elem` ["--connection-id=", "--employee-id="] =
         Left (InvalidScriptArgument (arg <> " requires a value"))
     | otherwise = Left (InvalidScriptArgument ("unknown Xero pay-item probe option: " <> arg))
 
-payTemplatePhaseFromText :: Text -> Maybe PayTemplatePhase
-payTemplatePhaseFromText = \case
-    "partial-earnings-line"    -> Just PartialEarningsLinePhase
-    "ordinary-rate-noop"       -> Just OrdinaryRateNoopPhase
-    "full-template-round-trip" -> Just FullTemplateRoundTripPhase
-    _                          -> Nothing
-
-payTemplatePhaseLabel :: PayTemplatePhase -> Text
-payTemplatePhaseLabel = \case
-    PartialEarningsLinePhase   -> "partial-earnings-line"
-    OrdinaryRateNoopPhase      -> "ordinary-rate-noop"
-    FullTemplateRoundTripPhase -> "full-template-round-trip"
-
 validateProbeOptions :: ProbeOptions -> Either Text ()
 validateProbeOptions options =
-    case (options.optionProbeEarningsRatesV2, options.optionPayTemplatePhase) of
-        (False, Nothing)   -> Left "No probe action selected; use --help for usage."
-        (True, Just _)     -> Left "Select exactly one probe action."
-        (True, Nothing)    -> validateEarningsRatesV2ProbeOptions options
-        (False, Just phase) -> validatePayTemplateProbeOptions phase options
+    case (options.optionProbeEarningsRatesV2, options.optionProbePayTemplate) of
+        (False, False) -> Left "No probe action selected; use --help for usage."
+        (True, True) -> Left "Select exactly one probe action."
+        (True, False) -> validateEarningsRatesV2ProbeOptions options
+        (False, True)
+            | maybe False (isNothing . UUID.fromText) options.optionEmployeeId -> Left "--employee-id must be a Xero employee UUID."
+            | maybe False (isNothing . UUID.fromText) options.optionConnectionId -> Left "--connection-id must be a Bepis connection UUID."
+            | otherwise -> Right ()
 
 validateEarningsRatesV2ProbeOptions :: ProbeOptions -> Either Text ()
 validateEarningsRatesV2ProbeOptions options
     | not options.optionProbeEarningsRatesV2 = Right ()
     | isNothing options.optionConnectionId = Left "The live Xero Earnings Rates probe requires --connection-id=<uuid>."
     | otherwise = Right ()
-
-validatePayTemplateProbeOptions :: PayTemplatePhase -> ProbeOptions -> Either Text ()
-validatePayTemplateProbeOptions phase options
-    | isNothing options.optionConnectionId = Left "The pay-template probe requires --connection-id=<uuid>."
-    | not (isUuidOption options.optionEmployeeId) = Left "The pay-template probe requires --employee-id=<Xero employee UUID>."
-    | needsTarget && not (isUuidOption options.optionEarningsRateId) = Left "This phase requires --earnings-rate-id=<Xero earnings rate UUID>."
-    | needsTarget && isNothing options.optionRatePerUnit = Left "This phase requires --rate=<positive decimal>."
-    | otherwise = Right ()
-  where
-    needsTarget = phase /= OrdinaryRateNoopPhase
-    isUuidOption = maybe False (isJust . UUID.fromText)
 
 usageAndExitSuccess :: IO a
 usageAndExitSuccess = usage >> exitSuccess
@@ -180,14 +164,11 @@ usage :: IO ()
 usage = do
     TextIO.putStrLn "Usage:"
     TextIO.putStrLn "  XERO_ALLOW_LIVE_PROBE=1 XERO_ALLOW_LIVE_PROBE_TENANT_ID=<tenant-id> xero-pay-item-probe [app|app_test] --connection-id=<uuid> --probe-earnings-rates-v2"
-    TextIO.putStrLn "  XERO_ALLOW_LIVE_PROBE=1 XERO_ALLOW_LIVE_PROBE_TENANT_ID=<tenant-id> XERO_ALLOW_LIVE_WRITE_PROBE=pay-template \\"
-    TextIO.putStrLn "    xero-pay-item-probe [app|app_test] --connection-id=<uuid> --employee-id=<uuid> \\"
-    TextIO.putStrLn "    --probe-pay-template=partial-earnings-line|full-template-round-trip --earnings-rate-id=<uuid> --rate=<decimal>"
-    TextIO.putStrLn "  ... --probe-pay-template=ordinary-rate-noop (no earnings rate or rate)"
+    TextIO.putStrLn "  XERO_ALLOW_LIVE_WRITE_PROBE=pay-template xero-pay-item-probe [app|app_test] --probe-pay-template=auto [--connection-id=<uuid>] [--employee-id=<uuid>]"
     TextIO.putStrLn ""
-    TextIO.putStrLn "The Earnings Rates probe is read-only. The pay-template probe writes one Xero employee per run,"
-    TextIO.putStrLn "refuses any organisation that is not a Xero demo company, and prints only line counts and verdicts."
-    TextIO.putStrLn "Both refuse CI and require the live-probe gates."
+    TextIO.putStrLn "The Earnings Rates probe is read-only. The pay-template probe finds the Xero demo company connection,"
+    TextIO.putStrLn "picks a suitable demo employee, measures two template writes, restores the original template, and"
+    TextIO.putStrLn "prints a summary of line counts and verdicts only. It refuses CI and any non-demo organisation."
 
 resolveConnection :: (?modelContext :: ModelContext) => Maybe Text -> IO XeroConnection
 resolveConnection (Just connectionIdText) =
@@ -200,38 +181,54 @@ resolveConnection (Just connectionIdText) =
                 >>= maybe (liftIOError "The selected Xero connection does not exist.") pure
 resolveConnection Nothing = liftIOError "Pass --connection-id=<uuid>."
 
-readStoredAccessTokenForProbe :: (?modelContext :: ModelContext) => XeroConnection -> IO Text
+readStoredAccessTokenForProbe :: XeroConnection -> IO Text
 readStoredAccessTokenForProbe connection =
     readXeroConfig >>= \case
         Left message -> liftIOError message
         Right xeroConfig -> do
             now <- getCurrentTime
-            case (connection.encryptedAccessToken, connection.accessTokenExpiresAt) of
-                (Just encryptedAccessToken, Just expiresAt)
-                    | expiresAt > addUTCTime 60 now ->
-                        case decryptXeroToken xeroConfig.tokenEncryptionKey encryptedAccessToken of
-                            Left _ -> liftIOError "Could not decrypt the stored Xero access token. Use the normal Xero workflow before probing."
-                            Right accessToken -> pure accessToken
-                _ -> liftIOError "The stored Xero access token is missing or near expiry. Use the normal Xero workflow to refresh it before probing; this probe never rotates tokens."
+            either liftIOError pure (storedAccessToken 60 now xeroConfig connection)
+
+-- | Probes reuse the stored token and never rotate it, so they cannot race the
+-- application's own refresh-token rotation.
+storedAccessToken :: NominalDiffTime -> UTCTime -> XeroConfig -> XeroConnection -> Either Text Text
+storedAccessToken margin now xeroConfig connection =
+    case (connection.encryptedAccessToken, connection.accessTokenExpiresAt) of
+        (Just encryptedAccessToken, Just expiresAt)
+            | expiresAt > addUTCTime margin now ->
+                either
+                    (const (Left "the stored access token could not be decrypted"))
+                    Right
+                    (decryptXeroToken xeroConfig.tokenEncryptionKey encryptedAccessToken)
+        _ -> Left "the stored access token is missing or near expiry; open the Xero page for this venue, then retry"
 
 authorizeLiveProbe :: XeroConnection -> IO ()
 authorizeLiveProbe connection = do
-    ci <- lookupEnv "CI"
+    refuseCi
     allowLiveProbe <- lookupEnv "XERO_ALLOW_LIVE_PROBE"
     allowedTenantId <- lookupEnv "XERO_ALLOW_LIVE_PROBE_TENANT_ID"
-    when (isJust ci) (liftIOError "Live Xero probes refuse to run in CI.")
     when (allowLiveProbe /= Just "1") (liftIOError "Set XERO_ALLOW_LIVE_PROBE=1 to acknowledge the real Xero network call.")
     when (allowedTenantId /= Just (cs connection.tenantId)) (liftIOError "XERO_ALLOW_LIVE_PROBE_TENANT_ID must exactly match the selected connection tenant id.")
 
-authorizePayTemplateWrite :: XeroConnection -> IO ()
-authorizePayTemplateWrite connection = do
+authorizePayTemplateWrite :: IO ()
+authorizePayTemplateWrite = do
+    refuseCi
     allowWrite <- lookupEnv "XERO_ALLOW_LIVE_WRITE_PROBE"
-    when (allowWrite /= Just "pay-template") (liftIOError "Set XERO_ALLOW_LIVE_WRITE_PROBE=pay-template to acknowledge a real Xero employee write.")
-    unless (connectionGrantsScope "payroll.employees" connection.scopes)
-        (liftIOError "The selected connection has not granted payroll.employees. Reconnect Xero through the normal workflow, then retry.")
+    when (allowWrite /= Just "pay-template") (liftIOError "Set XERO_ALLOW_LIVE_WRITE_PROBE=pay-template to acknowledge real Xero employee writes.")
+
+refuseCi :: IO ()
+refuseCi = do
+    ci <- lookupEnv "CI"
+    when (isJust ci) (liftIOError "Live Xero probes refuse to run in CI.")
 
 connectionGrantsScope :: Text -> Text -> Bool
 connectionGrantsScope scope granted = scope `elem` Text.words granted
+
+-- | Only connections whose stored organisation name looks like a demo company
+-- are ever sent to Xero during discovery, so a production-cloned staging
+-- database never uses a customer's credentials.
+isDemoCompanyName :: Text -> Bool
+isDemoCompanyName name = "demo company" `Text.isInfixOf` Text.toLower name
 
 probeEarningsRatesV2 :: XeroConnection -> Text -> IO ()
 probeEarningsRatesV2 connection accessToken = do
@@ -264,45 +261,136 @@ earningsRatesResponseShape body =
                 Nothing -> "object; EarningsRates collection absent"
         Just _ -> "JSON scalar"
 
--- | Read, write once, read again, then report structural line survival. The
--- write is refused unless Xero itself reports a demo organisation.
-runPayTemplateProbe :: XeroConnection -> Text -> PayTemplatePhase -> ProbeOptions -> IO ()
-runPayTemplateProbe connection accessToken phase options = do
+-- | Discover the demo connection and employee, measure an Ordinary Earnings
+-- Rate-only write and a one-line partial template write, then always write the
+-- original template back and confirm it.
+runAutomaticPayTemplateProbe :: (?modelContext :: ModelContext) => ProbeOptions -> IO ()
+runAutomaticPayTemplateProbe options = do
+    authorizePayTemplateWrite
+    xeroConfig <- readXeroConfig >>= either liftIOError pure
+    (connection, accessToken) <- discoverDemoConnection xeroConfig options.optionConnectionId
     let tenantId = connection.tenantId
-        employeeId = fromMaybe "" options.optionEmployeeId
-        target = PayTemplateTarget <$> options.optionEarningsRateId <*> options.optionRatePerUnit
-    requireDemoCompany accessToken tenantId
-    TextIO.putStrLn ("Phase: " <> payTemplatePhaseLabel phase)
-    before <- readEmployeeSnapshot accessToken tenantId employeeId
-    TextIO.putStrLn (renderSnapshotCounts "Before" before)
-    body <- either liftIOError pure (payTemplateWriteBody phase target before)
-    idempotencyKey <- ("bepis-probe-" <>) . UUID.toText <$> UUIDv4.nextRandom
-    (status, responseBody) <- sendProbeRequest (employeeWriteRequest accessToken tenantId idempotencyKey employeeId body)
-    TextIO.putStrLn ("Write: POST /payroll.xro/1.0/Employees/{EmployeeID}; Xero status " <> tshow status)
-    unless (status >= 200 && status < 300) do
-        mapM_ (TextIO.putStrLn . ("Xero message: " <>)) (providerMessages responseBody)
-        liftIOError "Xero rejected the employee write; nothing further was attempted."
-    after <- readEmployeeSnapshot accessToken tenantId employeeId
-    TextIO.putStrLn (renderSnapshotCounts "After" after)
-    mapM_ TextIO.putStrLn (renderComparison (comparePayTemplateSnapshots phase target before after))
+    TextIO.putStrLn "Organisation: Xero demo company confirmed"
+    rateTypes <- readEarningsRateTypes accessToken tenantId
+    (employeeId, original, examined) <- selectProbeEmployee accessToken tenantId rateTypes options.optionEmployeeId
+    target <- maybe (liftIOError "The selected employee has no rate-per-unit earnings line on their pay template.") pure (selectProbeTarget rateTypes original)
+    TextIO.putStrLn (renderSnapshotCounts "Selected employee template" original)
+    report <- runWriteSequence accessToken tenantId employeeId original target examined
+    now <- getCurrentTime
+    mapM_ TextIO.putStrLn (renderProbeSummary (utctDay now) report)
+    unless (report.reportRestore == Right True)
+        (liftIOError "The employee's original template could not be confirmed as restored; check the employee in Xero.")
 
-requireDemoCompany :: Text -> Text -> IO ()
-requireDemoCompany accessToken tenantId = do
-    (status, body) <- sendProbeRequest (organisationReadRequest accessToken tenantId)
-    unless (status == 200)
-        (liftIOError ("Could not confirm the organisation is a Xero demo company (Xero status " <> tshow status <> ")."))
-    case organisationIsDemoCompany body of
-        Right True -> TextIO.putStrLn "Organisation: Xero demo company confirmed"
-        Right False -> liftIOError "Refusing to write: the selected organisation is not a Xero demo company."
+discoverDemoConnection :: (?modelContext :: ModelContext) => XeroConfig -> Maybe Text -> IO (XeroConnection, Text)
+discoverDemoConnection xeroConfig maybeConnectionId = do
+    candidates <- case maybeConnectionId of
+        Just _ -> pure <$> resolveConnection maybeConnectionId
+        Nothing ->
+            query @XeroConnection
+                |> filterWhere (#connectionStatus, "active")
+                |> fetch
+                |> fmap (filter (maybe False isDemoCompanyName . (.tenantName)))
+    when (null candidates)
+        (liftIOError "No active Xero connection named like a demo company. Connect the Xero AU Demo Company in this environment, or pass --connection-id.")
+    now <- getCurrentTime
+    confirmed <- fmap catMaybes $ forM candidates \connection ->
+        case storedAccessToken (5 * 60) now xeroConfig connection of
+            Left reason -> do
+                TextIO.putStrLn ("Skipping connection " <> tshow connection.id <> ": " <> reason)
+                pure Nothing
+            Right accessToken ->
+                sendProbeRequest (organisationReadRequest accessToken connection.tenantId) <&> \case
+                    Right (200, body) | organisationIsDemoCompany body == Right True -> Just (connection, accessToken)
+                    _ -> Nothing
+    case confirmed of
+        [(connection, accessToken)]
+            | connectionGrantsScope "payroll.employees" connection.scopes -> pure (connection, accessToken)
+            | otherwise -> liftIOError "The demo connection has not granted payroll.employees. Reconnect Xero for the demo venue, then retry."
+        [] -> liftIOError "No candidate connection is confirmed by Xero as a demo company with a fresh access token."
+        many -> liftIOError ("More than one demo connection; pass --connection-id with one of: " <> Text.intercalate ", " (map (tshow . (.id) . fst) many))
+
+readEarningsRateTypes :: Text -> Text -> IO (Map.Map Text Text)
+readEarningsRateTypes accessToken tenantId =
+    sendProbeRequest (payItemsRequest accessToken tenantId) >>= \case
+        Right (200, body) -> either liftIOError pure (earningsRateTypesFromPayItems body)
+        Right (status, _) -> liftIOError ("Pay items read failed with Xero status " <> tshow status <> ".")
         Left message -> liftIOError message
 
-readEmployeeSnapshot :: Text -> Text -> Text -> IO EmployeeSnapshot
-readEmployeeSnapshot accessToken tenantId employeeId = do
-    (status, body) <- sendProbeRequest (employeeReadRequest accessToken tenantId employeeId)
-    unless (status == 200) do
-        mapM_ (TextIO.putStrLn . ("Xero message: " <>)) (providerMessages body)
-        liftIOError ("Employee read failed with Xero status " <> tshow status <> ".")
-    either liftIOError pure (employeeSnapshotFromResponse body)
+selectProbeEmployee :: Text -> Text -> Map.Map Text Text -> Maybe Text -> IO (Text, EmployeeSnapshot, Int)
+selectProbeEmployee accessToken tenantId _ (Just employeeId) =
+    readEmployeeSnapshot accessToken tenantId employeeId
+        >>= either liftIOError (\snapshot -> pure (employeeId, snapshot, 1))
+selectProbeEmployee accessToken tenantId rateTypes Nothing = do
+    employeeIds <- sendProbeRequest (buildFetchPayrollEmployeesRequest accessToken tenantId) >>= \case
+        Right (200, body) -> either liftIOError pure (activeEmployeeIds body)
+        Right (status, _) -> liftIOError ("Employee list read failed with Xero status " <> tshow status <> ".")
+        Left message -> liftIOError message
+    when (null employeeIds) (liftIOError "The demo company has no active employees.")
+    snapshots <- forM (take maxEmployeesExamined employeeIds) \employeeId -> do
+        threadDelay xeroReadPacingMicroseconds
+        fmap (employeeId,) <$> readEmployeeSnapshot accessToken tenantId employeeId
+    let readable = rights snapshots
+    case chooseProbeEmployee rateTypes readable of
+        Right (employeeId, snapshot) -> pure (employeeId, snapshot, length readable)
+        Left reason -> liftIOError reason
+
+maxEmployeesExamined :: Int
+maxEmployeesExamined = 20
+
+-- Stays under Xero's 60 calls per minute per tenant.
+xeroReadPacingMicroseconds :: Int
+xeroReadPacingMicroseconds = 1100000
+
+runWriteSequence :: Text -> Text -> Text -> EmployeeSnapshot -> PayTemplateTarget -> Int -> IO ProbeReport
+runWriteSequence accessToken tenantId employeeId original target examined = do
+    (noop, partial) <-
+        Exception.onException
+            ( do
+                noop <- measureWrite OrdinaryRateNoopPhase Nothing (ordinaryRateBody original)
+                partial <- measureWrite PartialEarningsLinePhase (Just target) (Right (partialEarningsLineBody target))
+                pure (noop, partial)
+            )
+            restoreOriginal
+    restored <- restoreOriginal
+    pure ProbeReport
+        { reportEmployeesExamined = examined
+        , reportBefore = original
+        , reportNoop = noop
+        , reportPartial = partial
+        , reportRestore = restored
+        }
+  where
+    measureWrite phase maybeTarget bodyResult = do
+        TextIO.putStrLn ("Step: " <> phaseLabel phase)
+        baseline <- readEmployeeSnapshot accessToken tenantId employeeId
+        case (baseline, bodyResult) of
+            (Left message, _) -> pure (Left message)
+            (_, Left message) -> pure (Left message)
+            (Right before, Right body) ->
+                postEmployee accessToken tenantId employeeId body >>= \case
+                    Left message -> pure (Left message)
+                    Right () -> fmap (comparePayTemplateSnapshots phase maybeTarget before) <$> readEmployeeSnapshot accessToken tenantId employeeId
+    restoreOriginal = do
+        TextIO.putStrLn "Step: restore original template"
+        postEmployee accessToken tenantId employeeId (restoreBody original) >>= \case
+            Left message -> pure (Left message)
+            Right () -> fmap (snapshotsMatch original) <$> readEmployeeSnapshot accessToken tenantId employeeId
+
+postEmployee :: Text -> Text -> Text -> Aeson.Value -> IO (Either Text ())
+postEmployee accessToken tenantId employeeId body = do
+    idempotencyKey <- ("bepis-probe-" <>) . UUID.toText <$> UUIDv4.nextRandom
+    sendProbeRequest (employeeWriteRequest accessToken tenantId idempotencyKey employeeId body) <&> \case
+        Left message -> Left message
+        Right (status, responseBody)
+            | status >= 200 && status < 300 -> Right ()
+            | otherwise -> Left ("Xero status " <> tshow status <> ": " <> Text.intercalate "; " (providerMessages responseBody))
+
+readEmployeeSnapshot :: Text -> Text -> Text -> IO (Either Text EmployeeSnapshot)
+readEmployeeSnapshot accessToken tenantId employeeId =
+    sendProbeRequest (employeeReadRequest accessToken tenantId employeeId) <&> \case
+        Left message -> Left message
+        Right (200, body) -> employeeSnapshotFromResponse body
+        Right (status, body) -> Left ("employee read failed with Xero status " <> tshow status <> ": " <> Text.intercalate "; " (providerMessages body))
 
 organisationIsDemoCompany :: LByteString.ByteString -> Either Text Bool
 organisationIsDemoCompany body =
@@ -314,6 +402,31 @@ organisationIsDemoCompany body =
                     Just (Aeson.Bool isDemo) -> Right isDemo
                     _ -> Left "The organisation response did not include IsDemoCompany."
         _ -> Left "The organisation response did not contain exactly one organisation."
+
+earningsRateTypesFromPayItems :: LByteString.ByteString -> Either Text (Map.Map Text Text)
+earningsRateTypesFromPayItems body =
+    case Aeson.decode body of
+        Just (Aeson.Object envelope)
+            | Just (Aeson.Object payItems) <- KeyMap.lookup "PayItems" envelope ->
+                Right $ Map.fromList
+                    [ (Text.toLower rateId, rateType)
+                    | Aeson.Object rate <- arrayField "EarningsRates" payItems
+                    , Just rateId <- [textField "EarningsRateID" rate]
+                    , Just rateType <- [textField "RateType" rate]
+                    ]
+        _ -> Left "The pay items response did not contain a PayItems object."
+
+activeEmployeeIds :: LByteString.ByteString -> Either Text [Text]
+activeEmployeeIds body =
+    case Aeson.decode body of
+        Just (Aeson.Object envelope) ->
+            Right
+                [ employeeId
+                | Aeson.Object employee <- arrayField "Employees" envelope
+                , Just employeeId <- [textField "EmployeeID" employee]
+                , maybe True (== "ACTIVE") (textField "Status" employee)
+                ]
+        _ -> Left "The employee list response was not an object."
 
 employeeSnapshotFromResponse :: LByteString.ByteString -> Either Text EmployeeSnapshot
 employeeSnapshotFromResponse body =
@@ -337,24 +450,70 @@ payTemplateCategories = ["EarningsLines", "DeductionLines", "SuperLines", "Reimb
 templateLines :: Text -> Aeson.Object -> [Aeson.Value]
 templateLines category = arrayField category
 
-payTemplateWriteBody :: PayTemplatePhase -> Maybe PayTemplateTarget -> EmployeeSnapshot -> Either Text Aeson.Value
-payTemplateWriteBody OrdinaryRateNoopPhase _ snapshot =
+-- | A useful employee has a rate-per-unit earnings line to rewrite and at least
+-- one other template line whose survival can be observed.
+chooseProbeEmployee :: Map.Map Text Text -> [(Text, EmployeeSnapshot)] -> Either Text (Text, EmployeeSnapshot)
+chooseProbeEmployee rateTypes candidates =
+    case List.sortOn (Down . employeeProbeScore . snd) eligible of
+        best : _ -> Right best
+        []
+            | null candidates -> Left "No demo employee could be read."
+            | null withTarget -> Left "No demo employee's pay template has a rate-per-unit earnings line. Add one (for example Ordinary Hours) to a demo employee's pay template in Xero."
+            | otherwise -> Left "Every demo employee with a rate-per-unit earnings line has no other pay-template lines. Add a super, deduction, reimbursement, leave or second earnings line in Xero."
+  where
+    withTarget = filter (isJust . selectProbeTarget rateTypes . snd) candidates
+    eligible = filter ((> 0) . observableOtherLines . snd) withTarget
+
+observableOtherLines :: EmployeeSnapshot -> Int
+observableOtherLines snapshot =
+    length (filter (not . null . (`templateLines` snapshot.snapshotPayTemplate)) (drop 1 payTemplateCategories))
+        + (if length (templateLines "EarningsLines" snapshot.snapshotPayTemplate) >= 2 then 1 else 0)
+
+employeeProbeScore :: EmployeeSnapshot -> Int
+employeeProbeScore snapshot =
+    10 * observableOtherLines snapshot
+        + min 3 (length (templateLines "EarningsLines" snapshot.snapshotPayTemplate))
+        + (if null snapshot.snapshotLeaveBalanceTypeIds then 0 else 1)
+
+-- | Prefer the employee's Ordinary Earnings Rate line, which is exactly the
+-- line Bepis will write; the probe rate differs from the current rate so the
+-- change is observable.
+selectProbeTarget :: Map.Map Text Text -> EmployeeSnapshot -> Maybe PayTemplateTarget
+selectProbeTarget rateTypes snapshot =
+    listToMaybe (ordinaryFirst rateLines) <&> \(rateId, fields) ->
+        PayTemplateTarget rateId (probeRateFor fields)
+  where
+    rateLines =
+        [ (rateId, fields)
+        | Aeson.Object fields <- templateLines "EarningsLines" snapshot.snapshotPayTemplate
+        , Just rateId <- [textField "EarningsRateID" fields]
+        , Map.lookup (Text.toLower rateId) rateTypes == Just "RATEPERUNIT"
+        ]
+    isOrdinary (rateId, _) = Just (Text.toLower rateId) == fmap Text.toLower snapshot.snapshotOrdinaryEarningsRateId
+    ordinaryFirst lines = filter isOrdinary lines <> filter (not . isOrdinary) lines
+    probeRateFor fields =
+        case KeyMap.lookup "RatePerUnit" fields of
+            Just (Aeson.Number rate) | rate > 0 -> rate + 1.11
+            _ -> 28.5
+
+ordinaryRateBody :: EmployeeSnapshot -> Either Text Aeson.Value
+ordinaryRateBody snapshot =
     case snapshot.snapshotOrdinaryEarningsRateId of
         Just rateId -> Right (Aeson.object ["OrdinaryEarningsRateID" Aeson..= rateId])
-        Nothing -> Left "The employee has no Ordinary Earnings Rate to rewrite."
-payTemplateWriteBody PartialEarningsLinePhase (Just target) _ =
-    Right (partialEarningsLineBody target)
-payTemplateWriteBody FullTemplateRoundTripPhase (Just target) snapshot
-    | any (isTargetLine target.targetEarningsRateId) earnings =
-        Right (Aeson.object ["PayTemplate" Aeson..= Aeson.Object (KeyMap.insert "EarningsLines" (Aeson.toJSON (map (withTargetRate target) earnings)) snapshot.snapshotPayTemplate)])
-    | otherwise = Left "The earnings rate is not on the employee's pay template; add it in Xero before the round-trip phase."
-  where
-    earnings = templateLines "EarningsLines" snapshot.snapshotPayTemplate
-payTemplateWriteBody _ Nothing _ = Left "This phase requires an earnings rate and a rate."
+        Nothing -> Left "the employee has no Ordinary Earnings Rate to rewrite"
 
 partialEarningsLineBody :: PayTemplateTarget -> Aeson.Value
 partialEarningsLineBody target =
     Aeson.object ["PayTemplate" Aeson..= Aeson.object ["EarningsLines" Aeson..= [enteredRateLine target]]]
+
+restoreBody :: EmployeeSnapshot -> Aeson.Value
+restoreBody snapshot =
+    Aeson.Object
+        ( KeyMap.fromList
+            ( [("PayTemplate", Aeson.Object snapshot.snapshotPayTemplate)]
+                <> maybe [] (\rateId -> [("OrdinaryEarningsRateID", Aeson.String rateId)]) snapshot.snapshotOrdinaryEarningsRateId
+            )
+        )
 
 enteredRateLine :: PayTemplateTarget -> Aeson.Value
 enteredRateLine target =
@@ -364,19 +523,20 @@ enteredRateLine target =
         , "RatePerUnit" Aeson..= target.targetRatePerUnit
         ]
 
-withTargetRate :: PayTemplateTarget -> Aeson.Value -> Aeson.Value
-withTargetRate target line@(Aeson.Object fields)
-    | isTargetLine target.targetEarningsRateId line =
-        Aeson.Object
-            ( fields
-                |> KeyMap.insert "CalculationType" (Aeson.String "ENTEREARNINGSRATE")
-                |> KeyMap.insert "RatePerUnit" (Aeson.Number target.targetRatePerUnit)
-            )
-withTargetRate _ line = line
-
 isTargetLine :: Text -> Aeson.Value -> Bool
 isTargetLine rateId (Aeson.Object line) = (Text.toLower <$> textField "EarningsRateID" line) == Just (Text.toLower rateId)
 isTargetLine _ _ = False
+
+snapshotsMatch :: EmployeeSnapshot -> EmployeeSnapshot -> Bool
+snapshotsMatch expected actual =
+    expected.snapshotOrdinaryEarningsRateId == actual.snapshotOrdinaryEarningsRateId
+        && List.sort expected.snapshotLeaveBalanceTypeIds == List.sort actual.snapshotLeaveBalanceTypeIds
+        && all sameLines payTemplateCategories
+  where
+    sameLines category =
+        let expectedLines = templateLines category expected.snapshotPayTemplate
+            actualLines = templateLines category actual.snapshotPayTemplate
+         in null (expectedLines List.\\ actualLines) && null (actualLines List.\\ expectedLines)
 
 comparePayTemplateSnapshots :: PayTemplatePhase -> Maybe PayTemplateTarget -> EmployeeSnapshot -> EmployeeSnapshot -> PayTemplateComparison
 comparePayTemplateSnapshots phase target before after =
@@ -388,9 +548,9 @@ comparePayTemplateSnapshots phase target before after =
         , comparisonVerdict = verdict
         }
   where
-    excludedTarget = case (phase, target) of
-        (OrdinaryRateNoopPhase, _) -> Nothing
-        (_, maybeTarget)           -> maybeTarget
+    excludedTarget = case phase of
+        OrdinaryRateNoopPhase    -> Nothing
+        PartialEarningsLinePhase -> target
     otherLines category snapshot =
         templateLines category snapshot.snapshotPayTemplate
             |> filter (\line -> not (category == "EarningsLines" && maybe False (\excluded -> isTargetLine excluded.targetEarningsRateId line) excludedTarget))
@@ -421,7 +581,7 @@ comparePayTemplateSnapshots phase target before after =
         OrdinaryRateNoopPhase
             | otherLinesIntact && noAdditions && ordinaryUnchanged && leaveUnchanged -> NoopPreserved
             | otherwise -> NoopChanged
-        _
+        PartialEarningsLinePhase
             | not (otherLinesIntact && ordinaryUnchanged && leaveUnchanged) -> WriteRemovedOrChangedOtherLines
             | maybe False (\outcome -> outcome.targetPresentAfter && outcome.targetRateApplied) targetOutcome -> WritePreservedOtherLines
             | otherwise -> WriteTargetNotApplied
@@ -433,6 +593,14 @@ lineHasRate _ _ = False
 lineHasEnteredRate :: Aeson.Value -> Bool
 lineHasEnteredRate (Aeson.Object line) = textField "CalculationType" line == Just "ENTEREARNINGSRATE"
 lineHasEnteredRate _ = False
+
+probeConclusion :: ProbeReport -> ProbeConclusion
+probeConclusion report =
+    case ((.comparisonVerdict) <$> report.reportPartial, report.reportRestore) of
+        (Right WritePreservedOtherLines, _) -> SendManagedLinesOnly
+        (Right WriteRemovedOrChangedOtherLines, Right True) -> ReadModifyWriteWholeTemplate
+        (Right WriteRemovedOrChangedOtherLines, _) -> TemplateDesignNeedsRevisiting
+        _ -> ProbeInconclusive
 
 -- Counts and verdicts only: no employee, earnings-rate, or organisation
 -- identifiers, names, or amounts leave the probe.
@@ -446,14 +614,35 @@ renderSnapshotCounts label snapshot =
         <> ", LeaveBalances="
         <> tshow (length snapshot.snapshotLeaveBalanceTypeIds)
 
-renderComparison :: PayTemplateComparison -> [Text]
-renderComparison comparison =
+renderProbeSummary :: Day -> ProbeReport -> [Text]
+renderProbeSummary day report =
+    [ "=== Xero pay-template probe summary ==="
+    , "Date (UTC): " <> tshow day
+    , "Organisation: Xero demo company (confirmed by Xero)"
+    , "Employees examined: " <> tshow report.reportEmployeesExamined
+    , renderSnapshotCounts "Template before" report.reportBefore
+    , "Ordinary-rate-only write: " <> stepLabel report.reportNoop
+    , "Partial earnings-line write: " <> stepLabel report.reportPartial
+    ]
+        <> either (const []) (map ("  " <>) . renderComparisonDetail) report.reportPartial
+        <> [ "Full-template write-back of the original: " <> restoreLabel report.reportRestore
+           , "Conclusion: " <> conclusionLabel (probeConclusion report)
+           ]
+        <> map ("Caveat: " <>) (probeCaveats report)
+  where
+    stepLabel = either ("FAILED - " <>) (verdictLabel . (.comparisonVerdict))
+    restoreLabel = \case
+        Right True -> "RESTORED - the template matches the original exactly"
+        Right False -> "DIFFERS - the template does not match the original; check the employee in Xero"
+        Left message -> "FAILED - " <> message <> "; check the employee in Xero"
+
+renderComparisonDetail :: PayTemplateComparison -> [Text]
+renderComparisonDetail comparison =
     map renderCategory comparison.comparisonCategories
         <> [ "Ordinary Earnings Rate unchanged: " <> yesNo comparison.comparisonOrdinaryRateUnchanged
            , "Leave balance types unchanged: " <> yesNo comparison.comparisonLeaveBalancesUnchanged
            ]
         <> maybe [] renderTarget comparison.comparisonTarget
-        <> ["Verdict: " <> verdictLabel comparison.comparisonVerdict]
   where
     renderCategory category =
         "Other " <> category.comparisonCategory
@@ -468,13 +657,37 @@ renderComparison comparison =
     yesNo True  = "yes"
     yesNo False = "no"
 
+probeCaveats :: ProbeReport -> [Text]
+probeCaveats report =
+    [ "only one earnings line, so removal of other earnings lines could not be observed"
+    | length (templateLines "EarningsLines" report.reportBefore.snapshotPayTemplate) < 2
+    ]
+        <> [ "rewriting only the Ordinary Earnings Rate changed the template"
+           | fmap (.comparisonVerdict) report.reportNoop == Right NoopChanged
+           ]
+        <> [ "no leave balances, so loss of leave assignments could not be observed"
+           | null report.reportBefore.snapshotLeaveBalanceTypeIds
+           ]
+
 verdictLabel :: PayTemplateVerdict -> Text
 verdictLabel = \case
     WritePreservedOtherLines -> "MERGED - every other template line survived and the target rate was applied"
     WriteRemovedOrChangedOtherLines -> "REPLACED - other template lines, the ordinary rate, or leave types were removed or changed"
     WriteTargetNotApplied -> "INCONCLUSIVE - other lines survived but the target line does not show the requested rate"
-    NoopPreserved -> "PRESERVED - rewriting only the Ordinary Earnings Rate left the template unchanged"
-    NoopChanged -> "CHANGED - rewriting only the Ordinary Earnings Rate altered the template or leave types"
+    NoopPreserved -> "PRESERVED - the template was unchanged"
+    NoopChanged -> "CHANGED - the template or leave types changed"
+
+conclusionLabel :: ProbeConclusion -> Text
+conclusionLabel = \case
+    SendManagedLinesOnly -> "template writes may send only the lines Bepis manages"
+    ReadModifyWriteWholeTemplate -> "template writes must read, modify and write back the whole template"
+    TemplateDesignNeedsRevisiting -> "neither a partial nor a whole-template write is safe; ADR 0012 template writes need revisiting"
+    ProbeInconclusive -> "inconclusive; inspect the employee in Xero and rerun"
+
+phaseLabel :: PayTemplatePhase -> Text
+phaseLabel = \case
+    OrdinaryRateNoopPhase    -> "ordinary-rate-only write"
+    PartialEarningsLinePhase -> "partial earnings-line write"
 
 -- Xero validation text is shown only after the demo-organisation gate passed.
 providerMessages :: LByteString.ByteString -> [Text]
@@ -492,12 +705,15 @@ providerMessages body =
 
 employeeReadRequest :: Text -> Text -> Text -> XeroHttpRequest
 employeeReadRequest accessToken tenantId employeeId =
-    XeroHttpRequest
-        { xeroRequestMethod = "GET"
-        , xeroRequestUrl = probePayrollV1Url <> "/Employees/" <> employeeId
-        , xeroRequestHeaders = probeHeaders accessToken tenantId
-        , xeroRequestBody = Nothing
-        }
+    probeGetRequest accessToken tenantId (probePayrollV1Url <> "/Employees/" <> employeeId)
+
+payItemsRequest :: Text -> Text -> XeroHttpRequest
+payItemsRequest accessToken tenantId =
+    probeGetRequest accessToken tenantId (probePayrollV1Url <> "/PayItems")
+
+organisationReadRequest :: Text -> Text -> XeroHttpRequest
+organisationReadRequest accessToken tenantId =
+    probeGetRequest accessToken tenantId "https://api.xero.com/api.xro/2.0/Organisation"
 
 employeeWriteRequest :: Text -> Text -> Text -> Text -> Aeson.Value -> XeroHttpRequest
 employeeWriteRequest accessToken tenantId idempotencyKey employeeId body =
@@ -512,11 +728,11 @@ employeeWriteRequest accessToken tenantId idempotencyKey employeeId body =
         , xeroRequestBody = Just (XeroJsonBody (Aeson.toJSON [body]))
         }
 
-organisationReadRequest :: Text -> Text -> XeroHttpRequest
-organisationReadRequest accessToken tenantId =
+probeGetRequest :: Text -> Text -> Text -> XeroHttpRequest
+probeGetRequest accessToken tenantId url =
     XeroHttpRequest
         { xeroRequestMethod = "GET"
-        , xeroRequestUrl = "https://api.xero.com/api.xro/2.0/Organisation"
+        , xeroRequestUrl = url
         , xeroRequestHeaders = probeHeaders accessToken tenantId
         , xeroRequestBody = Nothing
         }
@@ -531,7 +747,7 @@ probeHeaders accessToken tenantId =
     , ("Xero-Tenant-Id", TextEncoding.encodeUtf8 tenantId)
     ]
 
-sendProbeRequest :: XeroHttpRequest -> IO (Int, LByteString.ByteString)
+sendProbeRequest :: XeroHttpRequest -> IO (Either Text (Int, LByteString.ByteString))
 sendProbeRequest xeroRequest = do
     baseRequest <- parseRequest (cs xeroRequest.xeroRequestUrl)
     let withHeaders =
@@ -542,8 +758,9 @@ sendProbeRequest xeroRequest = do
         request = case xeroRequest.xeroRequestBody of
             Just (XeroJsonBody body) -> setRequestBodyJSON body withHeaders
             _ -> withHeaders
-    response <- httpLBS request
-    pure (getResponseStatusCode response, getResponseBody response)
+    Exception.try (httpLBS request) <&> \case
+        Left (_ :: HttpException) -> Left "the Xero request failed before a response was received"
+        Right response -> Right (getResponseStatusCode response, getResponseBody response)
 
 textField :: Text -> Aeson.Object -> Maybe Text
 textField name object =

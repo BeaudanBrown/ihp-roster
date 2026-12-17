@@ -8,62 +8,68 @@ partial `PayTemplate` merges lines or replaces the employee's whole template.
 template writes cannot ship until this is known. See
 [`docs/workstreams/xero-leave-accrual.md`](../workstreams/xero-leave-accrual.md#provider-evidence).
 
+## What It Does
+
+One command:
+
+1. **Finds the connection.** It considers only active connections whose stored
+   organisation name contains "Demo Company". Xero must also report each one
+   as a demo company (`IsDemoCompany`) through its own stored token. The probe
+   stops if there is no match, or more than one.
+2. **Chooses an employee.** It reads up to 20 active demo employees, paced
+   under Xero's rate limit. It picks the one whose pay template has a
+   rate-per-unit earnings line to rewrite, preferring the Ordinary Earnings
+   Rate line, and the most other lines whose survival can be observed.
+3. **Measures two writes**, each against a fresh read:
+   - an Ordinary-Earnings-Rate-only write;
+   - a one-line entered-rate earnings write at a rate that differs from the
+     current one.
+4. **Restores.** It always writes back the saved template and Ordinary Earnings
+   Rate, even after a failure, and confirms the result matches the original.
+   If the partial write had replaced the template, this restore is also the
+   whole-template write-back test.
+5. **Prints a summary block** containing only counts, verdicts and a conclusion.
+
 ## Safety Boundaries
 
-- Run only on staging against the Xero AU **demo company** with fake data. The
-  probe reads `GET /Organisation` and refuses to write unless Xero reports
-  `IsDemoCompany: true`, in addition to the exact tenant-id gate.
-- Each run performs one employee write. The output contains line counts and
-  verdicts only, with no names, identifiers or amounts. Xero validation messages
-  are printed only after the demo gate has passed.
-- The probe uses the stored access token and never rotates tokens. Open the Xero
-  page first if the token is near expiry.
-- The probe refuses CI and requires all of: `XERO_ALLOW_LIVE_PROBE=1`, an
-  exact `XERO_ALLOW_LIVE_PROBE_TENANT_ID`, and
-  `XERO_ALLOW_LIVE_WRITE_PROBE=pay-template`.
-- The connection must have granted `payroll.employees`. Bepis now requests it;
-  reconnect the staging demo connection once after deploying this change.
+- Writes go only to an organisation that Xero reports as a demo company.
+  Connections not named like a demo company are never sent to Xero, so a
+  production-cloned staging database cannot use a customer's credentials.
+- Requires `XERO_ALLOW_LIVE_WRITE_PROBE=pay-template` and refuses CI.
+- Uses the stored access token and never rotates it, so it cannot race the
+  application's own token refresh.
+- Output contains no names, identifiers or amounts. Xero validation messages
+  appear only after the demo check has passed.
 
-## Demo Company Preparation
+## Operator Steps
 
-In Xero, choose one demo employee whose pay template has at least two earnings
-lines, a super line, a deduction or reimbursement line, and assigned leave
-types. Record the employee UUID and the UUID of one earnings rate on that
-template, for example a rate-less "Test Ordinary" item. Keep the identifiers
-outside Git.
+1. Deploy to staging. In Bepis, connect or reconnect the Xero AU Demo Company
+   so `payroll.employees` is granted.
+2. Open that venue's Xero page, so the stored access token is fresh. A token
+   lasts 30 minutes.
+3. Make sure at least one demo employee's pay template has a rate-per-unit
+   earnings line and one other line, such as super, a deduction, leave, or a
+   second earnings line. Xero's default AU demo employees normally qualify; if
+   none does, the probe says what to add.
+4. Run:
 
-## Procedure
+   ```bash
+   XERO_ALLOW_LIVE_WRITE_PROBE=pay-template \
+     bash ./bin/in-env xero-pay-item-probe app --probe-pay-template=auto
+   ```
 
-Run each phase from the staging checkout. Add the phase's arguments to the
-common prefix:
+   Pass `--connection-id=<uuid>` only if several demo connections exist, and
+   `--employee-id=<uuid>` to force a specific employee.
 
-```bash
-XERO_ALLOW_LIVE_PROBE=1 \
-XERO_ALLOW_LIVE_PROBE_TENANT_ID='<demo tenant id>' \
-XERO_ALLOW_LIVE_WRITE_PROBE=pay-template \
-bash ./bin/in-env xero-pay-item-probe app \
-  --connection-id='<bepis connection uuid>' --employee-id='<employee uuid>' \
-  <phase arguments>
-```
+5. Paste the summary block into the workstream's Provider Evidence section.
 
-1. `--probe-pay-template=ordinary-rate-noop`: rewrites only the existing
-   Ordinary Earnings Rate. Expect `PRESERVED`.
-2. `--probe-pay-template=partial-earnings-line --earnings-rate-id='<uuid>' --rate=28.50`:
-   sends one entered-rate earnings line.
-   - `MERGED` means template writes may send only the lines Bepis manages.
-   - `REPLACED` means stop and continue to step 3.
-3. Only after `REPLACED`, restore the employee's template in Xero by hand, then
-   run `--probe-pay-template=full-template-round-trip --earnings-rate-id='<uuid>' --rate=29.00`.
-   It writes the whole template read back from Xero with one rate changed.
-   - `MERGED` means template writes must read, modify and write back the whole
-     template.
-   - Anything else means the ADR 0012 template design needs revisiting.
+## Reading The Conclusion
 
-`INCONCLUSIVE` means the other lines survived but Xero did not report the
-requested rate. Inspect the employee in Xero before drawing a conclusion.
+- *may send only the lines Bepis manages*: the partial write merged.
+- *must read, modify and write back the whole template*: the partial write
+  replaced the template, but the full write-back restored it exactly.
+- *need revisiting*: neither form is safe.
+- *inconclusive*: rerun, or inspect the employee in Xero.
 
-## Recording Evidence
-
-Record the date, the release commit, and each phase's verdict and category
-counts in the workstream's Provider Evidence section. Do not record identifiers
-or payroll values.
+If the summary shows `DIFFERS` or `FAILED` for the restore, the command exits
+non-zero. Check that employee in Xero.
