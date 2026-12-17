@@ -4,6 +4,9 @@ module Application.Xero.Incident
     , reconcileXeroReferenceSyncIncident
     , reconcileXeroSubmissionIncident
     , reconcileXeroSubmissionIncidentInCurrentTransaction
+    , XeroPayAdjustmentFinding (..)
+    , xeroPayAdjustmentFindingCode
+    , reconcileXeroPayAdjustmentIncident
     ) where
 
 import Application.OperationalIncident.Reconciliation
@@ -11,6 +14,9 @@ import Application.OperationalIncident.Types
 import Application.Xero.ReferenceCategory (xeroReferenceSyncCategoryLabel)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as AesonTypes
+import Control.Monad (void)
+import qualified Data.Aeson.Key as Key
+import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Generated.Types
@@ -129,6 +135,60 @@ xeroSubmissionObservation now submission =
                 , "requiredAction" Aeson..= ("check_xero_then_start_fresh_preparation" :: Text)
                 ]
             }
+
+-- | Situations in a v2 submission that need manual payroll correction
+-- (ADR 0012). Never shown to venue users; super admins see the details on
+-- the support page and receive an email naming only the venue, period and
+-- finding count.
+data XeroPayAdjustmentFinding
+    = TemplateRateConflictFinding
+    | WholeDayHigherDutiesFinding
+    | ReapprovalTotalChangedFinding
+    | TemplateWriteFailedFinding
+    | PartTimeHoursWithoutLeaveFinding
+    deriving (Eq, Ord, Show, Enum, Bounded)
+
+xeroPayAdjustmentFindingCode :: XeroPayAdjustmentFinding -> Text
+xeroPayAdjustmentFindingCode = \case
+    TemplateRateConflictFinding -> "template_rate_conflict"
+    WholeDayHigherDutiesFinding -> "award_22_1_whole_day_higher_duties"
+    ReapprovalTotalChangedFinding -> "reapproval_total_changed"
+    TemplateWriteFailedFinding -> "template_write_unconfirmed"
+    PartTimeHoursWithoutLeaveFinding -> "part_time_hours_without_leave"
+
+-- | One incident per submission run. Each run is a distinct identity, so a
+-- later run never resolves or escalates an earlier one.
+reconcileXeroPayAdjustmentIncident :: (?modelContext :: ModelContext) => UTCTime -> XeroSubmissionRun -> [(XeroPayAdjustmentFinding, Int)] -> IO ()
+reconcileXeroPayAdjustmentIncident now run findings
+    | totalFindings <= 0 = pure ()
+    | otherwise =
+        void $ reconcileOperationalIncident IncidentObservation
+            { category = "xero_pay_adjustment"
+            , scopeKey = venueScope run.venueId
+            , stableIdentity = tshow (unpackId run.id)
+            , affectedSource = "xero"
+            , venueId = Just run.venueId
+            , observedAt = now
+            , isActive = True
+            , severity = IncidentWarning
+            , impactKey = "xero_pay_adjustment_required"
+            , impactRank = 1
+            , symptomCodes = map (xeroPayAdjustmentFindingCode . fst) positive
+            , safeMetadata = Aeson.object
+                [ "submissionRunId" Aeson..= unpackId run.id
+                , "payPeriodStart" Aeson..= run.payPeriodStart
+                , "payPeriodEnd" Aeson..= run.payPeriodEnd
+                , "findingCount" Aeson..= totalFindings
+                , "findingCounts" Aeson..= Aeson.object
+                    [ (Key.fromText (xeroPayAdjustmentFindingCode finding), Aeson.toJSON count)
+                    | (finding, count) <- positive
+                    ]
+                , "requiredAction" Aeson..= ("review_xero_pay_adjustments" :: Text)
+                ]
+            }
+  where
+    positive = Map.toAscList (Map.filter (> 0) (Map.fromListWith (+) findings))
+    totalFindings = sum (map snd positive)
 
 venueScope :: UUID -> Text
 venueScope venueId = "venue:" <> tshow venueId

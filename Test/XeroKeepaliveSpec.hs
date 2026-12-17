@@ -249,4 +249,6 @@ keepaliveXeroClient refreshResult =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Right [])
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Right [])
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Right [])
+        , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
+        , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }

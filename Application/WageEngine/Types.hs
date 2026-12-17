@@ -59,7 +59,7 @@ newtype WageCalculationVersion = WageCalculationVersion Text
     deriving (Eq, Ord, Show)
 
 currentWageCalculationVersion :: WageCalculationVersion
-currentWageCalculationVersion = awardBreakdownVersion SingleRateBreakdown
+currentWageCalculationVersion = awardBreakdownVersion OrdinaryDifferenceBreakdown
 
 -- | How Award pay is split into earnings components.
 --

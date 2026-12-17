@@ -362,8 +362,17 @@ tests = do
 
                 buckets <- fetchPeriodXeroLocalEarningsBuckets fixture.venue.id periodStart periodEnd [] >>= expectBucketsAvailable
 
+                -- hospitality-award-v2 routes to undated general items, so a
+                -- newer overlapping rate cannot change the sealed routing;
+                -- the sealed component keeps its pinned rate boundary.
                 map (.localBucketKey) buckets `shouldSatisfy` (not . null)
-                map (.localBucketKey) buckets `shouldSatisfy` all (Text.isInfixOf (":effective:" <> tshow sealedRateBoundary <> ":"))
+                map (.localBucketKey) buckets `shouldSatisfy` all (Text.isPrefixOf "xero:general-pay-item:")
+                map (.localBucketKey) buckets `shouldSatisfy` all (not . Text.isInfixOf ":effective:")
+                resealedComponents <- query @TimesheetPayEarningsComponent
+                    |> filterWhereIn (#timesheetPayCalculationId, mapMaybe (fmap unpackId . (.activePayCalculationId)) entries)
+                    |> fetch
+                nub (mapMaybe (.resolvedRateBoundaryDate) resealedComponents) `shouldBe` [sealedRateBoundary]
+                map (.ratePerUnit) resealedComponents `shouldSatisfy` notElem 40
 
         it "keeps a sealed penalty bucket usable after its projection source refreshes" $ withContext do
             withCleanDb do
@@ -390,7 +399,7 @@ tests = do
 
                 buckets <- fetchPeriodXeroLocalEarningsBuckets fixture.venue.id periodStart periodEnd [] >>= expectBucketsAvailable
 
-                map (.localBucketKey) buckets `shouldSatisfy` any (Text.isInfixOf ":penalty:saturday_penalty:")
+                map (.localBucketKey) buckets `shouldSatisfy` elem "xero:general-pay-item:loading:saturday"
 
         it "keeps late-bindable components blocked when requirements are ignored" $ withContext do
             withCleanDb do

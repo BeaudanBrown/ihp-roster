@@ -101,7 +101,8 @@ evaluateUnsealedWagesWithPolicy mode subjects = do
             segments <- Bifunctor.first (WageSubjectSegmentationFailed subject.wageSubjectKey) (authoritativeAwardSegments subject.wageSubjectBoundaries)
             calculation <- Bifunctor.first (WageSubjectCalculationFailed subject.wageSubjectKey) $
                 calculateTimesheetPay
-                    (calculationInputFromLoadedContext context segments (authoritativeUnpaidMealBreak subject.wageSubjectBoundaries))
+                    ((calculationInputFromLoadedContext context segments (authoritativeUnpaidMealBreak subject.wageSubjectBoundaries))
+                        { calculationAwardBreakdown = modeBreakdown mode })
             let diagnostics = case mode of
                     HistoricalBackfillWageEvaluation -> []
                     _ -> subjectSourceDiagnostics clock sourceFacts subject calculation
@@ -114,6 +115,14 @@ evaluateUnsealedWagesWithPolicy mode subjects = do
                     , evaluatedSourceDiagnostics = diagnostics
                     }
         )
+
+-- | New approvals seal @hospitality-award-v2@ (ADR 0012). Historical
+-- backfill reconstructs ledgers that predate v2, so it keeps v1.
+modeBreakdown :: WageEvaluationMode -> AwardBreakdown
+modeBreakdown = \case
+    DraftWageEvaluation -> OrdinaryDifferenceBreakdown
+    ApprovalWageEvaluation -> OrdinaryDifferenceBreakdown
+    HistoricalBackfillWageEvaluation -> SingleRateBreakdown
 
 subjectSourceDiagnostics :: PolicyClock -> WageSourceFacts -> UnsealedWageSubject -> WageCalculation -> [SourceDiagnostic]
 subjectSourceDiagnostics clock facts subject calculation =

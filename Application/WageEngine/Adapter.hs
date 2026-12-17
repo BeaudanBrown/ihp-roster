@@ -501,7 +501,7 @@ calculationInputFromLoadedContext loadedContext shiftSegments unpaidMealBreak =
         , calculationUnsupportedFeatures = Set.empty
         , calculationShiftSegments = shiftSegments
         , calculationUnpaidMealBreak = unpaidMealBreak
-        , calculationAwardBreakdown = SingleRateBreakdown
+        , calculationAwardBreakdown = OrdinaryDifferenceBreakdown
         }
 
 loadWageEngineContextsForEntries :: (?modelContext :: ModelContext) => [G.TimesheetEntry] -> IO (Either [WageEngineAdapterError] (Map.Map UUID LoadedCalculationContext))

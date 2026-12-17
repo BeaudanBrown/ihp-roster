@@ -43,6 +43,10 @@ module Application.Helper.Xero
     , buildFetchPayrollEmployeesRequest
     , buildFetchTimesheetDetailRequest
     , buildFetchTimesheetsForPeriodRequest
+    , buildFetchEmployeePayTemplateRequestWith
+    , buildWriteEmployeePayTemplateRequestWith
+    , XeroEmployeePayTemplate (..)
+    , XeroEmployeePayTemplateWrite (..)
     , buildRefreshXeroTokenRequest
     , buildReplaceTimesheetDraftRequest
     , currentXeroClient
@@ -240,6 +244,8 @@ defaultXeroClient =
         , createTimesheetDraftV1 = createTimesheetDraftV1Request
         , createTimesheetDraftV2 = createTimesheetDraftRequest
         , replaceTimesheetDraft = replaceTimesheetDraftRequest
+        , fetchEmployeePayTemplate = fetchEmployeePayTemplateRequest
+        , writeEmployeePayTemplate = writeEmployeePayTemplateRequest
         }
 
 xeroClientRef :: IORef.IORef XeroClient
@@ -415,6 +421,38 @@ createEarningsRateRequest accessToken tenantId idempotencyKey earningsRate = do
     urls <- currentXeroRequestBaseUrls
     fmap unXeroEarningsRatesResponse <$>
         sendXeroJsonRequest "Xero payroll earnings rate create request" (buildCreateEarningsRateRequestWith urls accessToken tenantId idempotencyKey earningsRate)
+
+fetchEmployeePayTemplateRequest :: Text -> Text -> Text -> IO (Either XeroClientError XeroEmployeePayTemplate)
+fetchEmployeePayTemplateRequest accessToken tenantId employeeId = do
+    urls <- currentXeroRequestBaseUrls
+    fmap unXeroEmployeePayTemplateResponse <$>
+        sendXeroJsonRequest "Xero payroll employee request" (buildFetchEmployeePayTemplateRequestWith urls accessToken tenantId employeeId)
+
+writeEmployeePayTemplateRequest :: Text -> Text -> Text -> Text -> XeroEmployeePayTemplateWrite -> IO (Either XeroClientError ())
+writeEmployeePayTemplateRequest accessToken tenantId idempotencyKey employeeId write = do
+    urls <- currentXeroRequestBaseUrls
+    sendXeroEmptyRequest "Xero payroll employee pay template write" (buildWriteEmployeePayTemplateRequestWith urls accessToken tenantId idempotencyKey employeeId write)
+
+buildFetchEmployeePayTemplateRequestWith :: XeroRequestBaseUrls -> Text -> Text -> Text -> XeroHttpRequest
+buildFetchEmployeePayTemplateRequestWith urls accessToken tenantId employeeId =
+    buildXeroPayrollGetRequest accessToken tenantId (urls.xeroPayrollBaseUrl <> "/Employees/" <> employeeId) []
+
+-- | Payroll AU v1 replaces each @PayTemplate@ section that is sent and keeps
+-- omitted sections (staging probe, 2026-12-17), so only the complete
+-- earnings section is sent.
+buildWriteEmployeePayTemplateRequestWith :: XeroRequestBaseUrls -> Text -> Text -> Text -> Text -> XeroEmployeePayTemplateWrite -> XeroHttpRequest
+buildWriteEmployeePayTemplateRequestWith urls accessToken tenantId idempotencyKey employeeId write =
+    buildXeroPayrollPostRequest accessToken tenantId idempotencyKey (urls.xeroPayrollBaseUrl <> "/Employees/" <> employeeId) (xeroEmployeePayTemplateWriteJson employeeId write)
+
+xeroEmployeePayTemplateWriteJson :: Text -> XeroEmployeePayTemplateWrite -> Aeson.Value
+xeroEmployeePayTemplateWriteJson employeeId write =
+    Aeson.toJSON
+        [ Aeson.object
+            [ "EmployeeID" Aeson..= employeeId
+            , "OrdinaryEarningsRateID" Aeson..= write.payTemplateWriteOrdinaryEarningsRateId
+            , "PayTemplate" Aeson..= Aeson.object ["EarningsLines" Aeson..= write.payTemplateWriteEarningsLines]
+            ]
+        ]
 
 fetchTimesheetsForPeriodRequest :: Text -> Text -> Maybe Text -> Day -> Day -> IO (Either XeroClientError [XeroTimesheetRef])
 fetchTimesheetsForPeriodRequest accessToken tenantId maybeCalendarId periodStart periodEnd = do
@@ -817,6 +855,8 @@ xeroTelemetryOperation label =
         , ("Xero payroll v1 timesheet create request", "timesheet_create_v1")
         , ("Xero payroll v2 timesheet create request", "timesheet_create_v2")
         , ("Xero payroll v1 timesheet replacement request", "timesheet_replace_v1")
+        , ("Xero payroll employee request", "employee_detail")
+        , ("Xero payroll employee pay template write", "employee_pay_template_write")
         , ("Xero disconnect request", "connection_delete")
         ]
 

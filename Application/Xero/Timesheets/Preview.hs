@@ -4,6 +4,7 @@ module Application.Xero.Timesheets.Preview
     , XeroTimesheetPreviewLine (..)
     , XeroTimesheetPreviewRun (..)
     , buildXeroTimesheetPreviewRun
+    , templateRatesForPreview
     , createPersistedXeroTimesheetPreview
     , fetchPreviewInput
     , fetchEarningsInputForEntries
@@ -25,6 +26,10 @@ import Application.WageSourceEnforcement (enforceFinalWageEntries,
                                           renderWageEntryFailures)
 import Application.Xero.Timesheets.Buckets (XeroComponentBucketContext (..),
                                             componentBucketKey)
+import Application.Xero.GeneralPayItems (isGeneralPayItemBucketKey)
+import Application.Xero.PayTemplate (EmployeeTemplateRates (..),
+                                     PayTemplateRateObservation (..),
+                                     employeeTemplateRates)
 import Application.Xero.Timesheets.LateBindings
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as AesonTypes
@@ -77,6 +82,7 @@ data XeroTimesheetPreview = XeroTimesheetPreview
     , previewStaffPayVersionIds      :: ![UUID]
     , previewShiftPayVersionIds      :: ![UUID]
     , previewLines                   :: ![XeroTimesheetPreviewLine]
+    , previewTemplateRates           :: ![PayTemplateRateObservation]
     , previewExistingXeroTimesheetId :: !(Maybe Text)
     , previewRequestObjectJson       :: !Aeson.Value
     }
@@ -101,6 +107,9 @@ data SegmentContribution = SegmentContribution
     , contributionEarningsRateId  :: !Text
     , contributionUnit            :: !EarningsUnit
     , contributionUnits           :: !Rational
+    -- | v2 general items carry no Xero rate; the sealed rate is written to
+    -- the employee's pay template before the timesheet.
+    , contributionTemplateRate    :: !(Maybe Scientific.Scientific)
     }
     deriving (Eq, Show)
 
@@ -122,6 +131,7 @@ data TimesheetAggregation = TimesheetAggregation
     , timesheetAggregationStaffVersionIds :: ![UUID]
     , timesheetAggregationShiftVersionIds :: ![UUID]
     , timesheetAggregationLines           :: !(Map.Map Text LineAggregation)
+    , timesheetAggregationTemplateRates   :: ![PayTemplateRateObservation]
     }
     deriving (Eq, Show)
 
@@ -442,6 +452,10 @@ componentContribution input payCalculation entry staff xeroEmployeeId staffVersi
         , contributionEarningsRateId = earningsRateId
         , contributionUnit = component.unitType
         , contributionUnits = component.quantity
+        , contributionTemplateRate =
+            if isGeneralPayItemBucketKey localBucketKey
+                then Just component.ratePerUnit
+                else Nothing
         }
 
 resolveComponentEarningsRouting :: XeroTimesheetPreviewInput -> TimesheetPayCalculation -> TimesheetEntry -> Staff -> UUID -> UUID -> TimesheetPayEarningsComponent -> Day -> EarningsComponent -> Either Text (Text, Text)
@@ -523,7 +537,14 @@ newTimesheetAggregation input contribution =
             Map.singleton
                 contribution.contributionLocalBucketKey
                 (newLineAggregation input contribution)
+        , timesheetAggregationTemplateRates = contributionTemplateObservations contribution
         }
+
+contributionTemplateObservations :: SegmentContribution -> [PayTemplateRateObservation]
+contributionTemplateObservations contribution =
+    [ PayTemplateRateObservation contribution.contributionEarningsRateId rate contribution.contributionUnits
+    | Just rate <- [contribution.contributionTemplateRate]
+    ]
 
 newLineAggregation :: XeroTimesheetPreviewInput -> SegmentContribution -> LineAggregation
 newLineAggregation _ contribution =
@@ -545,6 +566,7 @@ mergeTimesheet new old =
         , timesheetAggregationStaffVersionIds = sortNub (old.timesheetAggregationStaffVersionIds <> new.timesheetAggregationStaffVersionIds)
         , timesheetAggregationShiftVersionIds = sortNub (old.timesheetAggregationShiftVersionIds <> new.timesheetAggregationShiftVersionIds)
         , timesheetAggregationLines = Map.unionWith mergeLine old.timesheetAggregationLines new.timesheetAggregationLines
+        , timesheetAggregationTemplateRates = old.timesheetAggregationTemplateRates <> new.timesheetAggregationTemplateRates
         }
 
 mergeLine :: LineAggregation -> LineAggregation -> LineAggregation
@@ -574,6 +596,7 @@ toPreview input aggregation =
             , previewStaffPayVersionIds = aggregation.timesheetAggregationStaffVersionIds
             , previewShiftPayVersionIds = aggregation.timesheetAggregationShiftVersionIds
             , previewLines = lines
+            , previewTemplateRates = aggregation.timesheetAggregationTemplateRates
             , previewExistingXeroTimesheetId = maybeExistingTimesheetId
             , previewRequestObjectJson = requestObject
             }
@@ -648,7 +671,18 @@ timesheetPreviewJson preview =
         , "shiftTypePayVersionIds" Aeson..= preview.previewShiftPayVersionIds
         , "requestObject" Aeson..= preview.previewRequestObjectJson
         , "lines" Aeson..= map linePreviewJson preview.previewLines
+        , "templateRates" Aeson..= map templateRateJson (templateRatesForPreview preview)
         ]
+
+-- | The per-item rates written to the employee's pay template, after the
+-- one-rate-per-item choice.
+templateRatesForPreview :: XeroTimesheetPreview -> [(Text, Scientific.Scientific)]
+templateRatesForPreview preview =
+    Map.toAscList (employeeTemplateRates preview.previewTemplateRates).templateRatesByEarningsRateId
+
+templateRateJson :: (Text, Scientific.Scientific) -> Aeson.Value
+templateRateJson (earningsRateId, rate) =
+    Aeson.object ["xeroEarningsRateId" Aeson..= earningsRateId, "ratePerUnit" Aeson..= rate]
 
 timesheetPreviewOperation :: XeroTimesheetPreview -> Text
 timesheetPreviewOperation preview =

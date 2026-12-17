@@ -32,6 +32,9 @@ module Application.Helper.Xero.Types
     , XeroPayItemsResponse (..)
     , XeroPayrollCalendarsResponse (..)
     , XeroAccountsResponse (..)
+    , XeroEmployeePayTemplate (..)
+    , XeroEmployeePayTemplateResponse (..)
+    , XeroEmployeePayTemplateWrite (..)
     , firstPresent
     , xeroConnectionClient
     , xeroPayrollClient
@@ -365,6 +368,8 @@ data XeroPayrollClient = XeroPayrollClient
     , payrollCreateTimesheetDraftV1 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , payrollCreateTimesheetDraftV2 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , payrollReplaceTimesheetDraft :: Text -> Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
+    , payrollFetchEmployeePayTemplate :: Text -> Text -> Text -> IO (Either XeroClientError XeroEmployeePayTemplate)
+    , payrollWriteEmployeePayTemplate :: Text -> Text -> Text -> Text -> XeroEmployeePayTemplateWrite -> IO (Either XeroClientError ())
     }
 
 data XeroClient = XeroClient
@@ -385,6 +390,11 @@ data XeroClient = XeroClient
     , createTimesheetDraftV1 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , createTimesheetDraftV2 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , replaceTimesheetDraft :: Text -> Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
+    -- | Payroll AU v1 @GET /Employees/{id}@: access token, tenant, employee.
+    , fetchEmployeePayTemplate :: Text -> Text -> Text -> IO (Either XeroClientError XeroEmployeePayTemplate)
+    -- | Payroll AU v1 @POST /Employees/{id}@: access token, tenant,
+    -- idempotency key, employee, write.
+    , writeEmployeePayTemplate :: Text -> Text -> Text -> Text -> XeroEmployeePayTemplateWrite -> IO (Either XeroClientError ())
     }
 
 xeroConnectionClient :: XeroClient -> XeroConnectionClient
@@ -412,6 +422,8 @@ xeroPayrollClient client =
         , payrollCreateTimesheetDraftV1 = client.createTimesheetDraftV1
         , payrollCreateTimesheetDraftV2 = client.createTimesheetDraftV2
         , payrollReplaceTimesheetDraft = client.replaceTimesheetDraft
+        , payrollFetchEmployeePayTemplate = client.fetchEmployeePayTemplate
+        , payrollWriteEmployeePayTemplate = client.writeEmployeePayTemplate
         }
 
 newtype XeroEmployeesResponse = XeroEmployeesResponse { unXeroEmployeesResponse :: [XeroEmployeeRef] }
@@ -630,3 +642,44 @@ requiredBool object keys =
 firstPresent :: Aeson.Object -> [Text] -> Maybe Aeson.Value
 firstPresent object keys =
     asum (map (\key -> KeyMap.lookup (Key.fromText key) object) keys)
+
+-- | The pay-template-relevant part of a Payroll AU v1 employee. Template
+-- sections are kept as raw provider objects so a write sends back exactly
+-- what Xero returned, apart from the lines Bepis manages.
+data XeroEmployeePayTemplate = XeroEmployeePayTemplate
+    { employeePayTemplateEmployeeId           :: !Text
+    , employeePayTemplateOrdinaryEarningsRateId :: !(Maybe Text)
+    , employeePayTemplateEarningsLines        :: ![Aeson.Object]
+    }
+    deriving (Eq, Show)
+
+newtype XeroEmployeePayTemplateResponse = XeroEmployeePayTemplateResponse
+    { unXeroEmployeePayTemplateResponse :: XeroEmployeePayTemplate }
+
+instance Aeson.FromJSON XeroEmployeePayTemplateResponse where
+    parseJSON = Aeson.withObject "XeroEmployeeResponse" \envelope -> do
+        employees <- envelope Aeson..: "Employees"
+        case employees of
+            [employee] -> XeroEmployeePayTemplateResponse <$> parseEmployeePayTemplate employee
+            _ -> fail "The employee response did not contain exactly one employee."
+      where
+        parseEmployeePayTemplate = Aeson.withObject "Employee" \employee -> do
+            employeeId <- employee Aeson..: "EmployeeID"
+            ordinaryRateId <- employee Aeson..:? "OrdinaryEarningsRateID"
+            template <- employee Aeson..:? "PayTemplate"
+            earningsLines <- case template of
+                Nothing -> pure []
+                Just templateObject -> fromMaybe [] <$> (templateObject Aeson..:? "EarningsLines")
+            pure XeroEmployeePayTemplate
+                { employeePayTemplateEmployeeId = employeeId
+                , employeePayTemplateOrdinaryEarningsRateId = ordinaryRateId >>= \value -> if Text.null (Text.strip value) then Nothing else Just value
+                , employeePayTemplateEarningsLines = earningsLines
+                }
+
+-- | One employee write: the complete earnings section and the Ordinary
+-- Earnings Rate. Other template sections are omitted, so Xero keeps them.
+data XeroEmployeePayTemplateWrite = XeroEmployeePayTemplateWrite
+    { payTemplateWriteOrdinaryEarningsRateId :: !Text
+    , payTemplateWriteEarningsLines          :: ![Aeson.Object]
+    }
+    deriving (Eq, Show)

@@ -533,8 +533,8 @@ tests = aroundAll withDatabaseTestContext do
                 case result of
                     Left message -> expectationFailure (cs message)
                     Right quantities -> do
-                        sum (map (.xeroQuantityUnits) (filter (Text.isPrefixOf "Ordinary - Level 1 - " . (.xeroQuantityPayItemName)) quantities)) `shouldBe` 5
-                        sum (map (.xeroQuantityUnits) (filter (Text.isPrefixOf "Evening After 7pm Loading - Level 1 - " . (.xeroQuantityPayItemName)) quantities)) `shouldBe` 2
+                        sum (map (.xeroQuantityUnits) (filter ((== "Ordinary Hours - Bepis") . (.xeroQuantityPayItemName)) quantities)) `shouldBe` 5
+                        sum (map (.xeroQuantityUnits) (filter ((== "Evening Work Addition - Bepis") . (.xeroQuantityPayItemName)) quantities)) `shouldBe` 2
                         map (.xeroQuantityDate) quantities `shouldSatisfy` all (== defaultWeekEpoch)
                         map (.xeroQuantityStaffName) quantities `shouldSatisfy` all (== "Ava Worker")
                 selected <- fetchWorkbookXeroQuantities venue.id [first]
@@ -561,8 +561,8 @@ tests = aroundAll withDatabaseTestContext do
                 exportJob <- query @ExportJob |> fetchOne
                 let archive = Zip.toArchive . LBS.fromStrict . Base64.decodeLenient . encodeUtf8 . fromMaybe "" $ exportJob.fileContents
                 strings <- archiveEntryText "xl/sharedStrings.xml" archive
-                strings `shouldSatisfy` Text.isInfixOf "Ordinary - Level 1 - "
-                strings `shouldSatisfy` Text.isInfixOf "Evening After 7pm Loading - Level 1 - "
+                strings `shouldSatisfy` Text.isInfixOf "Ordinary Hours - Bepis"
+                strings `shouldSatisfy` Text.isInfixOf "Evening Work Addition - Bepis"
                 sheet <- archiveEntryText "xl/worksheets/sheet1.xml" archive
                 sheet `shouldSatisfy` Text.isInfixOf "<v>5</v>"
                 sheet `shouldSatisfy` Text.isInfixOf "<v>2</v>"
@@ -575,7 +575,7 @@ tests = aroundAll withDatabaseTestContext do
                     Right quantities -> do
                         quantities `shouldSatisfy` (not . null)
                         map (.xeroQuantityDate) quantities `shouldSatisfy` all (== lastDay)
-                        sum (map (.xeroQuantityUnits) (filter (Text.isPrefixOf "Late Night After Midnight Loading - " . (.xeroQuantityPayItemName)) quantities)) `shouldBe` 2
+                        sum (map (.xeroQuantityUnits) (filter ((== "Early Morning Work Addition - Bepis") . (.xeroQuantityPayItemName)) quantities)) `shouldBe` 2
 
         forM_ [ApprovedTimesheetsCsv, StaffPayCsv, HourlyBreakdownZip, HourlyWageTotalsZip, PayrollEarningsCsv, PayrollWorkbookXlsx] \exportType ->
             it (cs ("uses precisely the reviewed selection for " <> exportJobTypeToText exportType)) $ withContext do
@@ -1003,12 +1003,16 @@ tests = aroundAll withDatabaseTestContext do
                     Text.isInfixOf "staff_first_name,staff_last_name,operational_date,component_date,earnings_rate_name,exact_quantity,quantity,unit,rate_per_unit,exact_amount,amount,tracking_code"
                 csvContents `shouldSatisfy`
                     Text.isInfixOf "Rae,Worker,2025-01-06,2025-01-06,Bar - Ordinary,5/1,5.000000,hours,"
+                -- hospitality-award-v2: ordinary hours plus a separate
+                -- loading line priced from the published penalty source.
                 csvContents `shouldSatisfy`
-                    Text.isInfixOf "Rae,Worker,2025-01-10,2025-01-10,Bar - Public Holiday,4/1,4.000000,hours,"
+                    Text.isInfixOf "Rae,Worker,2025-01-10,2025-01-10,Bar - Ordinary,4/1,4.000000,hours,"
                 csvContents `shouldSatisfy`
-                    Text.isInfixOf "Rae,Worker,2025-01-11,2025-01-11,Kitchen - Saturday,2/1,2.000000,hours,"
+                    Text.isInfixOf "Rae,Worker,2025-01-10,2025-01-10,Bar - Public Holiday Loading,4/1,4.000000,hours,"
                 csvContents `shouldSatisfy`
-                    Text.isInfixOf ",public_holiday,bepis-projection:award_level_penalty_rates:"
+                    Text.isInfixOf "Rae,Worker,2025-01-11,2025-01-11,Kitchen - Saturday Loading,2/1,2.000000,hours,"
+                csvContents `shouldSatisfy`
+                    Text.isInfixOf ",loading:public_holiday,bepis-projection:award_level_penalty_rates:"
                 csvContents `shouldSatisfy`
                     (not . Text.isInfixOf "Trial")
 
@@ -1329,7 +1333,11 @@ tests = aroundAll withDatabaseTestContext do
                 calculation <- case calculationResult of
                     Right (Just value) -> pure value
                     other -> expectationFailure (cs (tshow other)) >> fail "Expected sealed calculation"
-                let missed = filter ((== Wage.MissedMealBreakAdditionCondition) . (.sourceCondition)) calculation.earningsComponents
+                let missed = filter (isMissedMealBreak . (.sourceCondition)) calculation.earningsComponents
+                    isMissedMealBreak = \case
+                        Wage.MissedMealBreakAdditionCondition -> True
+                        Wage.MissedMealBreakLevelCondition _ -> True
+                        _ -> False
                 map (.quantity) missed `shouldBe` [166666666667 / 1000000000000]
                 cents <- case buildHourlyWageCents [entry] (Map.singleton (unpackId entry.id) calculation) of
                     Right value -> pure value

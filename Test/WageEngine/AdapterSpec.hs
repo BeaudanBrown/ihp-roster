@@ -352,7 +352,7 @@ databaseTests = aroundAll withDatabaseTestContext do
                     |> orderBy #ordinal
                     |> fetch
 
-                persisted.calculationVersion `shouldBe` "hospitality-award-v1"
+                persisted.calculationVersion `shouldBe` "hospitality-award-v2"
                 persisted.calculationSource `shouldBe` "hospitality_award"
                 persisted.rateBookVersion `shouldSatisfy` maybe False (not . Text.null)
                 persisted.operationalDate `shouldBe` approvedEntry.operationalDate

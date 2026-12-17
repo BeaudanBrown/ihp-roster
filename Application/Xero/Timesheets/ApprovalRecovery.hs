@@ -30,7 +30,7 @@ recoverPreparationApprovals run
         Left _ -> pure run
         Right readiness -> do
             let entryIds = List.sort $ List.nub $ mapMaybe (.xeroBlockerTimesheetEntryId) $
-                    filter (\issue -> issue.xeroBlockerCode `elem` ["wage_publication_failed", "wage_source_policy", "earnings_mapping_not_verified", "managed_pay_item_not_ready"]) readiness.xeroReadinessBlockers
+                    filter (\issue -> issue.xeroBlockerCode `elem` ["wage_publication_failed", "wage_source_policy", "earnings_mapping_not_verified", "managed_pay_item_not_ready", "award_breakdown_outdated"]) readiness.xeroReadinessBlockers
             foldM recoverEntry run entryIds
   where
     recoverEntry expectedRun entryId = do
@@ -57,7 +57,10 @@ recoverPreparationApprovals run
                                             Left failure -> pure (Left (projectDomainError failure))
                                             Right result -> do
                                                 let identities = map (timesheetSelectionIdentity . (\candidate -> if candidate.id == entry.id then result.approvalEngineEntry else candidate)) selected
+                                                totalChanged <- reapprovalTotalChanged result
+                                                let events = latest.eventsJson |> appendEvent totalChanged entryId
                                                 Right <$> (latest
+                                                    |> set #eventsJson events
                                                     |> set #selectedEntriesJson (Just (Aeson.toJSON identities))
                                                     |> set #previewPayloadJson (Aeson.object [])
                                                     |> set #readinessSnapshotJson (Aeson.object [])
@@ -67,6 +70,39 @@ recoverPreparationApprovals run
             Right (Right repaired) -> pure repaired
             Right (Left _) -> fetch expectedRun.id -- The original blocker remains visible.
             Left () -> fetch expectedRun.id -- Only a lock timeout is recoverable.
+
+-- | ADR 0012 finding: a v1 to v2 re-approval should only change cent
+-- rounding. Anything larger needs a super-admin look.
+reapprovalTotalChanged :: (?modelContext :: ModelContext) => ApprovalEngineResult -> IO Bool
+reapprovalTotalChanged result = case result.approvalEnginePriorCalculationId of
+    Nothing -> pure False
+    Just priorId -> do
+        prior <- totalFor priorId
+        new <- totalFor result.approvalEngineNewCalculationId
+        pure (abs (prior - new) > reapprovalRoundingTolerance)
+  where
+    totalFor calculationId =
+        query @TimesheetPayEarningsComponent
+            |> filterWhere (#timesheetPayCalculationId, calculationId)
+            |> fetch
+            |> fmap (sum . map (\row -> roundCents (toRational row.exactAmount)))
+    roundCents value = fromInteger (round (value * 100) :: Integer) / 100 :: Rational
+
+-- | Splitting one line into several can move each line by half a cent.
+reapprovalRoundingTolerance :: Rational
+reapprovalRoundingTolerance = 5 / 100
+
+appendEvent :: Bool -> UUID -> Aeson.Value -> Aeson.Value
+appendEvent False _ events = events
+appendEvent True entryId events =
+    case events of
+        Aeson.Array existing -> Aeson.Array (existing <> pure event)
+        _ -> Aeson.toJSON [event]
+  where
+    event = Aeson.object
+        [ "event" Aeson..= ("reapproval_total_changed" :: Text)
+        , "timesheetEntryId" Aeson..= entryId
+        ]
 
 lockTimedOut :: HasqlSessionError -> Bool
 lockTimedOut (HasqlSessionError sessionError) = case sessionError of

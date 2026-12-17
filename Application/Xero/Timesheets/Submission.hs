@@ -22,7 +22,13 @@ import Application.Helper.XeroTimesheetReadiness
 import Application.WageSourceEnforcement (enforceFinalWageEntries,
                                           renderWageEntryFailures)
 import Application.Xero.Connection
-import Application.Xero.Incident (reconcileXeroSubmissionIncident)
+import Application.Xero.Incident (XeroPayAdjustmentFinding (..),
+                                  reconcileXeroPayAdjustmentIncident,
+                                  reconcileXeroSubmissionIncident)
+import Application.Xero.Timesheets.TemplateWrite
+import Application.Xero.PayAdjustmentFindings
+import qualified Application.VenueTime.Seconds as Seconds
+import qualified Data.Map.Strict as Map
 import Application.Xero.Timesheets.Error (XeroPreparationError (..))
 import Application.Xero.Timesheets.Preview
 import Application.Xero.Timesheets.ProviderWrite
@@ -73,6 +79,7 @@ data FreshSubmissionPlan = FreshSubmissionPlan
     , freshPlanDuplicateSnapshot :: !Aeson.Value
     , freshPlanPreviewRun        :: !XeroTimesheetPreviewRun
     , freshPlanReservations      :: ![XeroTimesheetReservation]
+    , freshPlanFindings          :: ![(XeroPayAdjustmentFinding, Int)]
     }
 
 submitXeroDraftTimesheetsForPreparation ::
@@ -101,6 +108,7 @@ submitXeroDraftTimesheetsForPreparation submittedByUserId preparationRunId reque
                         plan.freshPlanDuplicateSnapshot
                         plan.freshPlanPreviewRun
                         plan.freshPlanReservations
+                        plan.freshPlanFindings
                         >>= \case
                         Left message -> pure (submissionFailure message)
                         Right (XeroTimesheetSubmissionPersisted run) ->
@@ -184,7 +192,39 @@ buildFreshSubmissionPlan request connection remoteTimesheets = do
                                         , freshPlanDuplicateSnapshot = duplicateSnapshotWithReview remoteTimesheets reviewSnapshot
                                         , freshPlanPreviewRun = previewRun
                                         , freshPlanReservations = reservations
+                                        , freshPlanFindings = previewFindings previewInput
                                         }
+
+reapprovalChangeCount :: Aeson.Value -> Int
+reapprovalChangeCount = \case
+    Aeson.Array events -> length (filter isChange (Vector.toList events))
+    _ -> 0
+  where
+    isChange = \case
+        Aeson.Object event -> AesonKeyMap.lookup "event" event == Just (Aeson.String "reapproval_total_changed")
+        _ -> False
+
+-- | Findings derivable from the sealed facts being submitted.
+previewFindings :: XeroTimesheetPreviewInput -> [(XeroPayAdjustmentFinding, Int)]
+previewFindings input =
+    [ (WholeDayHigherDutiesFinding, wholeDayHigherDutiesDays findingEntries)
+    , (PartTimeHoursWithoutLeaveFinding, if Seconds.toSeconds (partTimeHoursWithoutLeave findingEntries) > 0 then 1 else 0)
+    ]
+  where
+    findingEntries =
+        [ FindingEntry
+            { findingStaffId = entry.staffId
+            , findingOperationalDate = entry.operationalDate
+            , findingIsPartTime = staffBasis entry == Just Permanent
+            , findingCalculation = calculation
+            }
+        | entry <- input.previewTimesheetEntries
+        , Just calculation <- [Map.lookup (unpackId entry.id) input.previewCalculationsByEntryId]
+        ]
+    staffBasis entry = do
+        versionId <- entry.staffPayVersionId
+        version <- find ((== versionId) . unpackId . (.id)) input.previewStaffPayVersions
+        pure version.employmentBasis
 
 persistAndSubmitPreview ::
     (?modelContext :: ModelContext) =>
@@ -199,8 +239,9 @@ persistAndSubmitPreview ::
     Aeson.Value ->
     XeroTimesheetPreviewRun ->
     [XeroTimesheetReservation] ->
+    [(XeroPayAdjustmentFinding, Int)] ->
     IO (Either Text XeroTimesheetSubmissionPersistenceOutcome)
-persistAndSubmitPreview createProtocol submittedByUserId preparationRunId xeroClient accessToken connection request readiness duplicateSnapshot previewRun reservations = do
+persistAndSubmitPreview createProtocol submittedByUserId preparationRunId xeroClient accessToken connection request readiness duplicateSnapshot previewRun reservations planFindings = do
     let runTemplate =
             newRecord @XeroSubmissionRun
                 |> set #venueId (unpackId request.readinessVenueId)
@@ -226,8 +267,26 @@ persistAndSubmitPreview createProtocol submittedByUserId preparationRunId xeroCl
         else do
             reserveXeroTimesheetSubmissionRunWithProtocol createProtocol runTemplate reservations request.readinessRemoteTimesheets >>= \case
                 XeroTimesheetReservationsCreated run reservedSubmissions -> do
+                    -- ADR 0012: write v2 pay-template rates immediately
+                    -- before the timesheets that Xero prices from them.
+                    payItemRequirements <- query @XeroPayItemRequirementRecord |> filterWhere (#xeroConnectionId, unpackId connection.id) |> fetch
+                    templateOutcome <-
+                        writeEmployeePayTemplates
+                            xeroClient
+                            accessToken
+                            connection
+                            (ordinaryHoursEarningsRateId payItemRequirements)
+                            previewRun.previewRunTimesheets
                     submitted <- mapM (submitExistingSubmission createProtocol xeroClient accessToken connection) reservedSubmissions
                     completedAt <- getCurrentTime
+                    preparationRun <- fetchOneOrNothing preparationRunId
+                    reconcileXeroPayAdjustmentIncident completedAt run
+                        ( [ (TemplateWriteFailedFinding, templateOutcome.templateWritesUnconfirmed)
+                          , (TemplateRateConflictFinding, templateOutcome.templateWriteRateConflicts)
+                          , (ReapprovalTotalChangedFinding, maybe 0 (reapprovalChangeCount . (.eventsJson)) preparationRun)
+                          ]
+                            <> planFindings
+                        )
                     let finalStatus = runStatusFromSubmissions submitted
                         errorSummary = submissionErrorSummary submitted
                         hasPendingSubmission = any (xeroSubmissionIsInProgress . (.status)) submitted

@@ -66,10 +66,12 @@ tests =
                             case find (Text.isInfixOf keyPart . (.previewLineLocalBucketKey)) lines of
                                 Just line -> line
                                 Nothing   -> error ("expected Xero line containing " <> cs keyPart)
-                    (lineFor "penalty:sunday_penalty").previewLineNumberOfUnits `shouldBe` replicate 6 0 <> [8.5]
-                    (lineFor ":ordinary:").previewLineNumberOfUnits `shouldBe` replicate 6 0 <> [1.233333333333]
-                    (lineFor "penalty:late_night_after_midnight").previewLineNumberOfUnits `shouldBe` replicate 6 0 <> [2]
-                    map (.previewLineLocalBucketKey) lines `shouldSatisfy` all (not . Text.isInfixOf "penalty:missed_meal_break_addition")
+                    -- hospitality-award-v2: every paid hour is on Ordinary
+                    -- Hours, with the Sunday loading as a separate line.
+                    (lineFor "loading:sunday").previewLineNumberOfUnits `shouldBe` replicate 6 0 <> [8.5]
+                    (lineFor "general-pay-item:ordinary").previewLineNumberOfUnits `shouldBe` replicate 6 0 <> [9.733333333333]
+                    (lineFor "early-morning-addition").previewLineNumberOfUnits `shouldBe` replicate 6 0 <> [2]
+                    map (.previewLineLocalBucketKey) lines `shouldSatisfy` all (not . Text.isInfixOf "missed-meal-break")
 
             it "keeps a mid-period overnight shift in its Operational-day Xero position" $ withContext do
                 withCleanDb do
@@ -87,12 +89,14 @@ tests =
                     previewRun <- buildFixturePreview fixture
 
                     let lines = (onlyPreview previewRun).previewLines
-                        unitsAt index = sum [line.previewLineNumberOfUnits !! index | line <- lines]
+                        unitsAt index = sum [line.previewLineNumberOfUnits !! index | line <- lines, Text.isSuffixOf ":ordinary" line.previewLineLocalBucketKey]
                     payCalculation <- query @TimesheetPayCalculation |> filterWhere (#timesheetEntryId, unpackId (fromMaybe (error "expected entry") (head fixture.entries)).id) |> fetchOne
                     payCalculation.rosterWindowStart `shouldNotBe` fixture.periodStart
                     payCalculation.rosterWeekStartsOn `shouldBe` 4
                     map unitsAt [0 .. 5] `shouldBe` replicate 6 0
-                    unitsAt 6 `shouldBe` 6
+                    -- Ordinary Hours carries every paid hour once; loadings
+                    -- and additions are separate lines on the same day.
+                    unitsAt 6 `shouldBe` 4
 
             it "preserves minute-level hourly Xero quantities" $ withContext do
                 withCleanDb do
@@ -115,68 +119,23 @@ tests =
                     let line = onlyPreviewLine previewRun
                     line.previewLineNumberOfUnits `shouldBe` [0.016666666666, 0, 0, 0, 0, 0, 0]
 
-            it "uses the approval-pinned source rather than a newer overlapping rate in preview bucket keys" $ withContext do
+            it "keeps the approval-pinned rate on the general item when a newer overlapping rate appears" $ withContext do
                 withCleanDb do
                     fixture <- createPreviewFixture "weekly" [EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
-                    input <- fetchPreviewInput fixture.request fixture.connection
                     let firstEntry = fromMaybe (error "expected preview entry") (head fixture.entries)
-                    payLevelUuid <- case do
-                        staffVersionId <- firstEntry.staffPayVersionId
-                        shiftVersionId <- firstEntry.shiftTypePayVersionId
-                        staffVersion <- find (\version -> unpackId version.id == staffVersionId) input.previewStaffPayVersions
-                        shiftVersion <- find (\version -> unpackId version.id == shiftVersionId) input.previewShiftTypePayVersions
-                        shiftVersion.overrideAwardLevelId <|> staffVersion.defaultAwardLevelId of
-                            Just value -> pure value
-                            Nothing -> expectationFailure "expected one preview pay level" >> error "unreachable"
-                    staff <-
-                        case find (\candidate -> unpackId candidate.id == firstEntry.staffId) input.previewStaff of
-                            Just value -> pure value
-                            Nothing -> expectationFailure "expected preview staff" >> error "unreachable"
-                    awardLevel <-
-                        case find (\candidate -> unpackId candidate.id == payLevelUuid) input.previewAwardLevels of
-                            Just value -> pure value
-                            Nothing -> expectationFailure "expected preview award level" >> error "unreachable"
+                    staffVersion <- maybe (expectationFailure "expected staff version" >> error "unreachable") (fetch . (Id :: UUID -> Id StaffPayVersion)) firstEntry.staffPayVersionId
+                    payLevelUuid <- maybe (expectationFailure "expected pay level" >> error "unreachable") pure staffVersion.defaultAwardLevelId
                     baseRate <- query @AwardLevelBaseRate
                         |> filterWhere (#awardLevelId, payLevelUuid)
-                        |> filterWhere (#employmentBasis, staff.employmentBasis)
+                        |> filterWhere (#employmentBasis, staffVersion.employmentBasis)
                         |> fetchOne
-                    mapping <-
-                        case find (Text.isInfixOf ":ordinary:source:" . (.localBucketKey)) input.previewEarningsMappings of
-                            Just value -> pure value
-                            Nothing -> expectationFailure "expected ordinary earnings mapping" >> error "unreachable"
-                    sealedRateBoundary <- case do
-                        calculation <- (Map.lookup (unpackId firstEntry.id) input.previewCalculationsByEntryId :: Maybe WageCalculation)
-                        component <- (head calculation.earningsComponents :: Maybe EarningsComponent)
-                        component.publishedRateBoundaryDate of
-                            Just value -> pure value
-                            Nothing -> expectationFailure "expected sealed rate boundary" >> error "unreachable"
-                    let sourceIdentity =
-                            "bepis-projection:award_level_base_rates:"
-                                <> tshow (unpackId baseRate.id)
-                                <> "/source:fwc_mapd_pay_rates:"
-                                <> tshow baseRate.fwcMapdPayRateId
-                        expectedKey =
-                            "xero:pay-item:classification:"
-                                <> tshow awardLevel.classificationFixedId
-                                <> ":basis:"
-                                <> inputValue staff.employmentBasis
-                                <> ":effective:"
-                                <> tshow sealedRateBoundary
-                                <> ":ordinary:source:"
-                                <> sourceIdentity
-                                <> ":rate:"
-                                <> tshow baseRate.hourlyRate
-                        preparedInput =
-                            input
-                                { previewPayCalculationsByEntryId = fmap (withSealedRosterWeekStartsOn 1) input.previewPayCalculationsByEntryId
-                                , previewEarningsMappings = [mapping |> set #localBucketKey expectedKey]
-                                , previewPayItemRequirements = []
-                                }
+                    sealedRate <- pure baseRate.hourlyRate
                     _ <- baseRate |> set #operativeFrom (Just (fromGregorian 2026 7 1)) |> set #hourlyRate 40 |> updateRecord
 
-                    case buildXeroTimesheetPreviewRun preparedInput of
-                        Left err -> expectationFailure (cs err)
-                        Right previewRun -> (onlyPreviewLine previewRun).previewLineLocalBucketKey `shouldBe` expectedKey
+                    previewRun <- buildFixturePreview fixture
+                    let preview = onlyPreview previewRun
+                    (onlyPreviewLine previewRun).previewLineLocalBucketKey `shouldBe` "xero:general-pay-item:ordinary"
+                    map snd (templateRatesForPreview preview) `shouldBe` [sealedRate]
 
             it "late-binds components approved before Xero routing without changing sealed wage facts" $ withContext do
                 withCleanDb do
@@ -266,9 +225,11 @@ tests =
                     fixture <- createPreviewFixture "fortnightly" [EntrySpec 13 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
                     previewRun <- buildFixturePreview fixture
 
-                    let line = onlyPreviewLine previewRun
-                    length line.previewLineNumberOfUnits `shouldBe` 14
-                    line.previewLineNumberOfUnits `shouldBe` replicate 13 0 <> [4]
+                    -- The final day is a Sunday: Ordinary Hours plus the
+                    -- Sunday loading, both on the last calendar position.
+                    let lines = (onlyPreview previewRun).previewLines
+                    map (length . (.previewLineNumberOfUnits)) lines `shouldSatisfy` all (== 14)
+                    lines `shouldSatisfy` all ((== replicate 13 0 <> [4]) . (.previewLineNumberOfUnits))
 
             it "aggregates multiple entries for one employee and EarningsRateID into one line" $ withContext do
                 withCleanDb do
@@ -383,9 +344,9 @@ tests =
                     previewRun <- buildFixturePreview fixture
 
                     let lines = (onlyPreview previewRun).previewLines
-                    map (.previewLineLocalBucketKey) lines `shouldSatisfy` any (Text.isInfixOf "penalty:missed_meal_break_addition")
+                    map (.previewLineLocalBucketKey) lines `shouldSatisfy` any (Text.isInfixOf "general-pay-item:missed-meal-break:")
                     delayedLine <-
-                        case find (Text.isInfixOf "penalty:missed_meal_break_addition" . (.previewLineLocalBucketKey)) lines of
+                        case find (Text.isInfixOf "general-pay-item:missed-meal-break:" . (.previewLineLocalBucketKey)) lines of
                             Just line -> pure line
                             Nothing   -> expectationFailure "expected a missed meal break preview line" >> error "unreachable"
                     delayedLine.previewLineNumberOfUnits `shouldBe` [2, 0, 0, 0, 0, 0, 0]

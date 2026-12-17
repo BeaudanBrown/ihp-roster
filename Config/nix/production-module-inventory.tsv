@@ -454,6 +454,8 @@ Application/Xero/EmployeeId.hs	production	runtime	Main	Reachable from Main
 Application/Xero/GeneralPayItems.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Incident.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Keepalive.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/Xero/PayAdjustmentFindings.hs	production	runtime	Main	Reachable from Main
+Application/Xero/PayTemplate.hs	production	runtime	Main	Reachable from Main
 Application/Xero/PayrollSourceKey.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceCategory.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceDemand.hs	production	runtime	Main	Reachable from Main
@@ -480,6 +482,7 @@ Application/Xero/Timesheets/ReconciliationReview.hs	production	runtime	Main	Reac
 Application/Xero/Timesheets/Reservation.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/Selection.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/Submission.hs	production	runtime	Main	Reachable from Main
+Application/Xero/Timesheets/TemplateWrite.hs	production	runtime	Main	Reachable from Main
 Application/Xero/WorkflowState.hs	production	runtime	Main	Reachable from Main
 Config/Config.hs	production	runtime	Main	Reachable from Main
 Main.hs	production	runtime	Main	Reachable from Main

@@ -19,7 +19,10 @@ import Application.Helper.TimesheetReview (fetchPeriodTimesheetEntries)
 import Application.Helper.TimesheetSelection
 import Application.Helper.Xero
 import Application.Helper.XeroAdminTypes
-import Application.WageEngine (EarningsComponent (sourceCondition),
+import Application.WageEngine (AwardBreakdown (..), CalculationSource (..),
+                               WageCalculation (..),
+                               awardBreakdownForVersion)
+import Application.WageEngine (EarningsComponent (sourceCondition, calculationSource),
                                SourceCondition (ImportedFlatRateCondition),
                                WageCalculation (earningsComponents))
 import Application.WageSourceEnforcement (WageEntryFailure (..),
@@ -126,6 +129,7 @@ validateXeroTimesheetReadiness request =
             approvedEntries = approvedSubmittableEntries entries
             includedStaffIds = List.nub (map (.staffId) approvedEntries)
         wageSourceResult <- enforceFinalWageEntries approvedEntries
+        singleRateEntryIds <- fetchSingleRateAwardEntryIds approvedEntries
         fetchXeroLocalEarningsBucketsForEntries request.readinessVenueId approvedEntries >>= \case
             Left appError -> pure (Left appError)
             Right bucketOutcome -> do
@@ -153,6 +157,7 @@ validateXeroTimesheetReadiness request =
                             , calendarBlockers request maybeCalendar maybePayRun
                             , entryBlockers entries
                             , xeroWageFailureBlockers wageSourceResult
+                            , singleRateAwardBlockers singleRateEntryIds
                             , publicationBucketBlockers bucketProblems
                             , earningsMappingBlockers bucketEntryIdsByKey buckets earningsMappings payItemRequirements
                             , payItemRequirementBlockers bucketEntryIdsByKey earningsMappings payItemRequirements maybeAccountCodeSelection
@@ -340,6 +345,30 @@ xeroEmployeePayrollCalendarId employee =
     where
         parser = AesonTypes.withObject "Xero employee" \object ->
             (object AesonTypes..:? "PayrollCalendarID") <|> (object AesonTypes..:? "payrollCalendarID") <|> (object AesonTypes..:? "payrollCalendarId")
+
+-- | Award entries sealed as @hospitality-award-v1@ route to dated items that
+-- accrue no leave. Preparation re-approves them as v2 through the audited
+-- approval-repair path; mixed-version submissions are unsupported.
+fetchSingleRateAwardEntryIds :: (?modelContext :: ModelContext) => [TimesheetEntry] -> IO [UUID]
+fetchSingleRateAwardEntryIds [] = pure []
+fetchSingleRateAwardEntryIds entries = do
+    loaded <- loadApprovedTimesheetPayCalculations entries
+    pure
+        [ unpackId entry.id
+        | entry <- entries
+        , Just (Right (Just calculation)) <- [Map.lookup (unpackId entry.id) loaded]
+        , awardBreakdownForVersion calculation.calculationVersion == Just SingleRateBreakdown
+        , any ((== HospitalityAward) . (.calculationSource)) calculation.earningsComponents
+        ]
+
+singleRateAwardBlockers :: [UUID] -> [XeroReadinessBlocker]
+singleRateAwardBlockers entryIds =
+    [ (blockerWith "award_breakdown_outdated" "This approved timesheet uses the previous pay breakdown and must be re-approved before Xero submission.")
+        { xeroBlockerTimesheetEntryId = Just entryId
+        , xeroBlockerActionHint = Just "Preparation re-approves it automatically; if this remains, correct and reapprove the timesheet."
+        }
+    | entryId <- entryIds
+    ]
 
 fetchPreviousConnectionImportedEntryIds ::
     (?modelContext :: ModelContext) =>

@@ -77,7 +77,7 @@ tests =
             sum (map (.payrollFactPaidHours) firstEntryFacts) `shouldBe` 2
             sum (map (.payrollFactWageCents) firstEntryFacts) `shouldBe` 6000
             map (.payrollFactCalculationVersion) firstEntryFacts
-                `shouldSatisfy` all (== "hospitality-award-v1")
+                `shouldSatisfy` all (== "hospitality-award-v2")
             forM_ (hourlyReportHours factModel.payrollFactModelWindow) \hour -> do
                 let factHours entryId shiftTypeId =
                         sum

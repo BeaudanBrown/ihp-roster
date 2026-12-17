@@ -56,6 +56,8 @@ successfulXeroClient tokenResponse tenants =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Right [])
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Right [])
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Right [])
+        , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
+        , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }
 
 referenceSyncXeroClientForFixture :: (?modelContext :: ModelContext) => XeroTokenResponse -> XeroConnection -> IO XeroClient
@@ -154,6 +156,8 @@ referenceSyncXeroClient tokenResponse employees earningsRates payrollCalendars =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Right [])
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Right [])
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Right [])
+        , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
+        , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }
 
 accountRefsFromEarningsRates :: [XeroEarningsRateRef] -> [XeroAccountRef]
@@ -255,6 +259,8 @@ failingRefreshXeroClient message =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Left (XeroHttpError message))
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Left (XeroHttpError message))
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Left (XeroHttpError message))
+        , fetchEmployeePayTemplate = \_ _ _ -> pure (Left (XeroHttpError message))
+        , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Left (XeroHttpError message))
         }
 
 createTestXeroOauthState ::
