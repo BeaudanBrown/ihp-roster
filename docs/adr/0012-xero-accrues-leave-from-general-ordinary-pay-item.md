@@ -35,6 +35,9 @@ Bepis maintains a fixed set of undated general Xero earnings rates that carry no
 rate. Per-employee rates live on each employee's Xero pay template. At
 submission Bepis sets the Ordinary Earnings Rate to the general ordinary item and
 writes the template rates the period needs, without removing other lines.
+Xero replaces each pay-template section that is sent, so each write sends the
+employee's complete earnings section as read back from Xero, with Bepis's lines
+changed or appended, and omits the other sections.
 Employees paid by imported Xero pay items are not modified.
 
 Weekly pay runs aligned to the roster week are assumed, and ADR 0008's weekly

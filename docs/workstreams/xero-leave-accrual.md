@@ -127,16 +127,25 @@ deduction, 1 super, 1 reimbursement and 2 leave lines, and 2 leave balances.
 - Writing back the complete original template did not compare exactly equal.
   That probe version could not tell lost lines apart from field normalisation.
 
+A second run on the same employee (probe at `4367253c`) sent the complete
+earnings section exactly as read, with one line's rate changed to
+`ENTEREARNINGSRATE`. The result was exact: every other earnings line kept every
+field, the target line had the requested rate, and the other sections, the
+Ordinary Earnings Rate and leave balance types were unchanged. The
+full-template restore was also exact. That comparison treats letter case in
+strings, and numbers sent back as strings, as equal. So the first run's
+mismatch was field normalisation, not lost lines.
+
 Xero therefore replaces each `PayTemplate` section that is sent and keeps the
-sections that are omitted. Template writes must send the complete earnings
-section read back from Xero. Still required: a
-[probe](../runbooks/xero-pay-template-probe.md) run of a complete-section write
-confirming every existing earnings line is kept.
+sections that are omitted. A template write reads the employee, then sends the
+complete `EarningsLines` section as read back from Xero. It changes or appends
+only the lines Bepis manages, and omits every other section. The
+Ordinary Earnings Rate may be sent in the same request or separately.
 
 ## Sequencing Constraints
 
-- The partial-template merge evidence must be established before
-  template-write code ships.
+- Template writes send the complete earnings section; this was proven on
+  staging on 2026-12-17.
 - The sealed `v2` breakdown precedes item creation and template writes, which
   consume it.
 - The reconnect migration and `v1` re-approval ship in the same release as the
