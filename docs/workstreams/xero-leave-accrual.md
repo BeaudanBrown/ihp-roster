@@ -115,7 +115,9 @@ Established manually in the Xero AU Demo Company (UI, weekly calendar,
 
 Still required, through the API on staging: `POST /Employees` with a partial
 `PayTemplate` merges lines rather than replacing the template. Template writes
-depend on this.
+depend on this. Run the
+[pay-template merge probe](../runbooks/xero-pay-template-probe.md) and record
+its verdicts here.
 
 ## Sequencing Constraints
 

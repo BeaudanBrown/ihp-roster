@@ -17,7 +17,7 @@
       "classification": "official_upstream",
       "source_url": "https://raw.githubusercontent.com/XeroAPI/Xero-OpenAPI/448060d7829cae23166a2e443be48c2f2422280f/xero-payroll-au.yaml",
       "sha256": "a8cfa1754ad74bc451f588b5847fd043e21416b215545be21de666ac5d9b4bc7",
-      "required_paths": ["/Employees", "/PayItems", "/PayrollCalendars", "/Timesheets", "/Timesheets/{TimesheetID}"]
+      "required_paths": ["/Employees", "/Employees/{EmployeeID}", "/PayItems", "/PayrollCalendars", "/Timesheets", "/Timesheets/{TimesheetID}"]
     },
     {
       "path": "xero-payroll-au-v2.yaml",
@@ -33,7 +33,7 @@
       "classification": "official_upstream",
       "source_url": "https://raw.githubusercontent.com/XeroAPI/Xero-OpenAPI/448060d7829cae23166a2e443be48c2f2422280f/xero_accounting.yaml",
       "sha256": "0458b4ef9ed72d53fdab89a6c31422b155516115cfa8146ac451f51d778f4582",
-      "required_paths": ["/Accounts"]
+      "required_paths": ["/Accounts", "/Organisation"]
     }
   ],
   "local_supplements": [

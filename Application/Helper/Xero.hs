@@ -111,7 +111,7 @@ import Text.Read (readMaybe)
 requiredXeroScopes :: [Text]
 requiredXeroScopes =
     [ "offline_access"
-    , "payroll.employees.read"
+    , "payroll.employees"
     , "payroll.payruns.read"
     , "payroll.settings"
     , "payroll.timesheets"

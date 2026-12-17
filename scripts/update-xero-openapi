@@ -126,7 +126,7 @@ cat > "$STAGING_DIR/manifest.json" <<EOF
       "classification": "official_upstream",
       "source_url": "$RAW_BASE/$COMMIT/xero-payroll-au.yaml",
       "sha256": "$PAYROLL_SHA",
-      "required_paths": ["/Employees", "/PayItems", "/PayrollCalendars", "/Timesheets", "/Timesheets/{TimesheetID}"]
+      "required_paths": ["/Employees", "/Employees/{EmployeeID}", "/PayItems", "/PayrollCalendars", "/Timesheets", "/Timesheets/{TimesheetID}"]
     },
     {
       "path": "xero-payroll-au-v2.yaml",
@@ -142,7 +142,7 @@ cat > "$STAGING_DIR/manifest.json" <<EOF
       "classification": "official_upstream",
       "source_url": "$RAW_BASE/$COMMIT/xero_accounting.yaml",
       "sha256": "$ACCOUNTING_SHA",
-      "required_paths": ["/Accounts"]
+      "required_paths": ["/Accounts", "/Organisation"]
     }
   ],
   "local_supplements": [

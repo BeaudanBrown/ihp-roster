@@ -4,6 +4,7 @@ import Application.Helper.Xero
 import qualified Application.Script.XeroPayItemProbe as XeroPayItemProbe
 import Control.Monad (void)
 import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMapLookup
 import qualified Data.ByteString.Base64 as Base64
 import qualified Data.ByteString.Lazy as LByteString
 import Data.Either (isLeft, isRight)
@@ -95,6 +96,79 @@ tests =
             let validProbe = missingConnection { XeroPayItemProbe.optionConnectionId = Just "connection-id" }
             XeroPayItemProbe.validateEarningsRatesV2ProbeOptions validProbe `shouldBe` Right ()
             XeroPayItemProbe.parseOptions validProbe ["--confirm-post"] `shouldSatisfy` isLeft
+
+        it "keeps the pay-template write probe gated, documented and structural" do
+            let employeeId = "33333333-3333-4333-8333-333333333333"
+                rateId = "55555555-5555-4555-8555-555555555555"
+                otherRateId = "66666666-6666-4666-8666-666666666666"
+                parsed = XeroPayItemProbe.parseOptions XeroPayItemProbe.defaultProbeOptions
+            parsed ["--probe-pay-template=partial-earnings-line", "--connection-id=c", "--employee-id=" <> employeeId, "--earnings-rate-id=" <> rateId, "--rate=28.50"]
+                `shouldSatisfy` either (const False) (isRight . XeroPayItemProbe.validateProbeOptions)
+            parsed ["--probe-pay-template=everything"] `shouldSatisfy` isLeft
+            parsed ["--rate=-1"] `shouldSatisfy` isLeft
+            let missingRate = either (error . show) id (parsed ["--probe-pay-template=full-template-round-trip", "--connection-id=c", "--employee-id=" <> employeeId, "--earnings-rate-id=" <> rateId])
+            XeroPayItemProbe.validateProbeOptions missingRate `shouldSatisfy` isLeft
+            let noop = either (error . show) id (parsed ["--probe-pay-template=ordinary-rate-noop", "--connection-id=c", "--employee-id=" <> employeeId])
+            XeroPayItemProbe.validateProbeOptions noop `shouldBe` Right ()
+            XeroPayItemProbe.validateProbeOptions noop { XeroPayItemProbe.optionProbeEarningsRatesV2 = True } `shouldSatisfy` isLeft
+            XeroPayItemProbe.connectionGrantsScope "payroll.employees" "offline_access payroll.employees.read" `shouldBe` False
+            XeroPayItemProbe.connectionGrantsScope "payroll.employees" requiredXeroScopesText `shouldBe` True
+
+            XeroMock.assertSpecOperation payrollSpec "/Employees/{EmployeeID}" "get"
+            XeroMock.assertSpecOperation payrollSpec "/Employees/{EmployeeID}" "post"
+            XeroMock.assertSpecOperation accountingSpec "/Organisation" "get"
+            let target = XeroPayItemProbe.PayTemplateTarget rateId 28.5
+                payTemplateRef = Aeson.object ["$ref" Aeson..= ("#/components/schemas/PayTemplate" :: Text)]
+                payTemplateOf = \case
+                    Aeson.Object body | Just template <- KeyMapLookup.lookup "PayTemplate" body -> template
+                    _ -> Aeson.Null
+            XeroMock.assertJsonMatchesSchema payrollSpec payTemplateRef (payTemplateOf (XeroPayItemProbe.partialEarningsLineBody target))
+            let writeRequest = XeroPayItemProbe.employeeWriteRequest "access-token" "tenant-id" "idem-probe" employeeId (XeroPayItemProbe.partialEarningsLineBody target)
+            assertWriteRequest writeRequest ("/Employees/" <> employeeId) "idem-probe"
+            XeroMock.jsonBody writeRequest `shouldSatisfy` XeroMock.isJsonArray
+            (XeroPayItemProbe.organisationReadRequest "access-token" "tenant-id").xeroRequestUrl `shouldBe` "https://api.xero.com/api.xro/2.0/Organisation"
+
+            let organisation isDemo = Aeson.encode (Aeson.object ["Organisations" Aeson..= [Aeson.object ["Name" Aeson..= ("Demo Company (AU)" :: Text), "IsDemoCompany" Aeson..= isDemo]]])
+            XeroPayItemProbe.organisationIsDemoCompany (organisation True) `shouldBe` Right True
+            XeroPayItemProbe.organisationIsDemoCompany (organisation False) `shouldBe` Right False
+            XeroPayItemProbe.organisationIsDemoCompany "{}" `shouldSatisfy` isLeft
+
+            let earningsLine rate calculation = Aeson.object ["EarningsRateID" Aeson..= rate, "CalculationType" Aeson..= (calculation :: Text), "RatePerUnit" Aeson..= (27.08 :: Double)]
+                superLine = Aeson.object ["ContributionType" Aeson..= ("SGC" :: Text), "CalculationType" Aeson..= ("STATUTORY" :: Text)]
+                leaveLine = Aeson.object ["LeaveTypeID" Aeson..= otherRateId, "CalculationType" Aeson..= ("BASEDONORDINARYEARNINGS" :: Text)]
+                employee earnings supers leaves = Aeson.encode (Aeson.object
+                    [ "Employees" Aeson..=
+                        [ Aeson.object
+                            [ "FirstName" Aeson..= ("Private" :: Text)
+                            , "OrdinaryEarningsRateID" Aeson..= rateId
+                            , "PayTemplate" Aeson..= Aeson.object ["EarningsLines" Aeson..= earnings, "SuperLines" Aeson..= supers, "LeaveLines" Aeson..= leaves]
+                            , "LeaveBalances" Aeson..= [Aeson.object ["LeaveTypeID" Aeson..= otherRateId, "NumberOfUnits" Aeson..= (12.5 :: Double)]]
+                            ]
+                        ]
+                    ])
+                snapshot = either (error . cs) id . XeroPayItemProbe.employeeSnapshotFromResponse
+                before = snapshot (employee [earningsLine rateId "USEEARNINGSRATE", earningsLine otherRateId "USEEARNINGSRATE"] [superLine] [leaveLine])
+                targetApplied = Aeson.object ["EarningsRateID" Aeson..= rateId, "CalculationType" Aeson..= ("ENTEREARNINGSRATE" :: Text), "RatePerUnit" Aeson..= (28.5 :: Double)]
+                merged = snapshot (employee [targetApplied, earningsLine otherRateId "USEEARNINGSRATE"] [superLine] [leaveLine])
+                replaced = snapshot (employee [targetApplied] ([] :: [Aeson.Value]) ([] :: [Aeson.Value]))
+                compareWrite = XeroPayItemProbe.comparePayTemplateSnapshots XeroPayItemProbe.PartialEarningsLinePhase (Just target) before
+                compareNoop = XeroPayItemProbe.comparePayTemplateSnapshots XeroPayItemProbe.OrdinaryRateNoopPhase Nothing before
+            (compareWrite merged).comparisonVerdict `shouldBe` XeroPayItemProbe.WritePreservedOtherLines
+            (compareWrite replaced).comparisonVerdict `shouldBe` XeroPayItemProbe.WriteRemovedOrChangedOtherLines
+            (compareWrite before).comparisonVerdict `shouldBe` XeroPayItemProbe.WriteTargetNotApplied
+            (compareNoop before).comparisonVerdict `shouldBe` XeroPayItemProbe.NoopPreserved
+            (compareNoop replaced).comparisonVerdict `shouldBe` XeroPayItemProbe.NoopChanged
+
+            let rendered = Text.unlines (XeroPayItemProbe.renderSnapshotCounts "Before" before : XeroPayItemProbe.renderComparison (compareWrite merged))
+            forM_ [rateId, otherRateId, "Private", "27.08", "28.5"] \private ->
+                rendered `shouldNotSatisfy` Text.isInfixOf private
+
+            let roundTrip = XeroPayItemProbe.payTemplateWriteBody XeroPayItemProbe.FullTemplateRoundTripPhase (Just target) before
+            fmap payTemplateOf roundTrip `shouldSatisfy` either (const False) (\template -> template /= Aeson.Null)
+            XeroPayItemProbe.payTemplateWriteBody XeroPayItemProbe.FullTemplateRoundTripPhase (Just target { XeroPayItemProbe.targetEarningsRateId = employeeId }) before
+                `shouldSatisfy` isLeft
+            XeroPayItemProbe.payTemplateWriteBody XeroPayItemProbe.OrdinaryRateNoopPhase Nothing before
+                `shouldBe` Right (Aeson.object ["OrdinaryEarningsRateID" Aeson..= rateId])
 
         it "constructs Identity token exchange and refresh requests from the vendored token URL" do
             XeroMock.assertSpecContains identitySpec "tokenUrl: https://identity.xero.com/connect/token"
