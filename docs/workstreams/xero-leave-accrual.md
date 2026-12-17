@@ -50,8 +50,11 @@ organisation (about 38):
 - the two fixed additions;
 - Public Holiday Minimum Top-up.
 
-The items are created automatically on reference sync and whenever one is found
-missing, matched by exact name, with no owner approval.
+Each item is named `<label> - Bepis` and matched by exact name. Preparation
+creates the items an approved period uses through the managed pay-item path,
+with no per-item approval. It uses the venue's saved pay-item account; the
+existing account modal appears only when no account has been saved (owner
+decision, 2026-12-17). That one-time prompt is the only venue-user step.
 
 For each selected Award-paid employee, submission:
 
@@ -64,7 +67,9 @@ For each selected Award-paid employee, submission:
 6. then writes the timesheet.
 
 Template lines are never removed. A line's rate is rewritten whenever the line
-is used. Employees paid by imported Xero pay items are not modified.
+is used. Employees paid by imported Xero pay items are not modified. The write
+sends the complete `EarningsLines` section and the Ordinary Earnings Rate only;
+other sections are omitted so Xero keeps them.
 
 ## Never Block; Alert Super Admins
 
@@ -75,7 +80,8 @@ payroll content. The details are visible only on the super-admin support page.
 Findings:
 
 - one item needs two rates for an employee in one period. The template keeps the
-  rate covering the most hours, and the finding states the dollar adjustment;
+  rate covering the most hours (ties take the higher rate). The incident
+  carries the count; the dollar adjustment is computed but not emailed;
 - Award cl 22.1: two or more higher-duties hours on an Operational day plus
   other lower-level hours that day. The Food and beverage attendant grade 2–3
   exception cannot be distinguished;
@@ -96,6 +102,34 @@ Findings:
 - There is no feature switch. Validate on staging against the Xero AU Demo
   Company with fake data, then release to all venues at once.
 - The pre-release leave backlog is corrected manually outside this work.
+
+## Implementation Status
+
+Implemented on `t3/xero-leave-sync-research` (not yet on `staging`):
+
+- v2 breakdown, sealed at approval; backfill keeps v1.
+- general item catalogue, creation and one-time account prompt;
+- employee read, complete earnings-section write and confirmation before each
+  timesheet;
+- preparation re-approval of selected v1 Award entries, with a finding when a
+  total changes beyond five cents;
+- `xero_pay_adjustment` incident with all five findings;
+- migration `1797513600` for connections lacking `payroll.employees`.
+
+Remaining before release: staging validation against the AU Demo Company.
+
+### Staging Test Checklist
+
+1. Reconnect the demo venue's Xero connection (the migration marks it).
+2. Approve part-time weekday, Saturday, Sunday, public-holiday (with a short
+   shift for the top-up), higher-duties and evening shifts.
+3. Run preparation on a draft pay run. With no saved account, the account
+   modal appears once; otherwise it does not.
+4. In Xero, check the general items exist, each employee's Ordinary Earnings
+   Rate is Ordinary Hours, template rates match Bepis, and other lines remain.
+5. Check the draft payslip totals match Bepis and leave accrues only on
+   Ordinary Hours.
+6. Check Support shows the expected `xero_pay_adjustment` incident.
 
 ## Provider Evidence
 

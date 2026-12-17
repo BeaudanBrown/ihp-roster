@@ -182,6 +182,24 @@ issue and, when cross-system design remains unresolved, a new workstream.
   source identity and rate remain unchanged in the resulting key.
   `Application.Xero.PayrollSourceKey` owns that exact source/rate suffix.
 - Xero remains payroll, tax, and STP authority. Bepis does not calculate tax.
+- Leave accrual (ADR 0012): `hospitality-award-v2` components route to a fixed
+  catalogue of undated, rate-less general earnings rates
+  (`Application.Xero.GeneralPayItems`), created through the managed pay-item
+  path only when a sealed bucket uses one and matched by exact name. The owner
+  chooses a pay-item account only when none is saved. Before the timesheet
+  writes, submission reads each employee (Payroll AU v1), sets the Ordinary
+  Earnings Rate to Ordinary Hours, and posts the employee's complete
+  `EarningsLines` section as read back, changing or appending only general-item
+  lines with `ENTEREARNINGSRATE` rates; other sections are omitted so Xero keeps
+  them, and lines are never removed. One rate per item per employee per run:
+  the rate covering the most units wins. The write is confirmed by reading the
+  employee again. Nothing blocks venue users; unconfirmed writes, rate
+  conflicts, cl 22.1 whole-day higher-duties days, re-approvals that changed a
+  total beyond rounding, and part-time hours without leave become one
+  `xero_pay_adjustment` warning incident per submission run, with counts only.
+  Preparation re-approves selected `hospitality-award-v1` Award entries through
+  the audited approval-repair path; mixed-version submissions are unsupported.
+  Connections need `payroll.employees`.
 - Venue-scoped Xero operational incidents use three exact terminal triggers:
   persisted `reauthorization_required`; the reference-sync retry policy's terminal
   or exhausted branch; and a persisted per-operation timesheet submission in

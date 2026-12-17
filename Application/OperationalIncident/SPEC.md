@@ -36,6 +36,7 @@ SMTP acceptance can still duplicate inbox receipt.
 | `xero_connection` | venue / connection | reauthorization required |
 | `xero_reference_sync` | venue / exhausted sync operation | newly affected reference category set |
 | `xero_submission` | venue / submission run | failed then uncertain-provider state |
+| `xero_pay_adjustment` | venue / submission run | single warning; finding codes and counts only, opened once and never resolved automatically |
 | `host_worker` | host / worker identity | heartbeat loss then overdue runnable work |
 | `host_schedule` | host / schedule identity | missed grace then additional critical dependency |
 | `backup` | host / repository | execution failure or overdue successful snapshot |

@@ -1,8 +1,12 @@
 # Leave Accrual
 
-Part-time leave accrual for timesheets submitted to Xero. Today this is a
-read-only diagnostic; the pure calculation is shaped so newly submitted
-timesheets can reuse it without a second implementation.
+Part-time leave accrual for timesheets submitted to Xero. This is a manually
+run, read-only diagnostic. Xero is the accrual authority: from
+`hospitality-award-v2` onward Bepis publishes every Award hour on Ordinary
+Hours, the employee's Ordinary Earnings Rate, so Xero accrues leave itself
+([ADR 0012](../../docs/adr/0012-xero-accrues-leave-from-general-ordinary-pay-item.md)).
+The diagnostic remains for the pre-release backlog and for auditing Xero's
+accrual against Bepis hours.
 
 ## Start Here
 

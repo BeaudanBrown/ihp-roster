@@ -159,9 +159,20 @@ and a break contained in that shift. It subtracts the recorded unpaid break exac
 once before constructing paid segments. The input remains generic; there is no
 quarter-hour invariant.
 
-Each result carries `hospitality-award-v1`, separate `PaidTimeSegment` and
+Each result carries its calculation version, separate `PaidTimeSegment` and
 `EarningsComponent` lists, exact rational quantities/amounts, source condition, and
-`HospitalityAward` or `ExternalImportedPayItem` calculation source. Shift imported
+`HospitalityAward` or `ExternalImportedPayItem` calculation source.
+
+`calculationAwardBreakdown` selects the component shape (ADR 0012). Approval and
+draft evaluation use `hospitality-award-v2`: every Award base component is
+Ordinary at the employee's own level and basis, followed in the same paid-time
+segment by non-negative own-level loading and higher-duties differences that
+subtract published dollar rates. A lower shift level pays the own level (cl
+22.3); part-time public-holiday minimum top-ups use a separate full-rate
+condition; missed-meal-break additions name the paid level. Paid-time segments
+keep their Award condition, and v2 totals equal v1 exactly. Historical backfill
+reconstructs `hospitality-award-v1`, whose one full-rate component per paid
+segment remains readable everywhere. Shift imported
 items override staff items and bypass Award conditions and Award-rate-book
 availability.
 
