@@ -41,27 +41,38 @@ One command:
 - Output contains no names, identifiers or amounts. Xero validation messages
   appear only after the demo check has passed.
 
-## Operator Steps
+## Operator Steps (Staging)
 
-1. Deploy to staging. In Bepis, connect or reconnect the Xero AU Demo Company
-   so `payroll.employees` is granted.
-2. Open that venue's Xero page, so the stored access token is fresh. A token
+The probe is packaged as `XeroPayItemProbe` (`/bin/XeroPayItemProbe`). On
+rozzy it runs only through the `rozzy-staging-xero-pay-template-probe` one-shot
+service in `bepis-dotfiles`. That service uses the staging user, the
+`rozzy_staging` database and the staging Xero secrets, and it sets
+`XERO_ALLOW_LIVE_WRITE_PROBE=pay-template`. It has no timer and runs only when
+started.
+
+1. Bump the staging app pin in `bepis-dotfiles` to a commit containing the
+   probe, then switch rozzy.
+2. In staging Bepis, connect or reconnect the Xero AU Demo Company, so
+   `payroll.employees` is granted.
+3. Open that venue's Xero page, so the stored access token is fresh. A token
    lasts 30 minutes.
-3. Make sure at least one demo employee's pay template has a rate-per-unit
+4. Make sure at least one demo employee's pay template has a rate-per-unit
    earnings line and one other line, such as super, a deduction, leave, or a
    second earnings line. Xero's default AU demo employees normally qualify; if
    none does, the probe says what to add.
-4. Run:
+5. Run and read the result:
 
    ```bash
-   XERO_ALLOW_LIVE_WRITE_PROBE=pay-template \
-     bash ./bin/in-env xero-pay-item-probe app --probe-pay-template=auto
+   sudo systemctl start rozzy-staging-xero-pay-template-probe
+   journalctl -u rozzy-staging-xero-pay-template-probe -n 60 --no-pager
    ```
 
-   Pass `--connection-id=<uuid>` only if several demo connections exist, and
-   `--employee-id=<uuid>` to force a specific employee.
+6. Paste the summary block into the workstream's Provider Evidence section.
 
-5. Paste the summary block into the workstream's Provider Evidence section.
+From a development checkout against a local database, the same probe runs as
+`XERO_ALLOW_LIVE_WRITE_PROBE=pay-template bash ./bin/in-env xero-pay-item-probe app --probe-pay-template=auto`.
+Only when several demo connections exist, pass `--connection-id=<uuid>`. Pass
+`--employee-id=<uuid>` to force a specific employee.
 
 ## Reading The Conclusion
 

@@ -410,7 +410,7 @@ Application/Script/SeedPayrollFixture.hs	development	development-fixture	-	Manua
 Application/Script/SeedProfile.hs	development	performance-fixture	-	Synthetic profiling dataset generator; runnable from the development shell
 Application/Script/SyncFwcMapd.hs	development	operator-development-tool	-	Interactive source sync tool with no NixOS or deployment consumer; runnable from the development shell
 Application/Script/XeroKeepaliveSweep.hs	production	operational-script-closure	Application.Script.XeroKeepaliveSweep	Reachable from Application.Script.XeroKeepaliveSweep
-Application/Script/XeroPayItemProbe.hs	development	integration-probe	-	Guarded Xero diagnostic probe only; runnable from the development shell
+Application/Script/XeroPayItemProbe.hs	production	operational-script-closure	Application.Script.XeroPayItemProbe	Reachable from Application.Script.XeroPayItemProbe
 Application/Staff/Mutations.hs	production	runtime	Main	Reachable from Main
 Application/StaffDefaults.hs	production	runtime	Main	Reachable from Main
 Application/StaffDocuments/Rsa.hs	production	runtime	Main	Reachable from Main

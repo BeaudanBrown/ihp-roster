@@ -16,4 +16,4 @@ SeedPayrollFixture	development	development-fixture	Application/Script/SeedPayrol
 SeedProfile	development	performance-fixture	Config/nix/scripts/db/seed-profile	Synthetic profiling dataset generator; runnable from the development shell
 SyncFwcMapd	development	operator-development-tool	Config/nix/scripts/xero/sync-fwc-mapd	Interactive source sync tool with no NixOS or deployment consumer; runnable from the development shell
 XeroKeepaliveSweep	production	recurring-service	Config/nix/modules/ihp-roster.nix	Required by the deployed Xero keepalive timer
-XeroPayItemProbe	development	integration-probe	Config/nix/scripts/xero/pay-item-probe	Guarded Xero diagnostic probe only; runnable from the development shell
+XeroPayItemProbe	production	integration-probe	docs/runbooks/xero-pay-template-probe.md	Demo-gated Xero probe run on staging through a one-shot host service with staging database and secrets

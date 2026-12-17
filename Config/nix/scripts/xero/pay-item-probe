@@ -10,7 +10,7 @@ case "$DB_NAME" in
         ;;
     *)
         echo "Unsupported database target: $DB_NAME" >&2
-        echo "Usage: xero-pay-item-probe [app|app_test] --connection-id=<uuid> ..." >&2
+        echo "Usage: xero-pay-item-probe [app|app_test] --help" >&2
         exit 1
         ;;
 esac
