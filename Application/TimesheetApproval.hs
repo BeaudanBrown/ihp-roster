@@ -164,7 +164,9 @@ runApprovalEngineInCurrentTransaction actorUserId mode enrichAuditPayload auditS
                 Right calculation -> do
                     complete <- case mode of
                         InitialApproval -> pure True
-                        RefreshProblemApproval _ -> replacementXeroMappingComplete calculation.id
+                        RefreshProblemApproval _ ->
+                            (||) <$> breakdownUpgradeReplacement lockedEntry.activePayCalculationId calculation.id
+                                 <*> replacementXeroMappingComplete calculation.id
                     if not complete
                         then pure (Left ApprovalStillBlocked)
                         else do
@@ -256,6 +258,23 @@ replacementXeroMappingComplete calculationId = do
     componentComplete component =
         component.exactAmount <= 0
             || (isJust component.xeroLocalBucketKey && isJust component.xeroEarningsRateId)
+
+-- | ADR 0012: a v1 ledger is re-approved as hospitality-award-v2 even before
+-- its general Xero items exist; preparation creates them afterwards and
+-- late-binds by fixed key. Requiring sealed routing would trap every v1
+-- entry. Only this one-way upgrade is exempt, so a v2 entry is never
+-- re-approved repeatedly while its items are missing.
+breakdownUpgradeReplacement :: (?modelContext :: ModelContext) => Maybe (Id TimesheetPayCalculation) -> Id TimesheetPayCalculation -> IO Bool
+breakdownUpgradeReplacement priorId replacementId = case priorId of
+    Nothing -> pure False
+    Just prior -> do
+        priorCalculation <- fetch prior
+        replacement <- fetch replacementId
+        pure
+            ( priorCalculation.calculationVersion == "hospitality-award-v1"
+                && priorCalculation.calculationSource == "hospitality_award"
+                && replacement.calculationVersion == "hospitality-award-v2"
+            )
 
 isLockTimeout :: HasqlSessionError -> Bool
 isLockTimeout (HasqlSessionError sessionError) = case sessionError of

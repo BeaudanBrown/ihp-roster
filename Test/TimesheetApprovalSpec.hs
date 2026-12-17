@@ -3,14 +3,19 @@ module Test.TimesheetApprovalSpec where
 import Application.Error.Types (appErrorCode)
 import Application.Helper.Audit.Vocabulary (AuditEventType (TimesheetApprovedAudit),
                                             auditEventTypeText)
+import Application.Fixture.PayrollFixtures (approveEntryWithVersions)
+import Application.Helper.Pay (ensurePayVersionsForTimesheetApproval,
+                               lockPayVersionsForApproval)
+import Application.Helper.TimesheetPayLedger (backfillApprovedTimesheetPayCalculations)
 import Application.TimesheetApproval
+import Application.VenueTime.Model (decodeTimesheetTiming)
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar)
 import Control.Monad (void)
 import Control.Concurrent.Async (concurrently, wait, withAsync)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
+import Data.Time.Calendar (addDays, fromGregorian)
 import Data.Time.Clock (addUTCTime)
 import Generated.Types
 import IHP.ControllerPrelude
@@ -58,22 +63,35 @@ tests = aroundAll withDatabaseTestContext $ describe "Timesheet approval engine"
             query @TimesheetPayCalculation |> filterWhere (#timesheetEntryId, unpackId entry.id) |> fetchCount >>= (`shouldBe` 2)
             query @AuditEvent |> fetchCount >>= (`shouldBe` auditCountAfterRefresh)
 
-    it "rolls back every replacement row when current Xero mapping is incomplete" $ withContext do
+    it "re-approves as hospitality-award-v2 before its general Xero items exist" $ withContext do
         withCleanDb do
+            -- ADR 0012: preparation creates the general items only after the
+            -- refresh seals v2, then late-binds them by fixed key. Requiring
+            -- sealed Xero routing here would trap every v1 entry.
             fixture <- Readiness.createReadinessFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
-            entry <- fetchFixtureEntry fixture
+            fixtureEntry <- fetchFixtureEntry fixture
+            now <- getCurrentTime
+            draft <- createTimesheetEntryRecord fixture.venue fixture.staff (addDays 1 (fromGregorian 2026 4 27))
+                >>= updateRecord . set #shiftTypeId fixtureEntry.shiftTypeId
+            timing <- either (\reason -> expectationFailure (cs (tshow reason)) >> fail "invalid test timing") pure (decodeTimesheetTiming draft)
+            (staffVersion, shiftVersion) <- ensurePayVersionsForTimesheetApproval fixture.owner.id timing draft
+            lockPayVersionsForApproval fixture.owner.id now staffVersion shiftVersion
+            _ <- withLegacyPayBackfillFixture do
+                draft |> approveEntryWithVersions staffVersion shiftVersion fixture.owner now |> updateRecord
+            Right 1 <- backfillApprovedTimesheetPayCalculations
+            entry <- fetch draft.id
+            legacy <- maybe (expectationFailure "expected backfilled calculation" >> fail "missing") fetch entry.activePayCalculationId
+            legacy.calculationVersion `shouldBe` "hospitality-award-v1"
             expected <- expectedIdentity entry
-            calculationCount <- query @TimesheetPayCalculation |> fetchCount
-            auditCount <- query @AuditEvent |> fetchCount
 
             result <- refreshProblemApproval fixture.owner.id fixture.venue.id entry.id expected
 
-            result `shouldSatisfy` either ((== "application.timesheet-approval.error.timesheet-approval/approval-still-blocked") . appErrorCode) (const False)
-            reloaded <- fetch entry.id
-            reloaded.activePayCalculationId `shouldBe` entry.activePayCalculationId
-            reloaded.approvedAt `shouldBe` entry.approvedAt
-            query @TimesheetPayCalculation |> fetchCount >>= (`shouldBe` calculationCount)
-            query @AuditEvent |> fetchCount >>= (`shouldBe` auditCount)
+            refreshed <- either (\appError -> expectationFailure (Text.unpack (tshow appError)) >> fail "approval refresh failed") (pure . (.approvalEngineEntry)) result
+            newCalculationId <- maybe (expectationFailure "expected replacement calculation" >> fail "missing replacement") pure refreshed.activePayCalculationId
+            replacement <- fetch newCalculationId
+            replacement.calculationVersion `shouldBe` "hospitality-award-v2"
+            components <- query @TimesheetPayEarningsComponent |> filterWhere (#timesheetPayCalculationId, unpackId newCalculationId) |> fetch
+            components `shouldSatisfy` all (isNothing . (.xeroEarningsRateId))
 
     it "rejects a stale control even when the prior approval is otherwise healthy" $ withContext do
         withCleanDb do
