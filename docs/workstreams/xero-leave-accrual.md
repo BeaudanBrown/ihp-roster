@@ -1,0 +1,140 @@
+# Xero Leave Accrual Through General Pay Items
+
+Tracking: no GitHub issues; the owner chose to deliver this without the issue
+tracker. Decision record:
+[ADR 0012](../adr/0012-xero-accrues-leave-from-general-ordinary-pay-item.md).
+
+## Intended Pay Breakdown
+
+Every Award-calculated paid hour is published on **Ordinary Hours** at the
+employee's own level and basis rate. Additional pay is published as
+non-negative differences, derived from published Award dollar rates rather than
+multipliers:
+
+| Hour condition | Lines (rate per hour) |
+| --- | --- |
+| Weekday, own level | Ordinary Hours (`O_own`) |
+| Saturday/Sunday/public holiday, own level | Ordinary Hours + Loading C (`C_own − O_own`) |
+| Weekday, higher level X | Ordinary Hours + Higher Duties X Ordinary (`O_X − O_own`) |
+| Condition C, higher level X | Ordinary Hours + Loading C + Higher Duties X C (`C_X − C_own`) |
+
+- The rates use the employee's basis, so casual rates include casual loading.
+  Casual and part-time entries use the same shape.
+- An override shift whose level is lower than the employee's own level pays
+  the own level (Award cl 22.3). It emits no difference line.
+- Evening and early-morning additions, and the missed-meal-break addition,
+  remain separate add-on lines. The missed-meal-break rate is 50% of the
+  permanent ordinary rate at the paid level.
+- Part-time public-holiday minimum top-up hours go on **Public Holiday Minimum
+  Top-up** at the employee's own full public-holiday rate. A higher paid level
+  adds a Higher Duties X Public Holiday line. These hours stay off Ordinary
+  Hours, so Xero does not accrue leave on them.
+- Casual minimum-engagement top-ups follow the normal breakdown.
+- Splitting one line into several can change a cent-rounded total by about one
+  cent.
+
+The breakdown is sealed at approval as `hospitality-award-v2`. Sealed lines
+carry their kind and level, and detailed exports and Xero consume the same
+lines. `hospitality-award-v1` ledgers remain readable.
+
+## Xero Items And Templates
+
+Bepis keeps one fixed set of undated, rate-less earnings rates per Xero
+organisation (about 38):
+
+- Ordinary Hours;
+- three own-level loadings;
+- Higher Duties for Levels 1–6, each for ordinary, Saturday, Sunday and public
+  holiday;
+- Missed Meal Break for each of the seven levels;
+- the two fixed additions;
+- Public Holiday Minimum Top-up.
+
+The items are created automatically on reference sync and whenever one is found
+missing, matched by exact name, with no owner approval.
+
+For each selected Award-paid employee, submission:
+
+1. reads the employee;
+2. derives the period's per-item rates from sealed lines;
+3. sets the Ordinary Earnings Rate to Ordinary Hours;
+4. writes the missing or changed pay-template lines with entered rates, without
+   removing any other line;
+5. confirms the result;
+6. then writes the timesheet.
+
+Template lines are never removed. A line's rate is rewritten whenever the line
+is used. Employees paid by imported Xero pay items are not modified.
+
+## Never Block; Alert Super Admins
+
+Nothing in this pipeline blocks or warns venue users. A new
+`xero_pay_adjustment` operational incident is created per submission run. Its
+email names the venue, the period and the number of findings, with no staff or
+payroll content. The details are visible only on the super-admin support page.
+Findings:
+
+- one item needs two rates for an employee in one period. The template keeps the
+  rate covering the most hours, and the finding states the dollar adjustment;
+- a template change while another draft pay run is open for that employee;
+- Award cl 22.1: two or more higher-duties hours on an Operational day plus
+  other lower-level hours that day. The Food and beverage attendant grade 2–3
+  exception cannot be distinguished;
+- a re-approval during preparation that changes an entry total beyond rounding;
+- a failed or unconfirmed employee, template or item write. The timesheet is
+  still submitted;
+- part-time hours that accrue no leave: public-holiday minimum top-ups, and
+  hours on imported pay items.
+
+## Release
+
+- The release migration marks every Xero connection lacking
+  `payroll.employees` as `reauthorization_required`, so owners get the existing
+  Reconnect prompt on the Xero page.
+- Preparation re-approves selected `v1` entries as `v2` through the existing
+  audited approval-repair path. Mixed-version submissions are unsupported.
+- Previously created dated items remain in Xero untouched.
+- There is no feature switch. Validate on staging against the Xero AU Demo
+  Company with fake data, then release to all venues at once.
+- The pre-release leave backlog is corrected manually outside this work.
+
+## Staging Evidence Required
+
+1. A pay-template entered rate prices timesheet hours on a rate-less item.
+2. `POST /Employees` with a partial `PayTemplate` merges lines rather than
+   replacing the template. Template writes depend on this.
+3. Accrual counts only Ordinary Earnings Rate hours, not loading or
+   higher-duties lines.
+4. Leave taken is paid at the template Ordinary Hours rate.
+5. Whether a template change reprices an open draft pay run.
+
+## Sequencing Constraints
+
+- Evidence item 2 must be established before template-write code ships.
+- The sealed `v2` breakdown precedes item creation and template writes, which
+  consume it.
+- The reconnect migration and `v1` re-approval ship in the same release as the
+  template writes.
+
+## Out Of Scope
+
+- Fortnightly or monthly pay runs, and per-pay-period rate rollover.
+- Calculating Award cl 22.1 whole-day higher duties.
+- Overtime.
+- Automatic reconciliation of Xero accrued leave against the diagnostic.
+- Payslip writes.
+- Rates for family and domestic violence leave.
+
+## Affected Living Documents
+
+- [`Application/Xero/SPEC.md`](../../Application/Xero/SPEC.md): pay items,
+  templates, preparation, scopes.
+- [`Application/WageEngine/SPEC.md`](../../Application/WageEngine/SPEC.md): `v2`
+  breakdown, cl 22.3.
+- [`specs/hospitality-award-wage-compliance-matrix.md`](../../specs/hospitality-award-wage-compliance-matrix.md):
+  the Saturday, Sunday and public-holiday rows, plus new cl 22 rows.
+- [`Application/OperationalIncident/SPEC.md`](../../Application/OperationalIncident/SPEC.md):
+  the new category.
+- [`Application/LeaveAccrual/README.md`](../../Application/LeaveAccrual/README.md):
+  its diagnostic role.
+- [ADR 0008](../adr/0008-date-native-roster-windows.md): the weekly assumption.

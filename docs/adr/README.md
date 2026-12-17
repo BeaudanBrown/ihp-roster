@@ -37,3 +37,6 @@ Use `docs/templates/adr.md` for new ADRs.
 - `0011-structural-production-checks-not-footprint-budgets.md` - packaging and
   isolation remain blocking; historical count and size ceilings give way to
   opt-in comparative profiling.
+- `0012-xero-accrues-leave-from-general-ordinary-pay-item.md` - Xero accrues
+  leave from a general ordinary item; per-employee rates live on Xero pay
+  templates and award pay publishes as ordinary plus differences.
