@@ -17,6 +17,8 @@ import Application.Helper.XeroAdminTypes
 import Application.WageEngine (ProjectionRateSource (..), RateSourceIdentity,
                                projectionRateSourceIdentity)
 import qualified Application.WageEngine.Types as Wage
+import Application.Xero.GeneralPayItems (generalPayItemBucketKey,
+                                         generalPayItemName, generalPayItems)
 import Application.Xero.PayrollSourceKey (sourceRateSuffix)
 import Application.Xero.WorkflowState (xeroPayItemRequirementIsIgnored,
                                        xeroPayItemRequirementIsUsable)
@@ -44,7 +46,25 @@ deriveXeroPayItemRequirements weekStartsOn today usedScopes awardLevels baseRate
                 ++ map penaltyRequirement penaltyRows
                 ++ concatMap timeAllowanceRequirements baseRows
                 ++ map missedMealBreakRequirement baseRows
+                ++ map generalRequirement generalPayItems
     where
+        -- ADR 0012: undated, rate-less items priced by each employee's pay
+        -- template. Preparation creates only those its sealed buckets use.
+        generalRequirement item =
+            requirement
+                today
+                Nothing
+                Nothing
+                (generalPayItemBucketKey item)
+                (generalPayItemName item)
+                Nothing
+                "ORDINARYTIMEEARNINGS"
+                "RATEPERUNIT"
+                Nothing
+                Nothing
+                (Just "Rate set on each employee's Xero pay template")
+                "General Bepis pay item; Bepis writes each employee's rate to their pay template"
+
         activeAwardLevels = filter (.isActive) awardLevels
         allBaseRows = awardBaseRows weekStartsOn activeAwardLevels baseRates
         baseRows = filter rowIsUsed allBaseRows
@@ -518,6 +538,8 @@ requirement today effectiveFrom effectiveTo key name penaltyKind earningsType ra
 
 findMatchingEarningsRate :: Text -> [XeroEarningsRate] -> Maybe XeroEarningsRate
 findMatchingEarningsRate requirementName
+    | requirementName `elem` map generalPayItemName generalPayItems =
+        List.find (\earningsRate -> earningsRate.isActive && Text.toCaseFold earningsRate.name == Text.toCaseFold requirementName)
     | isXeroManagedPayItemName requirementName =
         List.find
             (\earningsRate ->

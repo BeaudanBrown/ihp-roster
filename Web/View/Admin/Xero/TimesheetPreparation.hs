@@ -379,13 +379,10 @@ needsPeriodStep :: XeroTimesheetPreparationView -> Bool
 needsPeriodStep view = isNothing view.preparationPeriodOption
 
 needsPayItemStep :: XeroTimesheetPreparationView -> Bool
-needsPayItemStep view = isJust view.preparationPeriodOption && (any payItemRowNeedsApproval proposedRows || (not (null proposedRows) && isNothing (selectedAccountCode view)))
-    where
-        proposedRows = proposedPayItemRows view
-
-payItemRowNeedsApproval :: XeroPreparationPayItemRow -> Bool
-payItemRowNeedsApproval row =
-    maybe True (xeroPreparationDecisionIsPending . (.decisionStatus)) row.preparationPayItemDecision
+needsPayItemStep view =
+    isJust view.preparationPeriodOption
+        && not (null (proposedPayItemRows view))
+        && isNothing (selectedAccountCode view)
 
 proposedPayItemRows :: XeroTimesheetPreparationView -> [XeroPreparationPayItemRow]
 proposedPayItemRows view =

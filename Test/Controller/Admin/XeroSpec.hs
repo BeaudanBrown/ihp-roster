@@ -1720,6 +1720,8 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                         "weekly"
                         [Preview.EntrySpec 0 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
                 markOtherFixtureStaffNotPaid fixture
+                -- A venue without a saved account code must choose one.
+                query @XeroPayItemAccountCodeSelection |> fetch >>= mapM_ (\selection -> selection |> set #accountCode Nothing |> set #selectionStatus (def :: XeroPayItemAccountCodeSelectionStatusEnum) |> updateRecord)
                 entry <- maybe (error "Expected a fixture timesheet entry") pure (listToMaybe fixture.entries)
                 _ <- fixture.connection |> set #connectionStatus ("disconnected" :: Text) |> updateRecord
                 approvedAt <- getCurrentTime
@@ -1915,10 +1917,36 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                 duplicateMapping <- query @XeroStaffMapping |> filterWhere (#staffId, unpackId (Preview.requiredFixtureStaff fixture Preview.fixtureStaffB).id) |> fetchOne
                 duplicateMapping.xeroEmployeeId `shouldNotBe` Just "employee-a"
 
+        it "skips the account modal when the venue already saved an account code" $ withContext do
+            withCleanDb do
+                fixture <- Preview.createPreviewFixture "weekly" [Preview.EntrySpec 0 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
+                markOtherFixtureStaffNotPaid fixture
+                encryptedRefreshToken <- encryptXeroToken testXeroConfig.tokenEncryptionKey "refresh-token"
+                _ <- fixture.connection |> set #encryptedRefreshToken encryptedRefreshToken |> updateRecord
+                existingRates <- query @XeroEarningsRate |> filterWhere (#xeroConnectionId, unpackId fixture.connection.id) |> fetch
+                forM_ existingRates \rate -> rate |> set #isActive False |> updateRecord >>= const (pure ())
+                xeroClient <- referenceSyncXeroClientForFixture (XeroTokenResponse "prepare-access-token" "prepare-refresh-token" 1800 (Just requiredXeroScopesText)) fixture.connection
+                _ <- withXeroConfigForTest (Right testXeroConfig) do
+                    withXeroClientForTest xeroClient do
+                        withPasskeyVerifiedUserAndCurrentVenue fixture.owner fixture.venue.id do
+                            withRequestHeaders [("HX-Request", "true")] do
+                                callActionWithParams RunXeroTimesheetPreparationAction [("periodKey", fixturePeriodKey fixture)]
+                preparationRun <- query @XeroTimesheetPreparationRun |> fetchOne
+                checklist <- withXeroConfigForTest (Right testXeroConfig) do
+                    withXeroClientForTest xeroClient do
+                        withPasskeyVerifiedUserAndCurrentVenue fixture.owner fixture.venue.id do
+                            withRequestHeaders [("HX-Request", "true")] do
+                                callActionWithParams (SelectXeroTimesheetPreparationPeriodAction preparationRun.id) [("periodKey", fixturePeriodKey fixture)]
+                checklist `responseStatusShouldBe` status200
+                checklist `responseBodyShouldContain` "Choose shifts for Xero"
+                checklist `responseBodyShouldNotContain` "Account for new Xero pay items"
+
         it "shows proposed managed pay item creation instead of manual earnings-rate mapping in the preparation modal" $ withContext do
             withCleanDb do
                 fixture <- Preview.createPreviewFixture "weekly" [Preview.EntrySpec 0 Preview.fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
                 markOtherFixtureStaffNotPaid fixture
+                -- A venue without a saved account code must choose one.
+                query @XeroPayItemAccountCodeSelection |> fetch >>= mapM_ (\selection -> selection |> set #accountCode Nothing |> set #selectionStatus (def :: XeroPayItemAccountCodeSelectionStatusEnum) |> updateRecord)
                 encryptedRefreshToken <- encryptXeroToken testXeroConfig.tokenEncryptionKey "refresh-token"
                 _ <-
                     fixture.connection

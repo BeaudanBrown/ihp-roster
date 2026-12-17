@@ -8,6 +8,7 @@ module Application.Xero.GeneralPayItems
     , generalPayItemForCondition
     , generalPayItemBucketKey
     , generalPayItemName
+    , generalPayItemLabel
     , generalPayItemFromBucketKey
     , isGeneralPayItemBucketKey
     ) where
@@ -82,7 +83,11 @@ generalPayItemFromBucketKey key = find ((== key) . generalPayItemBucketKey) gene
 -- | Exact Xero earnings-rate names. Items are matched by these names, so
 -- changing one creates a new Xero item.
 generalPayItemName :: GeneralPayItem -> Text
-generalPayItemName = \case
+generalPayItemName item = generalPayItemLabel item <> " - Bepis"
+
+-- | Customer-facing label without the Bepis ownership suffix.
+generalPayItemLabel :: GeneralPayItem -> Text
+generalPayItemLabel = \case
     OrdinaryHoursItem -> "Ordinary Hours"
     LoadingItem kind -> kindLabel kind <> " Loading"
     HigherDutiesItem level kind -> "Higher Duties " <> levelLabel level <> " " <> kindLabel kind

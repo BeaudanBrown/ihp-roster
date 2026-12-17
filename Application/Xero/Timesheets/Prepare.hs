@@ -254,13 +254,16 @@ loadPreparationView run connection decisions readiness = do
                 proposedPayItemCount = length (filter ((== XeroPayItemRequirementStatusEnumProposed) . (.payItemRequirementStatus) . (.preparationPayItemRequirement)) payItemRows)
                 pendingPayItemDecisionCount = length (filter pendingPayItemCreateDecision decisions)
                 staffStepApproved = any staffStepApprovalApplied decisions
+                -- With a saved account code, submission creates missing
+                -- managed pay items without asking the owner again.
+                hasSavedAccountCode = isJust (selectedXeroPayItemAccountCode accountCodeOptions accountCodeSelection)
                 canSubmit =
                     run.status `notElem` [XeroTimesheetPreparationRunStatusEnumFailed, XeroTimesheetPreparationRunStatusEnumSubmitted, NeedsReconnect]
                         && preparationRunHasPeriod run
                         && not requirementsBlocked
                         && connection.connectionStatus == "active"
                         && pendingDecisionCount == 0
-                        && pendingPayItemDecisionCount == 0
+                        && (pendingPayItemDecisionCount == 0 || hasSavedAccountCode)
                         && manualStaffDecisionCount == 0
                         && readinessAllowsAutomaticPayItemSubmit readiness
                         && (proposedPayItemCount == 0 || not (null accountCodeOptions))
