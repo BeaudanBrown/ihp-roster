@@ -3,10 +3,10 @@ module Test.Support.XeroTimesheet where
 import Application.Fixture.PayrollFixtures (TimesheetFixtureValues,
                                             createAndApproveEntry)
 import Application.Helper.Pay
+import Application.Helper.TimesheetSelection (TimesheetSelection (..))
 import Application.Helper.Xero
 import Application.Helper.XeroAdminTypes
 import Application.Helper.XeroPayItems
-import Application.Helper.TimesheetSelection (TimesheetSelection (..))
 import Application.Helper.XeroTimesheetReadiness
 import Application.Xero.Timesheets.Preview
 import qualified Data.Aeson as Aeson
@@ -387,9 +387,6 @@ currentVenueBuckets venue effectiveDay = do
         | requirement <- requirements
         , requirement.payItemRequirementIsActive
         ]
-
-withSealedRosterWeekStartsOn :: Int -> TimesheetPayCalculation -> TimesheetPayCalculation
-withSealedRosterWeekStartsOn startsOn calculation = calculation |> set #rosterWeekStartsOn startsOn
 
 buildFixturePreview :: (?modelContext :: ModelContext) => PreviewFixture -> IO XeroTimesheetPreviewRun
 buildFixturePreview fixture = buildFixturePreviewWithRemotes fixture []

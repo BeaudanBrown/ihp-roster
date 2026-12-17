@@ -661,7 +661,7 @@ instance Aeson.FromJSON XeroEmployeePayTemplateResponse where
         employees <- envelope Aeson..: "Employees"
         case employees of
             [employee] -> XeroEmployeePayTemplateResponse <$> parseEmployeePayTemplate employee
-            _ -> fail "The employee response did not contain exactly one employee."
+            _ -> parserFailure "The employee response did not contain exactly one employee."
       where
         parseEmployeePayTemplate = Aeson.withObject "Employee" \employee -> do
             employeeId <- employee Aeson..: "EmployeeID"

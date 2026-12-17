@@ -20,11 +20,9 @@ import Application.Helper.TimesheetSelection
 import Application.Helper.Xero
 import Application.Helper.XeroAdminTypes
 import Application.WageEngine (AwardBreakdown (..), CalculationSource (..),
-                               WageCalculation (..),
-                               awardBreakdownForVersion)
-import Application.WageEngine (EarningsComponent (sourceCondition, calculationSource),
+                               EarningsComponent (calculationSource, sourceCondition),
                                SourceCondition (ImportedFlatRateCondition),
-                               WageCalculation (earningsComponents))
+                               WageCalculation (..), awardBreakdownForVersion)
 import Application.WageSourceEnforcement (WageEntryFailure (..),
                                           enforceFinalWageEntries,
                                           renderWageEntryFailure)
