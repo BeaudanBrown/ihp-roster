@@ -48,9 +48,11 @@ content.
 - Xero connections need `payroll.employees`; existing venues reconnect once.
 - About 38 items are created once per organisation, with no yearly duplication
   and no owner approval step for pay items.
-- One rate per item per employee per pay run. A mid-period level or basis change,
-  a non-weekly period crossing a rate change, or concurrent drafts with
-  different rates are submitted unchanged and need manual adjustment.
+- One rate per item per employee per pay run. A mid-period level or basis change
+  or a non-weekly period crossing a rate change is submitted unchanged and needs
+  manual adjustment. Xero prices timesheet lines from the template when they
+  are added and does not reprice open drafts when a template changes, so
+  concurrent drafts are not affected.
 - Award cl 22.1 whole-day higher duties is detected and reported, not
   calculated, so timesheet entries remain independently calculated.
 - Payslips show weekend and higher-level hours as ordinary hours plus separate

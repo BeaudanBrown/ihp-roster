@@ -76,7 +76,6 @@ Findings:
 
 - one item needs two rates for an employee in one period. The template keeps the
   rate covering the most hours, and the finding states the dollar adjustment;
-- a template change while another draft pay run is open for that employee;
 - Award cl 22.1: two or more higher-duties hours on an Operational day plus
   other lower-level hours that day. The Food and beverage attendant grade 2–3
   exception cannot be distinguished;
@@ -98,19 +97,30 @@ Findings:
   Company with fake data, then release to all venues at once.
 - The pre-release leave backlog is corrected manually outside this work.
 
-## Staging Evidence Required
+## Provider Evidence
 
-1. A pay-template entered rate prices timesheet hours on a rate-less item.
-2. `POST /Employees` with a partial `PayTemplate` merges lines rather than
-   replacing the template. Template writes depend on this.
-3. Accrual counts only Ordinary Earnings Rate hours, not loading or
-   higher-duties lines.
-4. Leave taken is paid at the template Ordinary Hours rate.
-5. Whether a template change reprices an open draft pay run.
+Established manually in the Xero AU Demo Company (UI, weekly calendar,
+2026-12-17):
+
+- Rate-per-unit earnings rates can be created with no rate.
+- Pay-template entered rates price timesheet hours on rate-less items.
+- "Based on Ordinary Earnings" leave accrues only from hours on the Ordinary
+  Earnings Rate item, not from loading or higher-duties lines.
+- Leave taken is paid at the template rate of the Ordinary Earnings Rate item.
+- Changing a template rate does not reprice timesheet lines already on an open
+  draft payslip.
+- A timesheet approved after a template change, into an existing draft pay run,
+  is priced at the new template rate without resetting the payslip. Writing the
+  template immediately before the timesheet is therefore sufficient.
+
+Still required, through the API on staging: `POST /Employees` with a partial
+`PayTemplate` merges lines rather than replacing the template. Template writes
+depend on this.
 
 ## Sequencing Constraints
 
-- Evidence item 2 must be established before template-write code ships.
+- The partial-template merge evidence must be established before
+  template-write code ships.
 - The sealed `v2` breakdown precedes item creation and template writes, which
   consume it.
 - The reconnect migration and `v1` re-approval ship in the same release as the
