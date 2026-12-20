@@ -29,7 +29,7 @@ journalctl -u rozzy-staging-seed-xero-leave-test -n 40 --no-pager
 ```
 
 The service reads its arguments from
-`/var/lib/rozzy-staging/seed-xero-leave-test.args`, for example:
+`/var/lib/rozzy-staging-seed/args`, for example:
 
 ```
 --week-start=2026-12-28 --owner-email=leave-test@example.com --password=<12+ chars>
