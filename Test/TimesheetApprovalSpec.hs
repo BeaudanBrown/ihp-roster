@@ -69,19 +69,7 @@ tests = aroundAll withDatabaseTestContext $ describe "Timesheet approval engine"
             -- refresh seals v2, then late-binds them by fixed key. Requiring
             -- sealed Xero routing here would trap every v1 entry.
             fixture <- Readiness.createReadinessFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
-            fixtureEntry <- fetchFixtureEntry fixture
-            now <- getCurrentTime
-            draft <- createTimesheetEntryRecord fixture.venue fixture.staff (addDays 1 (fromGregorian 2026 4 27))
-                >>= updateRecord . set #shiftTypeId fixtureEntry.shiftTypeId
-            timing <- either (\reason -> expectationFailure (cs (tshow reason)) >> fail "invalid test timing") pure (decodeTimesheetTiming draft)
-            (staffVersion, shiftVersion) <- ensurePayVersionsForTimesheetApproval fixture.owner.id timing draft
-            lockPayVersionsForApproval fixture.owner.id now staffVersion shiftVersion
-            _ <- withLegacyPayBackfillFixture do
-                draft |> approveEntryWithVersions staffVersion shiftVersion fixture.owner now |> updateRecord
-            Right 1 <- backfillApprovedTimesheetPayCalculations
-            entry <- fetch draft.id
-            legacy <- maybe (expectationFailure "expected backfilled calculation" >> fail "missing") fetch entry.activePayCalculationId
-            legacy.calculationVersion `shouldBe` "hospitality-award-v1"
+            entry <- createLegacyV1Entry fixture (addDays 1 (fromGregorian 2026 4 27)) (\value -> value)
             expected <- expectedIdentity entry
 
             result <- refreshProblemApproval fixture.owner.id fixture.venue.id entry.id expected
@@ -92,6 +80,63 @@ tests = aroundAll withDatabaseTestContext $ describe "Timesheet approval engine"
             replacement.calculationVersion `shouldBe` "hospitality-award-v2"
             components <- query @TimesheetPayEarningsComponent |> filterWhere (#timesheetPayCalculationId, unpackId newCalculationId) |> fetch
             components `shouldSatisfy` all (isNothing . (.xeroEarningsRateId))
+
+    it "preserves the exact pay total when a v1 weekday or weekend entry is re-approved as v2" $ withContext do
+        withCleanDb do
+            fixture <- Readiness.createReadinessFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
+            -- Tuesday, then Saturday: the Saturday splits into ordinary plus loading.
+            forM_ [fromGregorian 2026 4 28, fromGregorian 2026 5 2] \workedOn -> do
+                entry <- createLegacyV1Entry fixture workedOn (\value -> value)
+                legacyId <- maybe (fail "missing legacy calculation") pure entry.activePayCalculationId
+                legacyTotal <- calculationTotal legacyId
+                expected <- expectedIdentity entry
+                result <- refreshProblemApproval fixture.owner.id fixture.venue.id entry.id expected
+                refreshed <- either (\appError -> expectationFailure (Text.unpack (tshow appError)) >> fail "refresh failed") (pure . (.approvalEngineEntry)) result
+                newId <- maybe (fail "missing replacement") pure refreshed.activePayCalculationId
+                calculationTotal newId >>= (`shouldBe` legacyTotal)
+                legacy <- fetch legacyId
+                legacy.sealedAt `shouldSatisfy` isJust
+
+    it "does not repeatedly re-approve a v2 entry whose general items are still missing" $ withContext do
+        withCleanDb do
+            -- Only the one-way v1 to v2 upgrade may skip sealed Xero routing.
+            fixture <- Readiness.createReadinessFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
+            entry <- fetchFixtureEntry fixture
+            current <- maybe (fail "missing calculation") fetch entry.activePayCalculationId
+            current.calculationVersion `shouldBe` "hospitality-award-v2"
+            expected <- expectedIdentity entry
+            calculationCount <- query @TimesheetPayCalculation |> fetchCount
+
+            result <- refreshProblemApproval fixture.owner.id fixture.venue.id entry.id expected
+
+            result `shouldSatisfy` either ((== "application.timesheet-approval.error.timesheet-approval/approval-still-blocked") . appErrorCode) (const False)
+            query @TimesheetPayCalculation |> fetchCount >>= (`shouldBe` calculationCount)
+
+    it "pays the own level on re-approval when the shift type level is lower (cl 22.3)" $ withContext do
+        withCleanDb do
+            -- v1 paid the lower shift-type level; v2 pays the own level, so
+            -- the total rises and preparation reports the change.
+            fixture <- Readiness.createReadinessFixture "weekly" (fromGregorian 2026 4 27) (fromGregorian 2026 5 3)
+            lowerLevel <- query @AwardLevel |> filterWhere (#classificationFixedId, 243) |> fetchOne
+            -- Fixture levels share rates; make Level 1 genuinely lower.
+            lowerBaseRates <- query @AwardLevelBaseRate |> filterWhere (#awardLevelId, unpackId lowerLevel.id) |> fetch
+            forM_ lowerBaseRates \rate -> rate |> set #hourlyRate (rate.hourlyRate - 2) |> updateRecord
+            lowerPenaltyRates <- query @AwardLevelPenaltyRate |> filterWhere (#awardLevelId, unpackId lowerLevel.id) |> fetch
+            forM_ lowerPenaltyRates \rate -> rate |> set #hourlyRate (rate.hourlyRate - 2) |> updateRecord
+            template <- fetchFixtureEntry fixture
+            shiftType <- fetch (Id template.shiftTypeId :: Id ShiftType)
+            _ <- shiftType |> set #overrideAwardLevelId (Just lowerLevel.id) |> updateRecord
+            entry <- createLegacyV1Entry fixture (fromGregorian 2026 4 28) (\value -> value)
+            legacyId <- maybe (fail "missing legacy calculation") pure entry.activePayCalculationId
+            legacyTotal <- calculationTotal legacyId
+            expected <- expectedIdentity entry
+
+            result <- refreshProblemApproval fixture.owner.id fixture.venue.id entry.id expected
+
+            refreshed <- either (\appError -> expectationFailure (Text.unpack (tshow appError)) >> fail "refresh failed") (pure . (.approvalEngineEntry)) result
+            newId <- maybe (fail "missing replacement") pure refreshed.activePayCalculationId
+            newTotal <- calculationTotal newId
+            newTotal `shouldSatisfy` (> legacyTotal)
 
     it "rejects a stale control even when the prior approval is otherwise healthy" $ withContext do
         withCleanDb do
@@ -175,3 +220,29 @@ payloadHasRefreshProvenance oldCalculationId newCalculationId (Aeson.Object obje
         && KeyMap.lookup "priorCalculationId" object == Just (Aeson.toJSON oldCalculationId)
         && KeyMap.lookup "newCalculationId" object == Just (Aeson.toJSON newCalculationId)
 payloadHasRefreshProvenance _ _ _ = False
+
+-- | Seal a genuine hospitality-award-v1 ledger, as production approvals made
+-- before ADR 0012 did, through the historical backfill path.
+createLegacyV1Entry :: (?modelContext :: ModelContext) => Readiness.ReadinessFixture -> Day -> (TimesheetEntry -> TimesheetEntry) -> IO TimesheetEntry
+createLegacyV1Entry fixture workedOn adjust = do
+    template <- fetchFixtureEntry fixture
+    now <- getCurrentTime
+    draft <- createTimesheetEntryRecord fixture.venue fixture.staff workedOn
+        >>= updateRecord . adjust . set #shiftTypeId template.shiftTypeId
+    timing <- either (\reason -> expectationFailure (cs (tshow reason)) >> fail "invalid test timing") pure (decodeTimesheetTiming draft)
+    (staffVersion, shiftVersion) <- ensurePayVersionsForTimesheetApproval fixture.owner.id timing draft
+    lockPayVersionsForApproval fixture.owner.id now staffVersion shiftVersion
+    _ <- withLegacyPayBackfillFixture do
+        draft |> approveEntryWithVersions staffVersion shiftVersion fixture.owner now |> updateRecord
+    Right 1 <- backfillApprovedTimesheetPayCalculations
+    entry <- fetch draft.id
+    legacy <- maybe (expectationFailure "expected backfilled calculation" >> fail "missing") fetch entry.activePayCalculationId
+    legacy.calculationVersion `shouldBe` "hospitality-award-v1"
+    pure entry
+
+calculationTotal :: (?modelContext :: ModelContext) => Id TimesheetPayCalculation -> IO Rational
+calculationTotal calculationId =
+    query @TimesheetPayEarningsComponent
+        |> filterWhere (#timesheetPayCalculationId, unpackId calculationId)
+        |> fetch
+        |> fmap (sum . map (toRational . (.exactAmount)))

@@ -105,6 +105,63 @@ tests = do
                         exactTotal v2 `shouldBe` exactTotal v1
                         v2.paidTimeSegments `shouldBe` v1.paidTimeSegments
 
+        it "splits an overnight Saturday-into-Sunday higher-duties shift by condition with the v1 total" do
+            let segments = segmentsAcross (fromGregorian 2026 1 10) 22 (fromGregorian 2026 1 11) 2
+                v2 = calculateV2 HospitalityLevel3 HospitalityLevel1 PermanentPartTime segments
+                v1 = calculateOrFail ((v2Input HospitalityLevel3 HospitalityLevel1 PermanentPartTime segments) { calculationAwardBreakdown = SingleRateBreakdown })
+
+            exactTotal v2 `shouldBe` exactTotal v1
+            map (.sourceCondition) (filter ((== Hours) . (.unitType)) v2.earningsComponents)
+                `shouldBe`
+                    [ OrdinaryCondition, LoadingCondition SaturdayRate, HigherDutiesCondition HospitalityLevel3 SaturdayRate
+                    , OrdinaryCondition, LoadingCondition SundayRate, HigherDutiesCondition HospitalityLevel3 SundayRate
+                    ]
+
+        it "uses public-holiday differences when the holiday falls on a Saturday with higher duties" do
+            let holiday = fromGregorian 2026 1 10
+                input = (v2Input HospitalityLevel2 HospitalityLevel1 PermanentPartTime [at holiday 9 13]) { calculationStatewidePublicHolidayDates = Set.singleton holiday }
+                v2 = calculateOrFail input
+                v1 = calculateOrFail input { calculationAwardBreakdown = SingleRateBreakdown }
+
+            componentRates v2
+                `shouldBe`
+                    [ (OrdinaryCondition, 100, 4)
+                    , (LoadingCondition PublicHolidayRate, 125, 4)
+                    , (HigherDutiesCondition HospitalityLevel2 PublicHolidayRate, 22.5, 4)
+                    ]
+            exactTotal v2 `shouldBe` exactTotal v1
+
+        it "puts a casual public-holiday minimum top-up on the top-up line at the casual rate" do
+            let holiday = fromGregorian 2026 1 26
+                input = (v2Input HospitalityLevel1 HospitalityLevel1 CasualEmployment [at holiday 9 10]) { calculationStatewidePublicHolidayDates = Set.singleton holiday }
+                v2 = calculateOrFail input
+                v1 = calculateOrFail input { calculationAwardBreakdown = SingleRateBreakdown }
+
+            componentRates v2
+                `shouldBe`
+                    [ (OrdinaryCondition, 125, 1)
+                    , (LoadingCondition PublicHolidayRate, 125, 1)
+                    , (PublicHolidayMinimumTopUpCondition, 250, 1)
+                    ]
+            exactTotal v2 `shouldBe` exactTotal v1
+
+        it "pays the real elapsed hours across the daylight-saving start with the v1 total" do
+            -- Melbourne clocks jump from 02:00 to 03:00 on Sunday 4 October 2026.
+            let segments = segmentsAcross (fromGregorian 2026 10 4) 1 (fromGregorian 2026 10 4) 5
+                v2 = calculateV2 HospitalityLevel1 HospitalityLevel1 PermanentPartTime segments
+                v1 = calculateOrFail ((v2Input HospitalityLevel1 HospitalityLevel1 PermanentPartTime segments) { calculationAwardBreakdown = SingleRateBreakdown })
+
+            sum [component.quantity | component <- v2.earningsComponents, component.sourceCondition == OrdinaryCondition] `shouldBe` 3
+            exactTotal v2 `shouldBe` exactTotal v1
+
+        it "pays more than v1 when the shift type level is below the own level (cl 22.3)" do
+            let input = v2Input HospitalityIntroductory HospitalityLevel2 PermanentPartTime [saturday 9 13]
+                v2 = calculateOrFail input
+                v1 = calculateOrFail input { calculationAwardBreakdown = SingleRateBreakdown }
+
+            exactTotal v2 `shouldSatisfy` (> exactTotal v1)
+            componentRates v2 `shouldBe` [(OrdinaryCondition, 110, 4), (LoadingCondition SaturdayRate, 27.5, 4)]
+
         it "rejects a published rate book whose higher level pays less" do
             let candidate = levelledCandidate { candidateRates = map lowerLevel2Saturday levelledCandidate.candidateRates }
                 lowerLevel2Saturday rate
@@ -177,6 +234,15 @@ exactTotal calculation = sum (map (.amount) calculation.earningsComponents)
 
 at :: Day -> Int -> Int -> AwardSegment
 at day startHour endHour = awardSegmentBetween day (TimeOfDay startHour 0 0) day (TimeOfDay endHour 0 0)
+
+segmentsAcross :: Day -> Int -> Day -> Int -> [AwardSegment]
+segmentsAcross startDay startHour endDay endHour =
+    either (error . show) id
+        ( resolveInterval
+            (MelbourneCivilTime startDay (TimeOfDay startHour 0 0) Nothing)
+            (MelbourneCivilTime endDay (TimeOfDay endHour 0 0) Nothing)
+            >>= awardSegments
+        )
 
 segmentsBetween :: Day -> Int -> Int -> [AwardSegment]
 segmentsBetween day startHour endHour =

@@ -1,9 +1,13 @@
 module Test.Support.XeroTimesheet where
 
 import Application.Fixture.PayrollFixtures (TimesheetFixtureValues,
+                                            applyTimesheetFixtureTransforms,
+                                            approveEntryWithVersions,
                                             createAndApproveEntry)
 import Application.Helper.Pay
+import Application.Helper.TimesheetPayLedger (backfillApprovedTimesheetPayCalculations)
 import Application.Helper.TimesheetSelection (TimesheetSelection (..))
+import Application.VenueTime.Model (decodeTimesheetTiming)
 import Application.Helper.Xero
 import Application.Helper.XeroAdminTypes
 import Application.Helper.XeroPayItems
@@ -81,6 +85,18 @@ data PreviewFixture = PreviewFixture
 
 createPreviewFixture :: (?modelContext :: ModelContext) => Text -> [EntrySpec] -> IO PreviewFixture
 createPreviewFixture = createPreviewFixtureWithRosterStart 1
+
+-- | A preview fixture whose first period day is a VIC statewide public
+-- holiday before any entry is approved.
+createPreviewFixtureWithHolidayOnFirstDay :: (?modelContext :: ModelContext) => Text -> [EntrySpec] -> IO PreviewFixture
+createPreviewFixtureWithHolidayOnFirstDay calendarType entrySpecs = do
+    _ <- newRecord @PublicHoliday
+        |> set #jurisdiction ("VIC" :: Text)
+        |> set #holidayDate fixtureAnchorStart
+        |> set #name ("Fixture holiday" :: Text)
+        |> set #isRegional False
+        |> createRecord
+    createPreviewFixture calendarType entrySpecs
 
 createPreviewFixtureWithStaffFacts :: (?modelContext :: ModelContext) => [FixtureStaff] -> Text -> [EntrySpec] -> IO PreviewFixture
 createPreviewFixtureWithStaffFacts staffFacts calendarType entrySpecs =
@@ -445,3 +461,24 @@ jsonContainsKey key = \case
     Aeson.Object object -> KeyMap.member (fromString (cs key)) object || any (jsonContainsKey key) object
     Aeson.Array values  -> any (jsonContainsKey key) values
     _                   -> False
+
+-- | Add one approved entry sealed as hospitality-award-v1, the shape every
+-- production approval had before ADR 0012, through the historical backfill.
+createLegacyV1PreviewEntry :: (?modelContext :: ModelContext) => PreviewFixture -> Integer -> TimeOfDay -> TimeOfDay -> IO TimesheetEntry
+createLegacyV1PreviewEntry fixture dayOffset startTime endTime = do
+    template <- maybe (expectationFailure "expected a fixture entry" >> fail "missing fixture entry") pure (listToMaybe fixture.entries)
+    now <- getCurrentTime
+    draft <- createTimesheetEntryRecord fixture.venue fixture.staffA (addDays dayOffset fixture.periodStart)
+    transformed <- either (\reason -> expectationFailure (cs (tshow reason)) >> fail "invalid fixture transform") pure
+        (applyTimesheetFixtureTransforms (addDays dayOffset fixture.periodStart)
+            [set #shiftTypeId template.shiftTypeId, setTestStartTime startTime, setTestEndTime endTime] draft)
+    saved <- updateRecord transformed
+    timing <- either (\reason -> expectationFailure (cs (tshow reason)) >> fail "invalid test timing") pure (decodeTimesheetTiming saved)
+    (staffVersion, shiftVersion) <- ensurePayVersionsForTimesheetApproval fixture.owner.id timing saved
+    lockPayVersionsForApproval fixture.owner.id now staffVersion shiftVersion
+    _ <- withLegacyPayBackfillFixture do
+        saved |> approveEntryWithVersions staffVersion shiftVersion fixture.owner now |> updateRecord
+    backfillApprovedTimesheetPayCalculations >>= \case
+        Right _ -> pure ()
+        Left failures -> expectationFailure (cs (tshow failures))
+    fetch saved.id

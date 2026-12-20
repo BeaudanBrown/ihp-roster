@@ -170,7 +170,9 @@ segment by non-negative own-level loading and higher-duties differences that
 subtract published dollar rates. A lower shift level pays the own level (cl
 22.3); part-time public-holiday minimum top-ups use a separate full-rate
 condition; missed-meal-break additions name the paid level. Paid-time segments
-keep their Award condition, and v2 totals equal v1 exactly. Historical backfill
+keep their Award condition. v2 totals equal v1 exactly except where a shift-type
+level is below the own level: v1 paid the lower level, v2 pays the own level
+(cl 22.3), so the total rises. Historical backfill
 reconstructs `hospitality-award-v1`, whose one full-rate component per paid
 segment remains readable everywhere. Shift imported
 items override staff items and bypass Award conditions and Award-rate-book
