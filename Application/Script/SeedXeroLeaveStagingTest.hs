@@ -11,6 +11,12 @@
 -- The operator then signs in as the owner, connects the Xero Demo Company and
 -- maps the staff to demo employees. The script never calls Xero.
 --
+-- The seeded shifts fill one Xero pay period of seven days that may start on
+-- any weekday (the Xero Demo Company's weekly calendar runs Tuesday to
+-- Monday). Each shift names a weekday and lands on that day inside the period.
+-- The public-holiday shift is added only when the period contains a VIC
+-- statewide holiday on a day Avery has no other shift.
+--
 -- Guards: it refuses to run unless SEED_XERO_LEAVE_STAGING_TEST=confirm is set,
 -- refuses CI, refuses to reuse an existing venue name or owner email, and
 -- never modifies existing venues, users or timesheets.
@@ -37,7 +43,7 @@ import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
 import Data.Functor ((<&>))
 import qualified Data.IORef as IORef
 import GHC.Generics (Generic)
-import Control.Monad (foldM)
+import Control.Monad (filterM, foldM)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
 import System.Environment (lookupEnv)
@@ -45,7 +51,7 @@ import System.Exit (exitSuccess)
 import Text.Read (readMaybe)
 
 data SeedOptions = SeedOptions
-    { optionWeekStart  :: !Day
+    { optionPeriodStart :: !Day
     , optionOwnerEmail :: !Text
     , optionPassword   :: !Text
     , optionVenueName  :: !Text
@@ -63,7 +69,7 @@ data SeedStaff = SeedStaff
 
 data SeedShift = SeedShift
     { shiftStaffKey  :: !Text
-    , shiftDayOffset :: !Integer
+    , shiftWeekday   :: !DayOfWeek
     , shiftStart     :: !TimeOfDay
     , shiftEnd       :: !TimeOfDay
     , shiftBreak     :: !(Maybe (TimeOfDay, TimeOfDay))
@@ -83,25 +89,46 @@ seedStaff =
     , SeedStaff "C" "Casey" "Leavetest" Casual 246
     ]
 
--- Offsets from the Monday week start. The public holiday is checked at
--- runtime rather than assumed.
+-- Shifts that do not depend on the calendar. Avery works Tue, Wed, Thu, Sat
+-- and Sun, leaving Mon and Fri free for the public-holiday shift.
 seedShifts :: [SeedShift]
 seedShifts =
-    [ SeedShift "A" 0 (TimeOfDay 10 0 0) (TimeOfDay 12 0 0) Nothing StaffDefaultShift "public holiday loading and 2 h part-time minimum top-up"
-    , SeedShift "A" 1 (TimeOfDay 9 0 0) (TimeOfDay 17 0 0) (Just (TimeOfDay 12 0 0, TimeOfDay 12 30 0)) StaffDefaultShift "ordinary hours only"
-    , SeedShift "A" 2 (TimeOfDay 9 0 0) (TimeOfDay 13 0 0) Nothing HigherLevelShift "higher duties Level 4"
-    , SeedShift "A" 3 (TimeOfDay 18 0 0) (TimeOfDay 22 0 0) Nothing StaffDefaultShift "evening addition"
-    , SeedShift "A" 5 (TimeOfDay 9 0 0) (TimeOfDay 13 0 0) Nothing StaffDefaultShift "Saturday loading"
-    , SeedShift "A" 6 (TimeOfDay 9 0 0) (TimeOfDay 16 30 0) Nothing StaffDefaultShift "Sunday loading and missed meal break"
-    , SeedShift "B" 1 (TimeOfDay 9 0 0) (TimeOfDay 15 0 0) Nothing LowerLevelShift "cl 22.3: paid at own Level 3, no higher-duties line"
-    , SeedShift "C" 5 (TimeOfDay 9 0 0) (TimeOfDay 10 0 0) Nothing StaffDefaultShift "casual 2 h minimum engagement, no leave"
+    [ SeedShift "A" Tuesday (TimeOfDay 9 0 0) (TimeOfDay 17 0 0) (Just (TimeOfDay 12 0 0, TimeOfDay 12 30 0)) StaffDefaultShift "ordinary hours only"
+    , SeedShift "A" Wednesday (TimeOfDay 9 0 0) (TimeOfDay 13 0 0) Nothing HigherLevelShift "higher duties Level 4"
+    , SeedShift "A" Thursday (TimeOfDay 18 0 0) (TimeOfDay 22 0 0) Nothing StaffDefaultShift "evening addition"
+    , SeedShift "A" Saturday (TimeOfDay 9 0 0) (TimeOfDay 13 0 0) Nothing StaffDefaultShift "Saturday loading"
+    , SeedShift "A" Sunday (TimeOfDay 9 0 0) (TimeOfDay 16 30 0) Nothing StaffDefaultShift "Sunday loading and missed meal break"
+    , SeedShift "B" Tuesday (TimeOfDay 9 0 0) (TimeOfDay 15 0 0) Nothing LowerLevelShift "cl 22.3: paid at own Level 3, no higher-duties line"
+    , SeedShift "C" Saturday (TimeOfDay 9 0 0) (TimeOfDay 10 0 0) Nothing StaffDefaultShift "casual 2 h minimum engagement, no leave"
     ]
+
+-- | Only seeded when the period contains a statewide holiday on a day Avery
+-- has no other shift (the weekday here is replaced by the holiday's).
+holidayShift :: SeedShift
+holidayShift =
+    SeedShift "A" Monday (TimeOfDay 10 0 0) (TimeOfDay 12 0 0) Nothing StaffDefaultShift "public holiday loading and 2 h part-time minimum top-up"
+
+-- | The date of a weekday inside the seven-day period.
+dateInPeriod :: Day -> DayOfWeek -> Day
+dateInPeriod periodStart weekday =
+    fromMaybe periodStart (find ((== weekday) . dayOfWeek) [addDays offset periodStart | offset <- [0 .. 6]])
+
+-- | Every shift with its date; the holiday shift goes on the first eligible
+-- holiday in the period.
+placeShifts :: Day -> [Day] -> [(SeedShift, Day)]
+placeShifts periodStart holidays =
+    [(shift, dateInPeriod periodStart shift.shiftWeekday) | shift <- seedShifts]
+        <> [(holidayShift, holiday) | Just holiday <- [find holidayEligible holidays]]
+  where
+    avoided = map (.shiftWeekday) (filter ((== "A") . (.shiftStaffKey)) seedShifts)
+    holidayEligible holiday = dayOfWeek holiday `notElem` avoided
 
 data SeedResult = SeedResult
     { seededVenue   :: !Venue
     , seededOwner   :: !User
     , seededStaff   :: ![(Text, Staff)]
     , seededEntries :: ![(SeedShift, TimesheetEntry)]
+    , seededHolidays :: ![Day]
     }
 
 run :: Script
@@ -113,20 +140,23 @@ run = do
         TextIO.putStrLn "=== Xero leave accrual staging seed ==="
         TextIO.putStrLn ("Venue: " <> options.optionVenueName <> " (" <> tshow result.seededVenue.id <> ")")
         TextIO.putStrLn ("Owner login: " <> options.optionOwnerEmail)
-        TextIO.putStrLn ("Week: " <> tshow options.optionWeekStart <> " to " <> tshow (addDays 6 options.optionWeekStart))
+        TextIO.putStrLn ("Pay period: " <> tshow options.optionPeriodStart <> " (" <> tshow (dayOfWeek options.optionPeriodStart) <> ") to " <> tshow (addDays 6 options.optionPeriodStart))
+        TextIO.putStrLn "The Xero Demo Company needs a draft pay run for exactly this period."
+        when (null result.seededHolidays) $
+            TextIO.putStrLn "No public-holiday shift: the period has no statewide holiday on a day Avery is free."
         TextIO.putStrLn "Staff to map in Xero (create matching Demo Company employees):"
         forM_ seedStaff \person ->
             TextIO.putStrLn ("  " <> person.seedKey <> ": " <> person.seedFirstName <> " " <> person.seedLastName <> " - " <> basisLabel person.seedBasis <> ", own level " <> levelLabel person.seedOwnLevel)
         TextIO.putStrLn ("Approved timesheets: " <> tshow (length result.seededEntries))
-        forM_ result.seededEntries \(shift, _) ->
-            TextIO.putStrLn ("  " <> shift.shiftStaffKey <> " " <> tshow (addDays shift.shiftDayOffset options.optionWeekStart) <> " " <> tshow shift.shiftStart <> "-" <> tshow shift.shiftEnd <> ": " <> shift.shiftPurpose)
-        TextIO.putStrLn "Next: sign in as the owner, connect Xero, map the three staff, then Upload timesheets for this week."
+        forM_ result.seededEntries \(shift, entry) ->
+            TextIO.putStrLn ("  " <> shift.shiftStaffKey <> " " <> tshow entry.operationalDate <> " " <> tshow shift.shiftStart <> "-" <> tshow shift.shiftEnd <> ": " <> shift.shiftPurpose)
+        TextIO.putStrLn "Next: sign in as the owner, connect Xero, map the three staff, then Upload timesheets for this pay period."
 
 -- | Validate, then create everything in one transaction so a failed
 -- approval leaves no partial venue behind.
 seedXeroLeaveTest :: (?modelContext :: ModelContext) => SeedOptions -> IO (Either ScriptError SeedResult)
 seedXeroLeaveTest options = do
-    holidayOnMonday <- isStatewideHoliday options.optionWeekStart
+    holidays <- filterM isStatewideHoliday [addDays offset options.optionPeriodStart | offset <- [0 .. 6]]
     existingVenue <- query @Venue |> filterWhere (#name, options.optionVenueName) |> fetchOneOrNothing
     existingOwner <- query @User |> filterWhere (#email, options.optionOwnerEmail) |> fetchOneOrNothing
     levels <- query @AwardLevel |> filterWhere (#awardFixedId, 9 :: Int) |> filterWhere (#isActive, True) |> fetch
@@ -135,10 +165,6 @@ seedXeroLeaveTest options = do
                 Right
                 (find ((== fixedId) . (.classificationFixedId)) levels)
         validated = do
-            unless (dayOfWeek options.optionWeekStart == Monday) $
-                Left (InvalidScriptArgument "week start must be a Monday")
-            unless holidayOnMonday $
-                Left (InvalidScriptArgument ("week start " <> tshow options.optionWeekStart <> " is not a VIC statewide public holiday in this database; choose a Monday that is"))
             when (isJust existingVenue) $
                 Left (ScriptOperationFailed ("venue " <> options.optionVenueName <> " already exists; pass --venue-name to create another"))
             when (isJust existingOwner) $
@@ -155,7 +181,9 @@ seedXeroLeaveTest options = do
                     pure (Left (projectDomainError SeedRolledBack))
             outcome <- withAppResultTransaction do
               seeded <- runExceptT do
-                today <- liftIO (utctDay <$> getCurrentTime)
+                -- Pay versions take effect from the period start, so the
+                -- (past or current) seeded shifts fall inside them.
+                let today = options.optionPeriodStart
                 (venue, _) <- liftIO (createVenueWithBootstrapConfigInCurrentTransaction (defaultVenueBootstrapConfig options.optionVenueName))
                 owner <- liftIO (createConfirmedUser options.optionOwnerEmail options.optionPassword)
                 _ <- liftIO (provisionVenueUser venue owner VenueOwner "Owner" "Leavetest")
@@ -165,7 +193,7 @@ seedXeroLeaveTest options = do
                     newRecord @XeroLeaveAccrualActivation
                         |> set #venueId (unpackId venue.id)
                         |> set #activatedByUserId (unpackId owner.id)
-                        |> set #conversionFromDate options.optionWeekStart
+                        |> set #conversionFromDate options.optionPeriodStart
                         |> createRecordDiscardResult
                 defaultShift <- liftIO (createSeedShiftType owner venue "Leave test - staff level" StaffDefault Nothing today)
                 higherShift <- liftIO (createSeedShiftType owner venue "Leave test - Level 4" AwardRate (Just level4.id) today)
@@ -184,9 +212,9 @@ seedXeroLeaveTest options = do
                         |> updateRecord
                     _ <- ensureStaffPayVersionForStaff owner.id updated today
                     pure (person.seedKey, updated)
-                entries <- forM seedShifts \shift -> do
+                entries <- forM (placeShifts options.optionPeriodStart holidays) \(shift, workedOn) -> do
                     staff <- maybe (throwE ("unknown staff " <> shift.shiftStaffKey)) pure (lookup shift.shiftStaffKey staffByKey)
-                    entry <- liftIO (createEntry venue staff (shiftTypeFor shift.shiftTypeKey) (addDays shift.shiftDayOffset options.optionWeekStart) shift)
+                    entry <- liftIO (createEntry venue staff (shiftTypeFor shift.shiftTypeKey) workedOn shift)
                     approvedEntry <- ExceptT (approveEntry owner entry)
                     pure (shift, approvedEntry)
                 pure SeedResult
@@ -194,6 +222,7 @@ seedXeroLeaveTest options = do
                     , seededOwner = owner
                     , seededStaff = staffByKey
                     , seededEntries = entries
+                    , seededHolidays = holidays
                     }
               either abort (pure . Right) seeded
             failure <- IORef.readIORef failureRef
@@ -301,26 +330,33 @@ parseOptions = do
     when ("--help" `elem` args) do
         TextIO.putStrLn usage
         exitSuccess
-    pure (foldM applyArg defaultOptions args >>= validate)
+    now <- getCurrentTime
+    let melbourneToday = either (const (utctDay now)) localDay (storedInstantLocalTime melbourneTimeZoneName now)
+        defaultPeriodStart = mostRecentWeekday Tuesday melbourneToday
+    pure (foldM applyArg defaultOptions args >>= validate defaultPeriodStart)
   where
     defaultOptions = PartialOptions Nothing Nothing Nothing "Xero Leave Test"
     applyArg options arg
-        | Just value <- Text.stripPrefix "--week-start=" arg =
-            maybe (Left (InvalidScriptArgument "--week-start must be YYYY-MM-DD")) (\day -> Right options { partialWeekStart = Just day }) (readMaybe (cs value))
+        | Just value <- Text.stripPrefix "--period-start=" arg =
+            maybe (Left (InvalidScriptArgument "--period-start must be YYYY-MM-DD")) (\day -> Right options { partialPeriodStart = Just day }) (readMaybe (cs value))
         | Just value <- Text.stripPrefix "--owner-email=" arg = Right options { partialOwnerEmail = Just value }
         | Just value <- Text.stripPrefix "--password=" arg = Right options { partialPassword = Just value }
         | Just value <- Text.stripPrefix "--venue-name=" arg = Right options { partialVenueName = value }
         | otherwise = Left (InvalidScriptArgument ("unknown argument " <> arg))
-    validate options = do
-        weekStart <- maybe (Left (InvalidScriptArgument "--week-start is required")) Right options.partialWeekStart
+    validate defaultPeriodStart options = do
         ownerEmail <- maybe (Left (InvalidScriptArgument "--owner-email is required")) Right options.partialOwnerEmail
         password <- maybe (Left (InvalidScriptArgument "--password is required")) Right options.partialPassword
         when (Text.length password < 12) (Left (InvalidScriptArgument "--password must be at least 12 characters"))
         unless ("@" `Text.isInfixOf` ownerEmail) (Left (InvalidScriptArgument "--owner-email must be an email address"))
-        pure (SeedOptions weekStart ownerEmail password options.partialVenueName)
+        pure (SeedOptions (fromMaybe defaultPeriodStart options.partialPeriodStart) ownerEmail password options.partialVenueName)
+
+-- | The latest day on or before the given day that falls on the weekday.
+mostRecentWeekday :: DayOfWeek -> Day -> Day
+mostRecentWeekday weekday day =
+    fromMaybe day (find ((== weekday) . dayOfWeek) [addDays (negate offset) day | offset <- [0 .. 6]])
 
 data PartialOptions = PartialOptions
-    { partialWeekStart  :: !(Maybe Day)
+    { partialPeriodStart :: !(Maybe Day)
     , partialOwnerEmail :: !(Maybe Text)
     , partialPassword   :: !(Maybe Text)
     , partialVenueName  :: !Text
@@ -329,9 +365,11 @@ data PartialOptions = PartialOptions
 usage :: Text
 usage =
     Text.unlines
-        [ "SeedXeroLeaveStagingTest --week-start=YYYY-MM-DD --owner-email=EMAIL --password=PASSWORD [--venue-name=NAME]"
+        [ "SeedXeroLeaveStagingTest --owner-email=EMAIL --password=PASSWORD [--period-start=YYYY-MM-DD] [--venue-name=NAME]"
         , ""
         , "Staging only. Requires SEED_XERO_LEAVE_STAGING_TEST=confirm."
-        , "The week start must be a Monday that is a VIC statewide public holiday."
-        , "Creates a new venue, owner, three staff and eight approved timesheets."
+        , "--period-start is the first day of a seven-day Xero pay period; it defaults to"
+        , "the most recent Tuesday (the Demo Company's weekly calendar runs Tuesday to Monday)."
+        , "Creates a new venue, owner, three staff and seven approved timesheets, plus an"
+        , "eighth public-holiday shift when the period has a statewide holiday on a free day."
         ]
