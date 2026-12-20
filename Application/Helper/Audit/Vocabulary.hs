@@ -48,6 +48,7 @@ data AuditEventType
     | XeroConnectionFailedAudit
     | XeroReferenceSyncSucceededAudit
     | XeroReferenceSyncFailedAudit
+    | XeroLeaveAccrualActivatedAudit
     | FeedbackSubmittedAudit
     | FeedbackEditedAudit
     | FeedbackPublishedAudit
@@ -112,6 +113,7 @@ auditEventTypeText XeroConnectionCompletedAudit = "xero_connection_completed"
 auditEventTypeText XeroConnectionFailedAudit = "xero_connection_failed"
 auditEventTypeText XeroReferenceSyncSucceededAudit = "xero_reference_sync_succeeded"
 auditEventTypeText XeroReferenceSyncFailedAudit = "xero_reference_sync_failed"
+auditEventTypeText XeroLeaveAccrualActivatedAudit = "xero_leave_accrual_activated"
 
 auditSourceChannelText :: AuditSourceChannel -> Text
 auditSourceChannelText WebAuditSource         = "web"

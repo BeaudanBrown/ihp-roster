@@ -2,10 +2,10 @@ module Test.XeroTimesheetReadinessSpec where
 
 import Application.Fixture.PayrollFixtures (createAndApproveEntry)
 import Application.Helper.TimesheetPayLedger (ApprovedPayLedgerError (..))
+import Application.Helper.TimesheetSelection (TimesheetSelection (..))
 import Application.Helper.Xero
 import Application.Helper.XeroAdminTypes
 import Application.Helper.XeroPayItems
-import Application.Helper.TimesheetSelection (TimesheetSelection (..))
 import Application.Helper.XeroTimesheetReadiness hiding
                                                  (validateXeroTimesheetReadiness)
 import qualified Application.Helper.XeroTimesheetReadiness as Readiness
@@ -903,6 +903,8 @@ createReadinessFixtureWithMappings readyMapped calendarType periodStart periodEn
     venue <- createVenueWithConfig "Xero Readiness Venue"
     owner <- createUserRecord "owner@example.com" "admin" True
     _ <- createVenueMembershipRecord venue owner VenueOwner
+    -- These fixtures cover hospitality-award-v2 routing (ADR 0012).
+    activateLeaveAccrualForTest venue owner
     awardLevel <- createPayLevelRecordWithRates venue "Level 2" 25 2 3 1 1.25 1.5
     staff <- createStaffRecord venue Nothing "Ada" "Lovelace"
     staff <- staff |> set #employmentBasis Permanent |> set #payAssignmentMode AwardRate |> set #defaultAwardLevelId (Just awardLevel.id) |> updateRecord

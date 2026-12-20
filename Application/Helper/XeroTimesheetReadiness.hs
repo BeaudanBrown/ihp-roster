@@ -26,6 +26,7 @@ import Application.WageEngine (AwardBreakdown (..), CalculationSource (..),
 import Application.WageSourceEnforcement (WageEntryFailure (..),
                                           enforceFinalWageEntries,
                                           renderWageEntryFailure)
+import Application.Xero.LeaveAccrualActivation.Status (venueLeaveAccrualActive)
 import Application.Xero.ReferenceTrust (xeroReferenceSnapshotMaxAge)
 import Application.Xero.Timesheets.Buckets
 import Application.Xero.Timesheets.Error (XeroPreparationError (..))
@@ -127,7 +128,13 @@ validateXeroTimesheetReadiness request =
             approvedEntries = approvedSubmittableEntries entries
             includedStaffIds = List.nub (map (.staffId) approvedEntries)
         wageSourceResult <- enforceFinalWageEntries approvedEntries
-        singleRateEntryIds <- fetchSingleRateAwardEntryIds approvedEntries
+        -- ADR 0012 ships dormant: only an activated venue must upgrade v1
+        -- entries; a dormant venue keeps submitting them as before.
+        leaveAccrualActive <- venueLeaveAccrualActive (unpackId request.readinessVenueId)
+        singleRateEntryIds <-
+            if leaveAccrualActive
+                then fetchSingleRateAwardEntryIds approvedEntries
+                else pure []
         fetchXeroLocalEarningsBucketsForEntries request.readinessVenueId approvedEntries >>= \case
             Left appError -> pure (Left appError)
             Right bucketOutcome -> do

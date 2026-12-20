@@ -411,6 +411,7 @@ Application/Script/SeedProfile.hs	development	performance-fixture	-	Synthetic pr
 Application/Script/SeedXeroLeaveStagingTest.hs	production	operational-script-closure	Application.Script.SeedXeroLeaveStagingTest	Reachable from Application.Script.SeedXeroLeaveStagingTest
 Application/Script/SyncFwcMapd.hs	development	operator-development-tool	-	Interactive source sync tool with no NixOS or deployment consumer; runnable from the development shell
 Application/Script/XeroKeepaliveSweep.hs	production	operational-script-closure	Application.Script.XeroKeepaliveSweep	Reachable from Application.Script.XeroKeepaliveSweep
+Application/Script/XeroLeaveAccrualActivation.hs	production	operational-script-closure	Application.Script.XeroLeaveAccrualActivation	Reachable from Application.Script.XeroLeaveAccrualActivation
 Application/Script/XeroPayItemProbe.hs	production	operational-script-closure	Application.Script.XeroPayItemProbe	Reachable from Application.Script.XeroPayItemProbe
 Application/Staff/Mutations.hs	production	runtime	Main	Reachable from Main
 Application/StaffDefaults.hs	production	runtime	Main	Reachable from Main
@@ -455,6 +456,8 @@ Application/Xero/EmployeeId.hs	production	runtime	Main	Reachable from Main
 Application/Xero/GeneralPayItems.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Incident.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Keepalive.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/Xero/LeaveAccrualActivation.hs	production	runtime	Main	Reachable from Main
+Application/Xero/LeaveAccrualActivation/Status.hs	production	runtime	Main	Reachable from Main
 Application/Xero/PayAdjustmentFindings.hs	production	runtime	Main	Reachable from Main
 Application/Xero/PayTemplate.hs	production	runtime	Main	Reachable from Main
 Application/Xero/PayrollSourceKey.hs	production	runtime	Main	Reachable from Main

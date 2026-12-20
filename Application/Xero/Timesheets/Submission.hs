@@ -19,16 +19,15 @@ import Application.Error.Runtime (ExternalRuntimeCategory (..),
 import Application.Error.Types (AppResult)
 import Application.Helper.Xero
 import Application.Helper.XeroTimesheetReadiness
+import qualified Application.VenueTime.Seconds as Seconds
 import Application.WageSourceEnforcement (enforceFinalWageEntries,
                                           renderWageEntryFailures)
 import Application.Xero.Connection
 import Application.Xero.Incident (XeroPayAdjustmentFinding (..),
                                   reconcileXeroPayAdjustmentIncident,
                                   reconcileXeroSubmissionIncident)
-import Application.Xero.Timesheets.TemplateWrite
+import Application.Xero.LeaveAccrualActivation.Status (venueLeaveAccrualActive)
 import Application.Xero.PayAdjustmentFindings
-import qualified Application.VenueTime.Seconds as Seconds
-import qualified Data.Map.Strict as Map
 import Application.Xero.Timesheets.Error (XeroPreparationError (..))
 import Application.Xero.Timesheets.Preview
 import Application.Xero.Timesheets.ProviderWrite
@@ -36,6 +35,7 @@ import Application.Xero.Timesheets.Reconciliation (XeroTimesheetReconciliationDe
                                                    reconcileXeroTimesheet)
 import Application.Xero.Timesheets.ReconciliationReview
 import Application.Xero.Timesheets.Reservation
+import Application.Xero.Timesheets.TemplateWrite
 import Application.Xero.WorkflowState (xeroSubmissionIsInProgress,
                                        xeroSubmissionIsSuperseded,
                                        xeroSubmissionRunStatusFromStatuses)
@@ -43,6 +43,7 @@ import Control.Monad (void)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as AesonKeyMap
 import qualified Data.List as List
+import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import qualified Data.Vector as Vector
 import Generated.Types
@@ -185,6 +186,9 @@ buildFreshSubmissionPlan request connection remoteTimesheets = do
                                 Right previewRun -> do
                                     reservations <- mapM (previewReservation connection previewInput.previewTimesheetEntries) previewRun.previewRunTimesheets
                                     reviews <- reviewXeroTimesheetReservations reservations remoteTimesheets
+                                    -- ADR 0012 findings concern leave accrual, so a
+                                    -- dormant venue raises none.
+                                    leaveAccrualActive <- venueLeaveAccrualActive (unpackId request.readinessVenueId)
                                     let reviewSnapshot = reconciliationReviewSnapshotJson reviews
                                     pure $ submissionSuccess FreshSubmissionPlan
                                         { freshPlanRequest = readinessRequest
@@ -192,7 +196,7 @@ buildFreshSubmissionPlan request connection remoteTimesheets = do
                                         , freshPlanDuplicateSnapshot = duplicateSnapshotWithReview remoteTimesheets reviewSnapshot
                                         , freshPlanPreviewRun = previewRun
                                         , freshPlanReservations = reservations
-                                        , freshPlanFindings = previewFindings previewInput
+                                        , freshPlanFindings = if leaveAccrualActive then previewFindings previewInput else []
                                         }
 
 reapprovalChangeCount :: Aeson.Value -> Int

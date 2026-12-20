@@ -1925,6 +1925,24 @@ CREATE TABLE xero_pay_item_account_code_selections (
     FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
     FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE RESTRICT
 );
+-- ADR 0012 activation: one row per venue switched to
+-- hospitality-award-v2 and Xero leave accrual. Absent means dormant (v1).
+CREATE TABLE xero_leave_accrual_activations (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
+    venue_id UUID NOT NULL,
+    activated_by_user_id UUID NOT NULL,
+    activated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    conversion_from_date DATE NOT NULL,
+    converted_entry_count INT DEFAULT 0 NOT NULL,
+    failed_entry_count INT DEFAULT 0 NOT NULL,
+    summary JSONB DEFAULT '{}'::JSONB NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    UNIQUE(venue_id),
+    FOREIGN KEY (venue_id) REFERENCES venues (id) ON DELETE RESTRICT,
+    FOREIGN KEY (activated_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CHECK (converted_entry_count >= 0),
+    CHECK (failed_entry_count >= 0)
+);
 CREATE TABLE xero_pay_item_requirement_records (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
     venue_id UUID NOT NULL,

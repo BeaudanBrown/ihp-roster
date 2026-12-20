@@ -187,7 +187,15 @@ fixtureWeekdayIndex day = case dayOfWeek day of
 
 
 seedCanonicalPayrollFixtureForWeek :: (?modelContext :: ModelContext) => Day -> IO CanonicalPayrollFixture
-seedCanonicalPayrollFixtureForWeek fixtureWeekStart = do
+seedCanonicalPayrollFixtureForWeek = seedCanonicalPayrollFixtureWith False
+
+-- | The canonical fixture with ADR 0012 leave accrual switched on before any
+-- approval, so every entry seals hospitality-award-v2.
+seedActivatedCanonicalPayrollFixtureForWeek :: (?modelContext :: ModelContext) => Day -> IO CanonicalPayrollFixture
+seedActivatedCanonicalPayrollFixtureForWeek = seedCanonicalPayrollFixtureWith True
+
+seedCanonicalPayrollFixtureWith :: (?modelContext :: ModelContext) => Bool -> Day -> IO CanonicalPayrollFixture
+seedCanonicalPayrollFixtureWith leaveAccrualActive fixtureWeekStart = do
     let dayAtOffset offset = addDays offset fixtureWeekStart
     venue <- createVenueWithConfig "Payroll Parity Venue"
     venueConfig <- query @VenueConfig |> filterWhere (#venueId, unpackId venue.id) |> fetchOne
@@ -196,6 +204,12 @@ seedCanonicalPayrollFixtureForWeek fixtureWeekStart = do
         |> updateRecord
     admin <- createUserRecord "payroll-parity-admin@example.com" "staff" True
     _ <- provisionVenueUser venue admin VenueAdmin "Payroll" "Admin"
+    when leaveAccrualActive do
+        newRecord @XeroLeaveAccrualActivation
+            |> set #venueId (unpackId venue.id)
+            |> set #activatedByUserId (unpackId admin.id)
+            |> set #conversionFromDate fixtureWeekStart
+            |> createRecordDiscardResult
     dayNames <- seedWeekDayNames venue
     levelOne <- createPayLevelRecordWithRates venue "LVL 1" 30 0 0 1.25 1.5 1.75
     levelTwo <- createPayLevelRecordWithRates venue "LVL 2" 36 0 0 1.25 1.5 1.75

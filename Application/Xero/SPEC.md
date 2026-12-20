@@ -199,7 +199,9 @@ issue and, when cross-system design remains unresolved, a new workstream.
   `xero_pay_adjustment` warning incident per submission run, with counts only.
   Preparation re-approves selected `hospitality-award-v1` Award entries through
   the audited approval-repair path; mixed-version submissions are unsupported.
-  Connections need `payroll.employees`.
+  Connections need `payroll.employees`. All of this applies only to venues
+  switched on through `Application.Xero.LeaveAccrualActivation`; other venues
+  seal `hospitality-award-v1`, raise no findings and write no templates.
 - Venue-scoped Xero operational incidents use three exact terminal triggers:
   persisted `reauthorization_required`; the reference-sync retry policy's terminal
   or exhausted branch; and a persisted per-operation timesheet submission in

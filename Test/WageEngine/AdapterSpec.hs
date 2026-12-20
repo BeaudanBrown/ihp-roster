@@ -320,6 +320,7 @@ databaseTests = aroundAll withDatabaseTestContext do
                     |> filterWhere (#classificationFixedId, 243)
                     |> fetchOne
                 approver <- createUserRecord "ledger-approver@example.com" "admin" True
+                activateLeaveAccrualForTest venue approver
                 staff <- createStaffRecord venue Nothing "Ledger" "Worker"
                     >>= updateRecord
                         . set #employmentBasis Permanent
@@ -572,6 +573,7 @@ databaseTests = aroundAll withDatabaseTestContext do
                     |> filterWhere (#classificationFixedId, 246)
                     |> fetchOne
                 approver <- createUserRecord "approved-award-bulk@example.com" "admin" True
+                activateLeaveAccrualForTest venue approver
                 staff <- createStaffRecord venue Nothing "Approved" "Bulk"
                     >>= updateRecord
                         . set #employmentBasis Permanent

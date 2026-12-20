@@ -78,8 +78,8 @@ import qualified Test.FrontendSurfaceRequestAdapterSpec
 import qualified Test.FwcMapdSyncSpec
 import qualified Test.HorizontalScrollSpec
 import qualified Test.HostWatchdogSpec
-import qualified Test.LeaveAccrualBacklogSourceSpec
 import qualified Test.LeaveAccrualBacklogCsvSpec
+import qualified Test.LeaveAccrualBacklogSourceSpec
 import qualified Test.LeaveAccrualBacklogSpec
 import qualified Test.LeaveAccrualCalculateSpec
 import qualified Test.LeaveAccrualXeroEvidenceSpec
@@ -124,6 +124,7 @@ import qualified Test.RosterTemplatesSpec
 import qualified Test.RosterWageDisplaySpec
 import qualified Test.SchemaSpec
 import qualified Test.SecondsSpec
+import qualified Test.SeedXeroLeaveStagingTestSpec
 import qualified Test.StaffDocumentsRsaSpec
 import qualified Test.StripeBillingSpec
 import qualified Test.StripeContractSpec
@@ -151,10 +152,6 @@ import qualified Test.WageEngine.ContractSpec
 import qualified Test.WageEngine.MealBreakSpec
 import qualified Test.WageEngine.MinimumPaymentSpec
 import qualified Test.WageEngine.OrdinaryDifferenceSpec
-import qualified Test.XeroPayTemplateSpec
-import qualified Test.XeroPayTemplateSubmissionSpec
-import qualified Test.SeedXeroLeaveStagingTestSpec
-import qualified Test.XeroPayAdjustmentFindingsSpec
 import qualified Test.WageEngine.RulesSpec
 import qualified Test.WageSourceAlertSpec
 import qualified Test.WageSourceEnforcementSpec
@@ -165,6 +162,10 @@ import qualified Test.XeroEmployeeIdSpec
 import qualified Test.XeroImportedPayItemsSpec
 import qualified Test.XeroIncidentSpec
 import qualified Test.XeroKeepaliveSpec
+import qualified Test.XeroLeaveAccrualActivationSpec
+import qualified Test.XeroPayAdjustmentFindingsSpec
+import qualified Test.XeroPayTemplateSpec
+import qualified Test.XeroPayTemplateSubmissionSpec
 import qualified Test.XeroReferenceDemandSpec
 import qualified Test.XeroReferenceSyncJobSpec
 import qualified Test.XeroReferenceSyncPolicySpec
@@ -619,5 +620,6 @@ allSuites =
     , databaseSuite BroadCleanStateRequired CommittedVisibilityNotRequired SuiteDefinition{definitionLabel = "XeroTimesheetSubmission", definitionEstimatedRuntimeSeconds = 4.6, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = LargeFixture, definitionExternalMocks = [XeroHttpMock], definitionOwnedInvariants = [P6], definitionPartialInvariants = []} Test.XeroTimesheetSubmissionSpec.tests
     , databaseSuite BroadCleanStateRequired CommittedVisibilityNotRequired SuiteDefinition{definitionLabel = "XeroPayTemplateSubmission", definitionEstimatedRuntimeSeconds = 2.0, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = LargeFixture, definitionExternalMocks = [XeroHttpMock], definitionOwnedInvariants = [], definitionPartialInvariants = []} Test.XeroPayTemplateSubmissionSpec.tests
     , databaseSuite BroadCleanStateRequired CommittedVisibilityNotRequired SuiteDefinition{definitionLabel = "SeedXeroLeaveStagingTest", definitionEstimatedRuntimeSeconds = 1.5, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = MediumFixture, definitionExternalMocks = [], definitionOwnedInvariants = [], definitionPartialInvariants = []} Test.SeedXeroLeaveStagingTestSpec.tests
+    , databaseSuite BroadCleanStateRequired CommittedVisibilityNotRequired SuiteDefinition{definitionLabel = "XeroLeaveAccrualActivation", definitionEstimatedRuntimeSeconds = 2.0, definitionFeedbackLane = BroadAcceptance, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = MediumFixture, definitionExternalMocks = [], definitionOwnedInvariants = [], definitionPartialInvariants = []} Test.XeroLeaveAccrualActivationSpec.tests
     , pureSuite SuiteDefinition{definitionLabel = "XeroWorkflowState", definitionEstimatedRuntimeSeconds = 0.1, definitionFeedbackLane = RoutineCorrectness, definitionInvariantFamily = XeroPayroll, definitionFixtureCost = FixtureFree, definitionExternalMocks = [], definitionOwnedInvariants = [], definitionPartialInvariants = []} Test.XeroWorkflowStateSpec.tests
     ]

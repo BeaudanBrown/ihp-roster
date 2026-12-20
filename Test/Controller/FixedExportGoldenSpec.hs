@@ -81,7 +81,8 @@ tests = aroundAll withDatabaseTestContext do
             withCleanDb do
                 let weekStart = fromGregorian 2025 1 6
                     weekEnd = addDays 6 weekStart
-                fixture <- seedCanonicalPayrollFixtureForWeek weekStart
+                -- The golden records hospitality-award-v2 lines (ADR 0012).
+                fixture <- seedActivatedCanonicalPayrollFixtureForWeek weekStart
                 overnightEntry <- createAndApproveEntry fixture.venue fixture.avaStaff weekEnd fixture.admin fixture.approvedAt
                     [ set #shiftTypeId (unpackId fixture.barShift.id)
                     , setTestStartTime (TimeOfDay 15 0 0)
@@ -154,7 +155,8 @@ tests = aroundAll withDatabaseTestContext do
 
         it "renders the canonical payroll earnings CSV shape exactly after normalizing row ids" $ withContext do
             withCleanDb do
-                fixture <- seedCanonicalPayrollFixtureForWeek goldenWeekStart
+                -- The golden records hospitality-award-v2 lines (ADR 0012).
+                fixture <- seedActivatedCanonicalPayrollFixtureForWeek goldenWeekStart
                 exportJob <- generatePayrollExportJob fixture.admin fixture.venue PayrollEarningsCsv
                 expectedCsv <- readExportFixtureText "payroll_earnings-expected.normalized.csv"
 
@@ -551,6 +553,8 @@ seedPayrollMatrixFixture = do
     _ <- venueConfig |> set #rosterWeekStartsOn 2 |> updateRecord
     admin <- createUserRecord "payroll-matrix-admin@example.com" "staff" True
     _ <- createVenueMembershipRecord venue admin VenueAdmin
+    -- The goldens record the hospitality-award-v2 lines (ADR 0012).
+    activateLeaveAccrualForTest venue admin
     _ <- seedWeekDayNames venue
     levelOne <- createPayLevelRecordWithRates venue "LVL 1" 30 3 6 1 1.5 1.75
     levelTwo <- createPayLevelRecordWithRates venue "LVL 2" 36 4 8 1 1.5 1.75

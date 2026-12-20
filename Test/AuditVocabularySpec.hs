@@ -56,6 +56,7 @@ auditEventWireContract =
     , (XeroConnectionFailedAudit, "xero_connection_failed")
     , (XeroReferenceSyncSucceededAudit, "xero_reference_sync_succeeded")
     , (XeroReferenceSyncFailedAudit, "xero_reference_sync_failed")
+    , (XeroLeaveAccrualActivatedAudit, "xero_leave_accrual_activated")
     , (FeedbackSubmittedAudit, "feedback_submitted")
     , (FeedbackEditedAudit, "feedback_edited")
     , (FeedbackPublishedAudit, "feedback_published")

@@ -16,12 +16,12 @@
 -- never modifies existing venues, users or timesheets.
 module Application.Script.SeedXeroLeaveStagingTest where
 
+import Application.Helper.Audit.Vocabulary (AuditSourceChannel (SystemAuditSource))
 import Application.Helper.Pay (ensureShiftTypePayVersionForShiftType,
                                ensureStaffPayVersionForStaff)
 import Application.Helper.VenueBootstrap (createVenueWithBootstrapConfigInCurrentTransaction,
                                           defaultVenueBootstrapConfig,
                                           provisionVenueUser)
-import Application.Helper.Audit.Vocabulary (AuditSourceChannel (SystemAuditSource))
 import Application.Operator.Error
 import Application.Script.Prelude
 import Application.TimesheetApproval (ApprovalEngineMode (InitialApproval),
@@ -48,11 +48,11 @@ data SeedOptions = SeedOptions
 -- | One test person. Bepis staff are linked to placeholder accounts so they
 -- appear in Xero staff mapping (linked, active, not trial).
 data SeedStaff = SeedStaff
-    { seedKey        :: !Text
-    , seedFirstName  :: !Text
-    , seedLastName   :: !Text
-    , seedBasis      :: !StaffEmploymentBasisEnum
-    , seedOwnLevel   :: !Int
+    { seedKey       :: !Text
+    , seedFirstName :: !Text
+    , seedLastName  :: !Text
+    , seedBasis     :: !StaffEmploymentBasisEnum
+    , seedOwnLevel  :: !Int
     }
 
 data SeedShift = SeedShift
@@ -146,6 +146,13 @@ seedXeroLeaveTest options = do
                 (venue, _) <- createVenueWithBootstrapConfigInCurrentTransaction (defaultVenueBootstrapConfig options.optionVenueName)
                 owner <- createConfirmedUser options.optionOwnerEmail options.optionPassword
                 _ <- provisionVenueUser venue owner VenueOwner "Owner" "Leavetest"
+                -- ADR 0012 ships dormant; this synthetic venue tests the
+                -- activated path, so it is switched on before approvals.
+                newRecord @XeroLeaveAccrualActivation
+                    |> set #venueId (unpackId venue.id)
+                    |> set #activatedByUserId (unpackId owner.id)
+                    |> set #conversionFromDate options.optionWeekStart
+                    |> createRecordDiscardResult
                 defaultShift <- createSeedShiftType owner venue "Leave test - staff level" StaffDefault Nothing today
                 higherShift <- createSeedShiftType owner venue "Leave test - Level 4" AwardRate (Just level4.id) today
                 lowerShift <- createSeedShiftType owner venue "Leave test - Level 1" AwardRate (Just level1.id) today
@@ -176,7 +183,7 @@ seedXeroLeaveTest options = do
                     }
             pure case outcome of
                 Left (SeedAbort message) -> Left (ScriptOperationFailed message)
-                Right result -> Right result
+                Right result             -> Right result
 
 newtype SeedAbort = SeedAbort Text
     deriving (Show)

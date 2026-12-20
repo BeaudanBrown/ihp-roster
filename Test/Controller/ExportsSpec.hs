@@ -518,6 +518,7 @@ tests = aroundAll withDatabaseTestContext do
             withCleanDb do
                 venue <- createVenueWithConfig "Unlinked manual workbook"
                 admin <- createUserRecord "manual-workbook@example.com" "staff" True
+                activateLeaveAccrualForTest venue admin
                 _ <- createVenueMembershipRecord venue admin VenueAdmin
                 _ <- seedWeekDayNames venue
                 level <- createPayLevelRecordWithRates venue "Level 1" 30 2.5 3 1 1.5 1.75
@@ -941,6 +942,7 @@ tests = aroundAll withDatabaseTestContext do
                 let approvedAt = UTCTime (fromGregorian 2025 1 12) (secondsToDiffTime 7200)
                 venue <- createVenueWithConfig "Payroll Earnings Venue"
                 admin <- createUserRecord "payroll-earnings-admin@example.com" "staff" True
+                activateLeaveAccrualForTest venue admin
                 _ <- createVenueMembershipRecord venue admin VenueAdmin
                 _ <- seedWeekDayNames venue
                 levelOne <- createPayLevelRecordWithRates venue "LVL 1" 30 0 0 1.25 1.5 1.75

@@ -283,6 +283,8 @@ data SupportController
     | ShowPublicHolidaysSectionAction
     | RunXeroTimesheetDiagnosticAction
     | DownloadXeroLeaveBacklogAction
+    | PreviewXeroLeaveAccrualActivationAction
+    | ActivateXeroLeaveAccrualAction
     | CreateSupportVenueOnboardingInvitationAction
     | RenewSupportVenueOnboardingInvitationAction { onboardingInvitationId :: !(Id VenueOnboardingInvitation) }
     | CreateFwcMapdRefreshJobAction

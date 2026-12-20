@@ -93,19 +93,29 @@ Findings:
 
 ## Release
 
-- The release migration marks every Xero connection lacking
-  `payroll.employees` as `reauthorization_required`, so owners get the existing
-  Reconnect prompt on the Xero page.
-- Preparation re-approves selected `v1` entries as `v2` through the existing
-  audited approval-repair path. Mixed-version submissions are unsupported.
+- The release ships dormant (owner decision, 2026-12-20): every venue keeps
+  `hospitality-award-v1` approvals and the original submission path until a
+  super admin switches it on from the Support page (**Xero Leave Accrual**)
+  or with `XeroLeaveAccrualActivation`. Procedure:
+  [`Application/Migration/xero-leave-accrual-activation-runbook.md`](../../Application/Migration/xero-leave-accrual-activation-runbook.md).
+- Switching a venue on re-approves its approved `v1` Award entries from the
+  start of the current roster week as `v2` in one audited transaction, cancels
+  unfinished uploads, and marks a connection lacking `payroll.employees` for
+  reconnection. Preview runs the same transaction and rolls it back.
+- Entries that cannot be converted keep `v1`; preparation still re-approves
+  selected `v1` entries at an activated venue. Mixed-version submissions are
+  unsupported.
+- Migration `1797768000` adds the activation table and restores the
+  connections that the staging-only `1797513600` marked for reconnection.
 - Previously created dated items remain in Xero untouched.
-- There is no feature switch. Validate on staging against the Xero AU Demo
-  Company with fake data, then release to all venues at once.
+- Validate on staging against the Xero AU Demo Company with fake data, then
+  switch venues on one at a time.
 - The pre-release leave backlog is corrected manually outside this work.
 
 ## Implementation Status
 
-Implemented on `t3/xero-leave-sync-research` (not yet on `staging`):
+Implemented on `t3/xero-leave-sync-research` and
+`t3/xero-timesheet-leave-transition`:
 
 - v2 breakdown, sealed at approval; backfill keeps v1.
 - general item catalogue, creation and one-time account prompt;
@@ -114,9 +124,12 @@ Implemented on `t3/xero-leave-sync-research` (not yet on `staging`):
 - preparation re-approval of selected v1 Award entries, with a finding when a
   total changes beyond five cents;
 - `xero_pay_adjustment` incident with all five findings;
-- migration `1797513600` for connections lacking `payroll.employees`.
+- dormant release: per-venue activation (`xero_leave_accrual_activations`),
+  Support page preview and switch-on, `XeroLeaveAccrualActivation` operator
+  script, and migration `1797768000`.
 
-Remaining before release: staging validation against the AU Demo Company.
+Remaining before switching a production venue on: staging validation against
+the AU Demo Company, and a preview against a production-database copy.
 
 ### Staging Test Checklist
 

@@ -19,6 +19,7 @@ import Application.WageEngine
 import Application.WageEngine.Adapter
 import Application.WageSourceFacts
 import Application.WageSourcePolicy
+import Application.Xero.LeaveAccrualActivation.Status (fetchLeaveAccrualActiveVenueIds)
 import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -87,12 +88,13 @@ evaluateUnsealedWagesWithPolicy mode subjects = do
     sourceFacts <- loadWageSourceFactsFor
         (map (.wageSubjectVenueId) subjects)
         (Set.unions (map subjectTargetYears subjects))
+    activeVenueIds <- fetchLeaveAccrualActiveVenueIds (map (.wageSubjectVenueId) subjects)
     now <- getCurrentTime
-    pure $ Map.fromList (map (evaluateOne (PolicyClock now) sourceFacts contexts) subjects)
+    pure $ Map.fromList (map (evaluateOne (PolicyClock now) sourceFacts contexts activeVenueIds) subjects)
   where
     validSubjects = filter (isNothing . immutableVersionError mode) subjects
 
-    evaluateOne clock sourceFacts contexts subject =
+    evaluateOne clock sourceFacts contexts activeVenueIds subject =
         (subject.wageSubjectKey, do
             maybe (Right ()) Left (immutableVersionError mode subject)
             context <-
@@ -102,7 +104,7 @@ evaluateUnsealedWagesWithPolicy mode subjects = do
             calculation <- Bifunctor.first (WageSubjectCalculationFailed subject.wageSubjectKey) $
                 calculateTimesheetPay
                     ((calculationInputFromLoadedContext context segments (authoritativeUnpaidMealBreak subject.wageSubjectBoundaries))
-                        { calculationAwardBreakdown = modeBreakdown mode })
+                        { calculationAwardBreakdown = modeBreakdown mode (subject.wageSubjectVenueId `Set.member` activeVenueIds) })
             let diagnostics = case mode of
                     HistoricalBackfillWageEvaluation -> []
                     _ -> subjectSourceDiagnostics clock sourceFacts subject calculation
@@ -116,13 +118,18 @@ evaluateUnsealedWagesWithPolicy mode subjects = do
                     }
         )
 
--- | New approvals seal @hospitality-award-v2@ (ADR 0012). Historical
--- backfill reconstructs ledgers that predate v2, so it keeps v1.
-modeBreakdown :: WageEvaluationMode -> AwardBreakdown
-modeBreakdown = \case
-    DraftWageEvaluation -> OrdinaryDifferenceBreakdown
-    ApprovalWageEvaluation -> OrdinaryDifferenceBreakdown
+-- | ADR 0012 ships dormant: approvals and drafts use
+-- @hospitality-award-v2@ only for venues a super admin has activated.
+-- Historical backfill reconstructs ledgers that predate v2, so it keeps v1.
+modeBreakdown :: WageEvaluationMode -> Bool -> AwardBreakdown
+modeBreakdown mode leaveAccrualActive = case mode of
     HistoricalBackfillWageEvaluation -> SingleRateBreakdown
+    DraftWageEvaluation              -> activeBreakdown
+    ApprovalWageEvaluation           -> activeBreakdown
+  where
+    activeBreakdown
+        | leaveAccrualActive = OrdinaryDifferenceBreakdown
+        | otherwise = SingleRateBreakdown
 
 subjectSourceDiagnostics :: PolicyClock -> WageSourceFacts -> UnsealedWageSubject -> WageCalculation -> [SourceDiagnostic]
 subjectSourceDiagnostics clock facts subject calculation =

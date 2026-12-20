@@ -84,6 +84,10 @@ named approval boundary in that runbook.
   separately approved authenticated DataVic cutover. Revision `1792199000`
   preserves legacy timestamps; it does not retire overrides or import dates.
 
+- `xero-leave-accrual-activation-runbook.md` — ADR 0012 ships dormant
+  (revision `1797768000`); per-venue audited switch-on, production-copy
+  rehearsal and recovery.
+
 ## Data-Preserving Enum Conversions
 
 GitHub #338's feedback/shift-colour enum preflight, verification, and rollback

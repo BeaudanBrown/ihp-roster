@@ -12,4 +12,5 @@ PublicHolidayRefreshSweep	recurring-service	Config/nix/modules/ihp-roster.nix	/b
 RsaReminderSweep	recurring-service	Config/nix/modules/ihp-roster.nix	/bin/RsaReminderSweep	Roster shift acknowledgement reminder timer executable
 SeedXeroLeaveStagingTest	staging-fixture	docs/runbooks/xero-leave-staging-test.md	/bin/SeedXeroLeaveStagingTest	Operator-started staging seed; requires explicit confirmation and refuses CI
 XeroPayItemProbe	integration-probe	docs/runbooks/xero-pay-template-probe.md	/bin/XeroPayItemProbe	Operator-started staging probe service; refuses non-demo organisations and CI
+XeroLeaveAccrualActivation	migration-recovery	Application/Migration/xero-leave-accrual-activation-runbook.md	XeroLeaveAccrualActivation --preview	Explicit operator-targeted ADR 0012 activation and production-copy rehearsal
 XeroKeepaliveSweep	recurring-service	Config/nix/modules/ihp-roster.nix	/bin/XeroKeepaliveSweep	Xero keepalive timer executable

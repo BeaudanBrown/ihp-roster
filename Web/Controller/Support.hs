@@ -10,6 +10,7 @@ import Application.FwcMapd.Job (enqueueFwcMapdRefreshJob,
                                 fwcMapdRefreshJobKind)
 import Application.Helper.FrontendContract.Surface.Support.Resource
 import Application.Helper.FwcMapd (FwcMapdAdminData, fetchFwcMapdAdminData)
+import Application.Helper.Htmx (requestAuditSourceChannel)
 import Application.Helper.SurfaceResource (LiveMutationResult (liveMutationValue),
                                            liveMutationResult)
 import Application.Helper.VenueInvitation (accountInvitationConflictMessage,
@@ -18,15 +19,20 @@ import Application.Helper.VenueInvitation (accountInvitationConflictMessage,
 import Application.Helper.VenueOnboardingInvitation (venueOnboardingInvitationLifetime)
 import Application.Helper.View (PageHelpTopicId (..), lookupPageHelpTopic)
 import Application.InvitationDelivery.Enqueue (enqueueVenueOnboardingInvitationEmail)
+import Application.LeaveAccrual.Backlog (BacklogReport (..), renderBacklogCsv)
+import Application.LeaveAccrual.BacklogRun (backlogRunErrorMessage,
+                                            runLeaveBacklogForVenue)
+import Application.LeaveAccrual.BacklogSource (BacklogScope (..))
 import Application.PublicHolidays.ActiveJob (activePublicHolidayJobKind)
 import Application.PublicHolidays.Coverage (fetchPublicHolidayCoverage)
 import qualified Application.PublicHolidays.Policy as PublicHolidayPolicy
 import Application.VenueInvitation.Mutations (withVenueInvitationEmailLockInCurrentTransaction)
 import Application.VenueOnboardingInvitation.Mutations (withVenueOnboardingInvitationRenewalLock)
-import Application.LeaveAccrual.Backlog (BacklogReport (..), renderBacklogCsv)
-import Application.LeaveAccrual.BacklogRun (backlogRunErrorMessage,
-                                            runLeaveBacklogForVenue)
-import Application.LeaveAccrual.BacklogSource (BacklogScope (..))
+import Application.Xero.LeaveAccrualActivation (LeaveAccrualActivationError,
+                                                LeaveAccrualActivationMode (..),
+                                                LeaveAccrualActivationReport,
+                                                runLeaveAccrualActivation)
+import Application.Xero.LeaveAccrualActivation.Status (fetchVenueLeaveAccrualActivation)
 import Application.Xero.Timesheets.Diagnostic (XeroTimesheetDiagnosticError (..),
                                                fetchXeroTimesheetDiagnostic)
 import Control.Monad (guard, void)
@@ -35,9 +41,9 @@ import Data.Coerce (coerce)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import qualified Data.UUID as UUID
-import qualified Network.HTTP.Types.URI as URI
 import Network.HTTP.Types.Header (hContentDisposition, hContentType)
 import Network.HTTP.Types.Status (status200, status400)
+import qualified Network.HTTP.Types.URI as URI
 import Network.Wai (responseLBS)
 import Text.Read (readMaybe)
 import Web.Controller.Prelude
@@ -68,7 +74,28 @@ instance Controller SupportController where
         let xeroDiagnosticSubmissionId = ""
         let xeroTimesheetDiagnostic = Nothing
         let xeroTimesheetDiagnosticError = Nothing
+        leaveAccrualPanel <- fetchLeaveAccrualPanel Nothing
         render IndexView { .. }
+
+    -- ADR 0012 activation. Preview and activation run the same transaction;
+    -- preview rolls it back. Both are scoped to the venue selected for
+    -- support and need a fresh passkey.
+    action currentAction@PreviewXeroLeaveAccrualActivationAction = runBepis currentAction BepisMutationAction do
+        ensureCurrentVenue
+        ensureFreshPasskeyReady
+        result <- runLeaveAccrualActivation PreviewLeaveAccrualActivation currentUser.id currentVenue.id requestAuditSourceChannel
+        renderSupportIndexWithLeaveAccrual (Just result)
+
+    action currentAction@ActivateXeroLeaveAccrualAction = runBepis currentAction BepisMutationAction do
+        ensureCurrentVenue
+        ensureFreshPasskeyReady
+        if paramOrDefault @Text "" "confirmVenueName" /= currentVenue.name
+            then do
+                setErrorMessage "Type the venue name exactly to switch on leave accrual."
+                redirectTo SupportAction
+            else do
+                result <- runLeaveAccrualActivation ApplyLeaveAccrualActivation currentUser.id currentVenue.id requestAuditSourceChannel
+                renderSupportIndexWithLeaveAccrual (Just result)
 
     action currentAction@RunXeroTimesheetDiagnosticAction = runBepis currentAction BepisMutationAction do
         ensureCurrentVenue
@@ -108,6 +135,7 @@ instance Controller SupportController where
                                     fetchXeroTimesheetDiagnostic submission connection >>= \case
                                         Left diagnosticError -> pure (Nothing, Just (xeroTimesheetDiagnosticErrorMessage diagnosticError))
                                         Right diagnostic -> pure (Just diagnostic, Nothing)
+        leaveAccrualPanel <- fetchLeaveAccrualPanel Nothing
         render IndexView { .. }
 
     -- Read-only diagnostic: leave that part-time staff should have accrued on
@@ -168,6 +196,7 @@ instance Controller SupportController where
         let xeroDiagnosticSubmissionId = ""
         let xeroTimesheetDiagnostic = Nothing
         let xeroTimesheetDiagnosticError = Nothing
+        leaveAccrualPanel <- fetchLeaveAccrualPanel Nothing
         let onboardingInvitation = buildSupportVenueOnboardingInvitationForm |> fill @'["email"] |> normalizeTextField #email |> modify #email Text.toLower
         onboardingInvitation
             |> validateField #email nonEmpty
@@ -403,6 +432,38 @@ fetchPublicHolidaySectionData = do
             |> orderByDesc #acceptedAt
             |> fetchOneOrNothing
     pure PublicHolidaySection { .. }
+
+-- | The leave accrual panel needs a venue selected for support; without one
+-- it explains how to choose a venue.
+fetchLeaveAccrualPanel ::
+    (?context :: ControllerContext, ?modelContext :: ModelContext) =>
+    Maybe (Either LeaveAccrualActivationError LeaveAccrualActivationReport) ->
+    IO LeaveAccrualPanel
+fetchLeaveAccrualPanel lastResult =
+    case currentVenueOrNothing of
+        Nothing -> pure LeaveAccrualPanel { leaveAccrualVenue = Nothing, leaveAccrualActivation = Nothing, leaveAccrualLastResult = Nothing }
+        Just venue -> do
+            activation <- fetchVenueLeaveAccrualActivation (unpackId venue.id)
+            pure LeaveAccrualPanel { leaveAccrualVenue = Just venue, leaveAccrualActivation = activation, leaveAccrualLastResult = lastResult }
+
+renderSupportIndexWithLeaveAccrual ::
+    (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) =>
+    Maybe (Either LeaveAccrualActivationError LeaveAccrualActivationReport) ->
+    IO ResponseReceived
+renderSupportIndexWithLeaveAccrual lastResult = do
+    onboardingInvitations <- fetchVenueOnboardingInvitations
+    passkeys <- fetchCurrentUserPasskeys
+    canAddPasskey <- supportCanAddPasskey passkeys
+    now <- getCurrentTime
+    (fwcMapdAdminData, latestFwcMapdRefreshJob, activeFwcMapdRefreshJob) <- fetchFwcMapdAwardRatesSectionData
+    publicHolidaySection <- fetchPublicHolidaySectionData
+    notificationHealth <- fetchNotificationHealth
+    leaveAccrualPanel <- fetchLeaveAccrualPanel lastResult
+    let onboardingInvitation = buildSupportVenueOnboardingInvitationForm
+        xeroDiagnosticSubmissionId = ""
+        xeroTimesheetDiagnostic = Nothing
+        xeroTimesheetDiagnosticError = Nothing
+    render IndexView { .. }
 
 supportCanAddPasskey :: (?context :: ControllerContext) => [Passkey] -> IO Bool
 supportCanAddPasskey passkeys

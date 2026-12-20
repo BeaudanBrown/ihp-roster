@@ -30,8 +30,8 @@ import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.FrameworkConfig
-import IHP.Prelude
 import IHP.Hspec
+import IHP.Prelude
 import IHP.Test.Mocking
 import qualified Network.HTTP.Types as HTTP
 import Network.HTTP.Types.Status
@@ -271,6 +271,47 @@ tests = aroundAll withDatabaseTestContext do
                     callAction DownloadXeroLeaveBacklogAction
                 denied `responseStatusShouldBe` status302
                 denied `responseBodyShouldNotContain` "annual_leave_h"
+
+        it "previews then switches on Xero leave accrual for the selected venue only" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Leave Accrual Switch Venue"
+                founder <- createUserRecordWithPlatformRole "leave-accrual-founder@example.com" "staff" (Just SuperAdmin) True
+                let activationCount = query @XeroLeaveAccrualActivation |> filterWhere (#venueId, unpackId venue.id) |> fetchCount
+
+                page <- withPasskeyVerifiedUserAndCurrentVenue founder venue.id (callAction SupportAction)
+                page `responseBodyShouldContain` "Xero Leave Accrual"
+                page `responseBodyShouldContain` "Preview switch-on"
+                page `responseBodyShouldNotContain` "Switch on leave accrual"
+
+                preview <- withPasskeyVerifiedUserAndCurrentVenue founder venue.id (callAction PreviewXeroLeaveAccrualActivationAction)
+                preview `responseStatusShouldBe` status200
+                preview `responseBodyShouldContain` "Preview only. Nothing has changed."
+                preview `responseBodyShouldContain` "Switch on leave accrual"
+                activationCount >>= (`shouldBe` 0)
+
+                wrongName <- withPasskeyVerifiedUserAndCurrentVenue founder venue.id do
+                    callActionWithParams ActivateXeroLeaveAccrualAction [("confirmVenueName", "Some Other Venue")]
+                wrongName `responseStatusShouldBe` status302
+                activationCount >>= (`shouldBe` 0)
+
+                applied <- withPasskeyVerifiedUserAndCurrentVenue founder venue.id do
+                    callActionWithParams ActivateXeroLeaveAccrualAction [("confirmVenueName", "Leave Accrual Switch Venue")]
+                applied `responseStatusShouldBe` status200
+                applied `responseBodyShouldContain` "Leave accrual is now on."
+                activationCount >>= (`shouldBe` 1)
+
+                after <- withPasskeyVerifiedUserAndCurrentVenue founder venue.id (callAction SupportAction)
+                after `responseBodyShouldContain` "Leave accrual is on for Leave Accrual Switch Venue."
+                after `responseBodyShouldNotContain` "Preview switch-on"
+
+                ordinaryUser <- createUserRecord "leave-accrual-ordinary@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue ordinaryUser VenueOwner
+                otherVenue <- createVenueWithConfig "Leave Accrual Other Venue"
+                _ <- createVenueMembershipRecord otherVenue ordinaryUser VenueOwner
+                denied <- withPasskeyVerifiedUserAndCurrentVenue ordinaryUser otherVenue.id do
+                    callActionWithParams ActivateXeroLeaveAccrualAction [("confirmVenueName", "Leave Accrual Other Venue")]
+                denied `responseStatusShouldBe` status302
+                query @XeroLeaveAccrualActivation |> filterWhere (#venueId, unpackId otherVenue.id) |> fetchCount >>= (`shouldBe` 0)
 
         it "starts a signed impersonation session with distinct actual and effective context" $ withContext do
             withCleanDb do

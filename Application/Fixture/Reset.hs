@@ -102,6 +102,7 @@ applicationTableNames =
     , "xero_staff_mappings"
     , "xero_earnings_rate_mappings"
     , "xero_pay_item_account_code_selections"
+    , "xero_leave_accrual_activations"
     , "xero_pay_item_requirement_records"
     , "timesheet_entries"
     , "timesheet_pay_calculations"

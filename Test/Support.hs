@@ -409,6 +409,18 @@ applyTestRequestMiddleware middleware request = do
         respond (Wai.responseLBS status200 [] "")) request (\_ -> pure ResponseReceived)
     readIORef captured
 
+-- | ADR 0012 ships dormant. Tests of hospitality-award-v2 behaviour switch
+-- their venue on directly; the audited path is covered by its own suite.
+activateLeaveAccrualForTest :: (?modelContext :: ModelContext) => Venue -> User -> IO ()
+activateLeaveAccrualForTest venue actor = do
+    alreadyActive <- query @XeroLeaveAccrualActivation |> filterWhere (#venueId, unpackId venue.id) |> fetchExists
+    unless alreadyActive do
+        newRecord @XeroLeaveAccrualActivation
+            |> set #venueId (unpackId venue.id)
+            |> set #activatedByUserId (unpackId actor.id)
+            |> set #conversionFromDate (fromGregorian 2000 1 1)
+            |> createRecordDiscardResult
+
 createVenueWithConfig :: (?modelContext :: ModelContext) => Text -> IO Venue
 createVenueWithConfig name =
     withTransaction do

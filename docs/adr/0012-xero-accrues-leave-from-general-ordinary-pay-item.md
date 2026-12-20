@@ -48,7 +48,10 @@ content.
 
 ## Consequences
 
-- Xero connections need `payroll.employees`; existing venues reconnect once.
+- Xero connections need `payroll.employees`; existing venues reconnect once,
+  when switched on.
+- The change ships dormant and is switched on per venue by a platform super
+  admin; see the workstream's Release section.
 - About 38 items are created once per organisation, with no yearly duplication
   and no owner approval step for pay items.
 - One rate per item per employee per pay run. A mid-period level or basis change

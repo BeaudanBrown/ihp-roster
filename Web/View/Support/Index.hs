@@ -24,6 +24,12 @@ import Application.PublicHolidays.Coverage (PublicHolidayCoverageStatus (..),
                                             publicHolidayCoverageHasWarning)
 import Application.PublicHolidays.Override (PublicHolidayOverrideStatus (..))
 import Application.Support.LiveUpdates (supportSurface)
+import Application.Xero.LeaveAccrualActivation (LeaveAccrualActivationError,
+                                                LeaveAccrualActivationMode (..),
+                                                LeaveAccrualActivationReport (..),
+                                                LeaveAccrualEntryConversion (..),
+                                                LeaveAccrualEntryFailure (..),
+                                                leaveAccrualActivationErrorMessage)
 import Application.Xero.Timesheets.Diagnostic (XeroTimesheetDiagnostic (..),
                                                XeroTimesheetDiagnosticLine (..),
                                                XeroTimesheetDiagnosticSnapshot (..))
@@ -39,24 +45,32 @@ supportActionRoute actionUrl =
         })
 
 data IndexView = IndexView
-    { onboardingInvitation          :: VenueOnboardingInvitation
-    , onboardingInvitations         :: [VenueOnboardingInvitation]
-    , passkeys                      :: [Passkey]
-    , canAddPasskey                 :: Bool
-    , now                           :: UTCTime
-    , fwcMapdAdminData              :: FwcMapdAdminData
-    , latestFwcMapdRefreshJob       :: Maybe AppJob
-    , activeFwcMapdRefreshJob       :: Maybe AppJob
+    { onboardingInvitation         :: VenueOnboardingInvitation
+    , onboardingInvitations        :: [VenueOnboardingInvitation]
+    , passkeys                     :: [Passkey]
+    , canAddPasskey                :: Bool
+    , now                          :: UTCTime
+    , fwcMapdAdminData             :: FwcMapdAdminData
+    , latestFwcMapdRefreshJob      :: Maybe AppJob
+    , activeFwcMapdRefreshJob      :: Maybe AppJob
     , publicHolidaySection         :: PublicHolidaySection
-    , xeroDiagnosticSubmissionId    :: Text
-    , xeroTimesheetDiagnostic       :: Maybe XeroTimesheetDiagnostic
-    , xeroTimesheetDiagnosticError  :: Maybe Text
-    , notificationHealth            :: NotificationHealth
+    , xeroDiagnosticSubmissionId   :: Text
+    , xeroTimesheetDiagnostic      :: Maybe XeroTimesheetDiagnostic
+    , xeroTimesheetDiagnosticError :: Maybe Text
+    , notificationHealth           :: NotificationHealth
+    , leaveAccrualPanel            :: LeaveAccrualPanel
+    }
+
+-- | ADR 0012 activation for the venue selected for support.
+data LeaveAccrualPanel = LeaveAccrualPanel
+    { leaveAccrualVenue      :: Maybe Venue
+    , leaveAccrualActivation :: Maybe XeroLeaveAccrualActivation
+    , leaveAccrualLastResult :: Maybe (Either LeaveAccrualActivationError LeaveAccrualActivationReport)
     }
 
 data PublicHolidaySection = PublicHolidaySection
-    { publicHolidayCoverage :: [PublicHolidayCoverageYear]
-    , latestPublicHolidayImportJob :: Maybe AppJob
+    { publicHolidayCoverage             :: [PublicHolidayCoverageYear]
+    , latestPublicHolidayImportJob      :: Maybe AppJob
     , latestAcceptedPublicHolidayImport :: Maybe PublicHolidayImportBatch
     }
 
@@ -87,6 +101,7 @@ instance View IndexView where
                         {renderVenueOnboardingInvitationList now onboardingInvitations}
                     |]
             xeroLeaveBacklogPanel = renderXeroLeaveBacklogPanel
+            xeroLeaveAccrualPanel = renderXeroLeaveAccrualPanel leaveAccrualPanel
             xeroDiagnosticPanel =
                 renderXeroTimesheetDiagnosticPanel xeroDiagnosticSubmissionId xeroTimesheetDiagnostic xeroTimesheetDiagnosticError
             signInMethodsPanel =
@@ -115,6 +130,7 @@ instance View IndexView where
                     , appPageBody = [hsx|
                         <div class="app-page-stack">
                             {notificationHealthPanel}
+                            {xeroLeaveAccrualPanel}
                             {xeroDiagnosticPanel}
                             {xeroLeaveBacklogPanel}
                             {signInMethodsPanel}
@@ -823,3 +839,139 @@ renderXeroLeaveBacklogPanel =
                 </div>
             </form>
         |]
+
+-- | ADR 0012 ships dormant. This panel previews, then switches on, leave
+-- accrual for the venue selected for support. Preview writes nothing.
+renderXeroLeaveAccrualPanel :: LeaveAccrualPanel -> Html
+renderXeroLeaveAccrualPanel panel =
+    simpleAppPanel
+        "Xero Leave Accrual"
+        (Just "Switch one venue to ordinary-hours-plus-differences pay lines, which let Xero accrue part-time leave. Venues stay on the previous pay lines until switched on here.")
+        [hsx|
+            <div class="d-flex flex-column gap-3" data-support-leave-accrual="true">
+                {body}
+                {maybe mempty renderLeaveAccrualResult panel.leaveAccrualLastResult}
+            </div>
+        |]
+  where
+    body = case (panel.leaveAccrualVenue, panel.leaveAccrualActivation) of
+        (Nothing, _) -> [hsx|<p class="mb-0 app-muted">Switch to a venue first.</p>|]
+        (Just venue, Just activation) -> renderLeaveAccrualActive venue activation
+        (Just venue, Nothing) -> renderLeaveAccrualDormant venue (isPreview panel.leaveAccrualLastResult)
+    isPreview = \case
+        Just (Right report) -> report.reportMode == PreviewLeaveAccrualActivation
+        _ -> False
+
+renderLeaveAccrualActive :: Venue -> XeroLeaveAccrualActivation -> Html
+renderLeaveAccrualActive venue activation = [hsx|
+    <div class="alert alert-success mb-0" role="status">
+        <div class="fw-semibold">Leave accrual is on for {venue.name}.</div>
+        <div class="small">
+            Switched on {formatTimestamp activation.activatedAt}. Converted {tshow activation.convertedEntryCount} approved timesheets from {renderDay activation.conversionFromDate}; {tshow activation.failedEntryCount} could not be converted.
+        </div>
+    </div>
+|]
+
+renderLeaveAccrualDormant :: Venue -> Bool -> Html
+renderLeaveAccrualDormant venue previewed = [hsx|
+    <div class="d-flex flex-column gap-3">
+        <p class="mb-0">
+            <span class="fw-semibold">{venue.name}</span> is on the previous pay lines.
+            Switching on converts approved timesheets from the start of this roster week, resets any unfinished Xero upload, and asks the owner to reconnect Xero if pay-template access is missing.
+        </p>
+        <form method="POST" action={PreviewXeroLeaveAccrualActivationAction}>
+            <button class="btn btn-outline-primary" type="submit">Preview switch-on</button>
+        </form>
+        {if previewed then activateForm else mempty}
+    </div>
+|]
+  where
+    activateForm = [hsx|
+        <form method="POST" action={ActivateXeroLeaveAccrualAction} class="row g-2 align-items-end">
+            <div class="col-12 col-lg-8">
+                <label class="form-label" for="support-leave-accrual-confirm">Type <span class="fw-semibold">{venue.name}</span> to switch on</label>
+                <input id="support-leave-accrual-confirm" class="form-control" type="text" name="confirmVenueName" autocomplete="off" required="required" />
+            </div>
+            <div class="col-12 col-lg-4">
+                <button class="btn btn-danger w-100" type="submit">Switch on leave accrual</button>
+            </div>
+        </form>
+    |]
+
+renderLeaveAccrualResult :: Either LeaveAccrualActivationError LeaveAccrualActivationReport -> Html
+renderLeaveAccrualResult = \case
+    Left activationError -> [hsx|<div class="alert alert-danger mb-0" role="alert">{leaveAccrualActivationErrorMessage activationError}</div>|]
+    Right report -> [hsx|
+        <section class="d-flex flex-column gap-2" data-support-leave-accrual-report={modeKey}>
+            <div class={alertClass}>
+                <div class="fw-semibold">{heading}</div>
+                <div class="small">
+                    From {renderDay report.reportConversionFromDate}: {tshow (length report.reportConversions)} timesheets {convertVerb}, {tshow (length report.reportFailures)} cannot be converted, {tshow (length changed)} change pay by more than 5 cents.
+                    {tshow report.reportCancelledPreparations} unfinished Xero uploads {resetVerb}.
+                    {if report.reportReconnectRequired then reconnectNote else ""}
+                </div>
+            </div>
+            {renderChangedTotals changed}
+            {renderConversionFailures report.reportFailures}
+        </section>
+    |]
+      where
+        preview = report.reportMode == PreviewLeaveAccrualActivation
+        modeKey = if preview then "preview" else "applied" :: Text
+        heading = if preview then "Preview only. Nothing has changed." else "Leave accrual is now on." :: Text
+        alertClass = if preview then "alert alert-info mb-0" else "alert alert-success mb-0" :: Text
+        convertVerb = if preview then "would convert" else "converted" :: Text
+        resetVerb = if preview then "would be reset" else "were reset" :: Text
+        reconnectNote =
+            if preview
+                then "The owner would need to reconnect Xero."
+                else "The owner must reconnect Xero before uploading." :: Text
+        changed = filter (\conversion -> abs (conversion.conversionNewTotal - conversion.conversionPriorTotal) > 5 / 100) report.reportConversions
+
+renderChangedTotals :: [LeaveAccrualEntryConversion] -> Html
+renderChangedTotals [] = mempty
+renderChangedTotals conversions = [hsx|
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <caption class="caption-top">Pay changes over 5 cents</caption>
+            <thead><tr><th>Staff</th><th>Day</th><th class="text-end">Before</th><th class="text-end">After</th></tr></thead>
+            <tbody>{forEach conversions renderRow}</tbody>
+        </table>
+    </div>
+|]
+  where
+    renderRow conversion = [hsx|
+        <tr>
+            <td>{conversion.conversionStaffName}</td>
+            <td>{renderDay conversion.conversionWorkedOn}</td>
+            <td class="text-end">{formatDollars conversion.conversionPriorTotal}</td>
+            <td class="text-end">{formatDollars conversion.conversionNewTotal}</td>
+        </tr>
+    |]
+
+renderConversionFailures :: [LeaveAccrualEntryFailure] -> Html
+renderConversionFailures [] = mempty
+renderConversionFailures failures = [hsx|
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <caption class="caption-top">Cannot be converted (they keep the previous pay lines; Upload timesheets retries them)</caption>
+            <thead><tr><th>Staff</th><th>Day</th><th>Reason</th></tr></thead>
+            <tbody>{forEach failures renderRow}</tbody>
+        </table>
+    </div>
+|]
+  where
+    renderRow failure = [hsx|
+        <tr>
+            <td>{failure.failureStaffName}</td>
+            <td>{renderDay failure.failureWorkedOn}</td>
+            <td>{failure.failureReason}</td>
+        </tr>
+    |]
+
+formatDollars :: Rational -> Text
+formatDollars value =
+    let cents = round (value * 100) :: Integer
+        (dollars, remainder) = abs cents `quotRem` 100
+        sign = if cents < 0 then "-" else ""
+     in sign <> "$" <> tshow dollars <> "." <> (if remainder < 10 then "0" else "") <> tshow remainder

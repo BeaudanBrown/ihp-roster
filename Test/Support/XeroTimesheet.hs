@@ -7,11 +7,11 @@ import Application.Fixture.PayrollFixtures (TimesheetFixtureValues,
 import Application.Helper.Pay
 import Application.Helper.TimesheetPayLedger (backfillApprovedTimesheetPayCalculations)
 import Application.Helper.TimesheetSelection (TimesheetSelection (..))
-import Application.VenueTime.Model (decodeTimesheetTiming)
 import Application.Helper.Xero
 import Application.Helper.XeroAdminTypes
 import Application.Helper.XeroPayItems
 import Application.Helper.XeroTimesheetReadiness
+import Application.VenueTime.Model (decodeTimesheetTiming)
 import Application.Xero.Timesheets.Preview
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -69,6 +69,9 @@ data PreviewFixturePlan = PreviewFixturePlan
     , fixtureStaffFacts         :: ![FixtureStaff]
     , fixturePayFacts           :: !PreviewPayFacts
     , fixtureEntrySpecs         :: ![EntrySpec]
+    -- | ADR 0012 activation before approval. Off reproduces a venue that
+    -- has not been switched on (hospitality-award-v1).
+    , fixtureLeaveAccrualActive :: !Bool
     }
 
 data PreviewFixture = PreviewFixture
@@ -119,7 +122,14 @@ createPreviewFixtureAtPeriodWithRosterStart rosterWeekStartsOn calendarType peri
 
 standardPreviewFixturePlan :: Int -> FixtureApprovalTiming -> [FixtureStaff] -> Text -> Day -> [EntrySpec] -> PreviewFixturePlan
 standardPreviewFixturePlan fixtureRosterWeekStartsOn fixtureApprovalTiming fixtureStaffFacts fixtureCalendarType fixturePeriodStart fixtureEntrySpecs =
-    PreviewFixturePlan { fixturePayFacts = standardPreviewPayFacts, .. }
+    PreviewFixturePlan { fixturePayFacts = standardPreviewPayFacts, fixtureLeaveAccrualActive = True, .. }
+
+-- | A preview fixture for a venue that has not been switched on.
+createDormantPreviewFixture :: (?modelContext :: ModelContext) => Text -> [EntrySpec] -> IO PreviewFixture
+createDormantPreviewFixture calendarType entrySpecs =
+    createPreviewFixtureFromPlan
+        (standardPreviewFixturePlan 1 ApproveAfterXero (fixtureStaffFactsFromEntries entrySpecs) calendarType fixtureAnchorStart entrySpecs)
+            { fixtureLeaveAccrualActive = False }
 
 standardPreviewPayFacts :: PreviewPayFacts
 standardPreviewPayFacts = PreviewPayFacts
@@ -153,6 +163,7 @@ createPreviewFixtureFromPlan plan = do
     _ <- venueConfig |> set #rosterWeekStartsOn plan.fixtureRosterWeekStartsOn |> updateRecord
     owner <- createUserRecord "preview-owner@example.com" "admin" True
     _ <- createVenueMembershipRecord venue owner VenueOwner
+    when plan.fixtureLeaveAccrualActive (activateLeaveAccrualForTest venue owner)
     let payFacts = plan.fixturePayFacts
     awardLevel <- createPayLevelRecordWithRates venue payFacts.payLevelName payFacts.baseHourlyRate payFacts.eveningPenalty payFacts.afterMidnightPenalty payFacts.weekdayMultiplier payFacts.saturdayMultiplier payFacts.sundayMultiplier
     staffA <- createMappedStaff venue awardLevel "Ada" "Lovelace"

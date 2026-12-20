@@ -6,8 +6,12 @@ Company on staging. Staging only; never run on production.
 ## 1. Seed Bepis
 
 `SeedXeroLeaveStagingTest` creates a new venue, an owner login, three linked
-staff and eight approved timesheets for one week. Approval runs through the
+staff and eight approved timesheets for one week. The seed switches the new
+venue on for leave accrual before approving, and approval runs through the
 production approval engine, so the sealed ledgers are `hospitality-award-v2`.
+To test the switch-on itself, use the Support page's **Xero Leave Accrual**
+panel on a separate venue that has v1 timesheets (see
+`Application/Migration/xero-leave-accrual-activation-runbook.md`).
 It never calls Xero and never changes existing venues, users or timesheets.
 
 Requirements:

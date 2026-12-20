@@ -6,9 +6,9 @@ module Test.XeroPayTemplateSubmissionSpec where
 
 
 import Application.Helper.Xero
+import Application.Helper.XeroTimesheetReadiness
 import Application.WageEngine (BaseRateKind (..))
 import Application.Xero.GeneralPayItems
-import Application.Helper.XeroTimesheetReadiness
 import Application.Xero.Timesheets.ApprovalRecovery (recoverPreparationApprovals)
 import Application.Xero.Timesheets.Submission
 import qualified Data.Aeson as Aeson
@@ -18,20 +18,20 @@ import qualified Data.Map.Strict as Map
 import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 
+import Data.Either (isRight)
 import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
-import Data.Either (isRight)
 import IHP.ControllerPrelude
 import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support
 import Test.Support.XeroAdmin (createPreparationRunForFixture)
 import Test.Support.XeroTimesheet (EntrySpec (..), PreviewFixture (..),
+                                   createDormantPreviewFixture,
+                                   createLegacyV1PreviewEntry,
                                    createPreviewFixture,
                                    createPreviewFixtureWithHolidayOnFirstDay,
-                                   createLegacyV1PreviewEntry,
-                                   fixtureStaffA,
-                                   fixtureStaffB)
+                                   fixtureStaffA, fixtureStaffB)
 
 -- | Every provider call the submission makes, in order.
 data ProviderCall
@@ -126,6 +126,23 @@ tests = aroundAll withDatabaseTestContext do
                 rateFor ordinaryId write.payTemplateWriteEarningsLines `shouldBe` Just 25
                 [incident] <- openAdjustmentIncidents
                 metadataCount "part_time_hours_without_leave" incident `shouldBe` Just 1
+
+    describe "a venue that has not been switched on" do
+        it "submits v1 lines without reading or writing any pay template" $ withContext do
+            withCleanDb do
+                -- Weekday and Saturday shifts at a dormant venue.
+                fixture <- createDormantPreviewFixture "weekly" [EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0), EntrySpec 5 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
+                versions <- forM fixture.entries \entry -> maybe (fail "missing calculation") fetch entry.activePayCalculationId
+                map (.calculationVersion) versions `shouldSatisfy` all (== "hospitality-award-v1")
+
+                readiness <- validateXeroTimesheetReadiness fixture.request >>= either (\err -> expectationFailure (cs (tshow err)) >> fail "readiness") pure
+                readinessBlockerCodes readiness `shouldNotSatisfy` elem "award_breakdown_outdated"
+
+                (run, calls) <- submitRecording fixture healthyProvider
+
+                run.status `shouldBe` XeroSubmissionRunStatusEnumSubmitted
+                map callKind calls `shouldBe` ["write-timesheet"]
+                openAdjustmentIncidents >>= (`shouldBe` [])
 
     describe "v1 to v2 transition during preparation" do
         it "blocks a mixed v1 and v2 period until preparation re-approves the v1 entry, then submits it as v2" $ withContext do
