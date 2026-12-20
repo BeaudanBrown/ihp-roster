@@ -425,6 +425,8 @@ renderPreparationPeriodOption selectedPeriodKey option = [hsx|
             selected={selectedPeriodKey == Just option.periodOptionKey}>{preparationPeriodOptionLabel option}</option>
 |]
 
+-- | Owners choose a week, not a provider record: no Xero pay-run status or
+-- internal run states, only whether Bepis has already sent the week.
 preparationPeriodOptionLabel :: XeroTimesheetPeriodOption -> Text
 preparationPeriodOptionLabel option =
     option.periodOptionPayrollCalendarName
@@ -432,12 +434,13 @@ preparationPeriodOptionLabel option =
         <> formatDateDisplay option.periodOptionStart
         <> " to "
         <> formatDateDisplay option.periodOptionEnd
-        <> maybe "" (\status -> " · " <> Text.toUpper status) option.periodOptionXeroPayRunStatus
-        <> preparationPeriodSubmissionStatusLabel option.periodOptionLatestSubmissionStatus
-        <> maybe "" (" · blocked: " <>) option.periodOptionBlockReason
+        <> preparationPeriodSentLabel option.periodOptionLatestSubmissionStatus
 
-preparationPeriodSubmissionStatusLabel :: Maybe XeroSubmissionRunStatusEnum -> Text
-preparationPeriodSubmissionStatusLabel = maybe "" xeroSubmissionRunPeriodLabel
+preparationPeriodSentLabel :: Maybe XeroSubmissionRunStatusEnum -> Text
+preparationPeriodSentLabel = \case
+    Just XeroSubmissionRunStatusEnumSubmitted -> " · sent"
+    Just PartiallyFailed -> " · partly sent"
+    _ -> ""
 
 renderConnectionNotice :: XeroTimesheetPreparationView -> Html
 renderConnectionNotice view

@@ -15,6 +15,7 @@ renderPreparationPreview view
     | otherwise = [hsx|
         <section>
             <h6 class="mb-2">Preview</h6>
+            {renderGeneralItemNote view}
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
                     <thead>
@@ -47,6 +48,16 @@ renderPreviewOperation :: XeroTimesheetPreviewRowView -> Html
 renderPreviewOperation row
     | row.previewRowOperation == "update" = [hsx|<span class="badge text-bg-info">Updated in Xero</span>|]
     | otherwise = [hsx|<span class="badge text-bg-success">Sent to Xero</span>|]
+
+-- | ADR 0012 lines read differently on payslips; explain them once.
+renderGeneralItemNote :: XeroTimesheetPreparationView -> Html
+renderGeneralItemNote view
+    | any (any (Text.isSuffixOf " - Bepis" . (.previewLineViewEarningsRateName)) . (.previewRowLines)) view.preparationPreviewRows = [hsx|
+        <p class="small app-muted mb-2">
+            Every paid hour is on Ordinary Hours, so Xero accrues part-time leave. Weekend, public holiday and higher-level hours add a separate loading or higher duties line on top.
+        </p>
+    |]
+    | otherwise = mempty
 
 lineSummary :: XeroTimesheetPreviewLineView -> Text
 lineSummary line =

@@ -26,7 +26,6 @@ module Application.Xero.WorkflowState
     , xeroSubmissionIsSuperseded
     , xeroSubmissionRunStatusFromStatuses
     , xeroSubmissionStatusFlags
-    , xeroSubmissionRunPeriodLabel
     , xeroSubmissionTerminalRunStatus
     ) where
 
@@ -157,12 +156,3 @@ xeroSubmissionTerminalRunStatus XeroTimesheetSubmissionStatusEnumSubmitted = Jus
 xeroSubmissionTerminalRunStatus XeroTimesheetSubmissionStatusEnumFailed = Just XeroSubmissionRunStatusEnumFailed
 xeroSubmissionTerminalRunStatus Skipped = Nothing
 xeroSubmissionTerminalRunStatus XeroTimesheetSubmissionStatusEnumSuperseded = Nothing
-
-xeroSubmissionRunPeriodLabel :: XeroSubmissionRunStatusEnum -> Text
-xeroSubmissionRunPeriodLabel XeroSubmissionRunStatusEnumPreviewed = " · previewed previously"
-xeroSubmissionRunPeriodLabel XeroSubmissionRunStatusEnumBlocked = " · blocked previously"
-xeroSubmissionRunPeriodLabel XeroSubmissionRunStatusEnumPending = " · submission pending"
-xeroSubmissionRunPeriodLabel XeroSubmissionRunStatusEnumSubmitted = " · submitted already"
-xeroSubmissionRunPeriodLabel PartiallyFailed = " · partially submitted"
-xeroSubmissionRunPeriodLabel XeroSubmissionRunStatusEnumFailed = " · failed previously"
-xeroSubmissionRunPeriodLabel XeroSubmissionRunStatusEnumSuperseded = ""

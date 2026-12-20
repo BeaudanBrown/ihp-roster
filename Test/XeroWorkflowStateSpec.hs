@@ -134,21 +134,3 @@ tests =
                     , XeroSubmissionRunStatusEnumSubmitted
                     , PartiallyFailed
                     ]
-            map xeroSubmissionRunPeriodLabel
-                [ XeroSubmissionRunStatusEnumPreviewed
-                , XeroSubmissionRunStatusEnumBlocked
-                , XeroSubmissionRunStatusEnumPending
-                , XeroSubmissionRunStatusEnumSubmitted
-                , PartiallyFailed
-                , XeroSubmissionRunStatusEnumFailed
-                , XeroSubmissionRunStatusEnumSuperseded
-                ]
-                `shouldBe`
-                    [ " · previewed previously"
-                    , " · blocked previously"
-                    , " · submission pending"
-                    , " · submitted already"
-                    , " · partially submitted"
-                    , " · failed previously"
-                    , ""
-                    ]
