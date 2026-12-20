@@ -13,10 +13,21 @@ import {
 const dialogSelector = `#${dialogOverlayMountDomId}`;
 const millisecondsPerWeek = 7 * 24 * 60 * 60 * 1000;
 
+// The roster opens on the venue's Operational day: Melbourne local time, from 06:00.
+function currentOperationalDayUtc() {
+    const operationalInstant = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    const localDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Australia/Melbourne',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(operationalInstant);
+    return new Date(`${localDate}T00:00:00Z`);
+}
+
 function weekOffsetFromCurrentMonday(targetMonday: string) {
-    const now = new Date();
-    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    const currentMondayUtc = todayUtc - ((now.getUTCDay() + 6) % 7) * 24 * 60 * 60 * 1000;
+    const today = currentOperationalDayUtc();
+    const currentMondayUtc = today.getTime() - ((today.getUTCDay() + 6) % 7) * 24 * 60 * 60 * 1000;
     return Math.round((Date.parse(`${targetMonday}T00:00:00Z`) - currentMondayUtc) / millisecondsPerWeek);
 }
 

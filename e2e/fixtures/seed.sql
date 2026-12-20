@@ -349,16 +349,21 @@ INSERT INTO public_holidays (
     source_id,
     imported_at
 )
-VALUES (
-    md5('e2e-victoria-statewide-' || EXTRACT(YEAR FROM CURRENT_DATE)::text)::uuid,
+-- Next year's row covers future-week fixtures that cross 1 January.
+SELECT
+    md5('e2e-victoria-statewide-' || coverage_year::text)::uuid,
     'VIC',
-    make_date(EXTRACT(YEAR FROM CURRENT_DATE)::int, 1, 1),
+    make_date(coverage_year, 1, 1),
     'E2E statewide holiday coverage',
     FALSE,
     'e2e-fixture',
-    'e2e-statewide-current-year',
+    'e2e-statewide-year-' || coverage_year::text,
     NOW()
-)
+FROM (
+    VALUES
+        (EXTRACT(YEAR FROM CURRENT_DATE)::int),
+        (EXTRACT(YEAR FROM CURRENT_DATE)::int + 1)
+) AS coverage_years(coverage_year)
 ON CONFLICT (id) DO UPDATE SET
     is_regional = FALSE,
     source = EXCLUDED.source,

@@ -11,7 +11,7 @@ currentExportWeekSelection ::
     IO ReportWeekSelection
 currentExportWeekSelection = do
     venueConfig <- fetchVenueConfig
-    today <- utctDay <$> getCurrentTime
+    today <- currentOperationalDayForVenue venueConfig
     pure (exportWeekSelection venueConfig today)
 
 exportWeekSelectionForAnchor ::

@@ -248,7 +248,7 @@ instance Controller AdminController where
             let recipientGroupsSectionOpen = paramOrDefault False "showRecipientGroups"
             nextAutomaticReport <- fetchEnabledPayrollReportSettings
             currentTime <- getCurrentTime
-            let today = utctDay currentTime
+            today <- currentOperationalDayForVenue venueConfig
             profileActionSpan "admin.page.render_response" (render IndexView { .. })
 
     action currentAction@XeroAction = runBepis currentAction BepisPageAction $
@@ -508,7 +508,7 @@ instance Controller AdminController where
                                 Left message -> setErrorMessage message
                                 Right mutationResult -> do
                                     when isHtmxRequest do
-                                        today <- utctDay <$> getCurrentTime
+                                        today <- currentOperationalDayForVenue venueConfig
                                         setActorLiveResourcesRefresh
                                             (adminExportsLiveScope (unpackId currentVenueId))
                                             mutationResult.liveMutationTouchedResources

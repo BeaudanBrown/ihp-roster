@@ -228,6 +228,10 @@ currentOperationalDayForVenue venueConfig = do
     now <- getCurrentTime
     pure (fromRight (utctDay now) (currentOperationalDayForVenueOutcome venueConfig now))
 
+-- | The current venue's Operational day, for "today" defaults and week anchors.
+currentVenueOperationalDay :: (?context :: ControllerContext, ?modelContext :: ModelContext) => IO Day
+currentVenueOperationalDay = fetchVenueConfig >>= currentOperationalDayForVenue
+
 operationalDayForUtcTime :: (?modelContext :: ModelContext) => VenueConfig -> UTCTime -> IO Day
 operationalDayForUtcTime venueConfig utcTime =
     pure (fromRight (utctDay utcTime) (currentOperationalDayForVenueOutcome venueConfig utcTime))
