@@ -439,7 +439,7 @@ renderConnectionNotice view
     | view.preparationConnection.connectionStatus == "active" && view.preparationState /= XeroPreparationNeedsReconnect = mempty
     | otherwise = [hsx|
         <div class="alert alert-warning mb-0 d-flex flex-column flex-md-row justify-content-between gap-2 align-items-md-center">
-            <div>Reconnect Xero before continuing this preparation run.</div>
+            <div>Reconnect Xero to upload timesheets. Your staff matches are kept.</div>
             <a href={pathTo StartXeroConnectionAction} class="btn btn-sm btn-warning">Reconnect Xero</a>
         </div>
     |]

@@ -144,6 +144,7 @@ renderXeroActionControls connection connectionActionsAllowed referenceRefreshAll
             {renderOpenXeroStaffMappingsForm canRunXeroActions}
             {renderOpenXeroPayItemImportForm canRunXeroActions}
             {if referenceRefreshAllowed then renderXeroReferenceSyncForm canRunXeroActions else mempty}
+            {if xeroConnectionNeedsReconnect connection then renderXeroReconnectControl connectionActionsAllowed else mempty}
             <form method="POST" action={DisconnectXeroConnectionAction}>
                 <button class="btn btn-outline-danger" type="submit" disabled={not connectionActionsAllowed}>Disconnect</button>
             </form>

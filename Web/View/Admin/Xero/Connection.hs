@@ -1,6 +1,8 @@
 module Web.View.Admin.Xero.Connection
     ( renderXeroConnectionDetails
     , renderXeroDisconnectedConnectionDetails
+    , renderXeroReconnectControl
+    , xeroConnectionNeedsReconnect
     ) where
 
 import Web.View.Prelude
@@ -41,6 +43,19 @@ renderXeroConnectControl False = [hsx|
     <p class="mb-0 small app-muted">Only the venue owner or a super admin can connect Xero for this venue.</p>
 |]
 
+-- | Reauthorises the same Xero organisation. The OAuth callback updates the
+-- existing connection, so staff mappings and history are kept.
+renderXeroReconnectControl :: Bool -> Html
+renderXeroReconnectControl connectionActionsAllowed = [hsx|
+    <form method="POST" action={StartXeroConnectionAction}>
+        <button class="btn btn-warning" type="submit" disabled={not connectionActionsAllowed}>Reconnect Xero</button>
+    </form>
+|]
+
+xeroConnectionNeedsReconnect :: XeroConnection -> Bool
+xeroConnectionNeedsReconnect connection =
+    connection.connectionStatus `elem` ["reauthorization_required", "error"]
+
 renderXeroConnectionStatus :: XeroConnection -> Html
 renderXeroConnectionStatus connection =
     case connection.connectionStatus of
@@ -69,12 +84,12 @@ renderXeroConnectionNotice connection =
     case connection.connectionStatus of
         "reauthorization_required" -> [hsx|
             <div class="alert alert-warning mb-0" role="alert">
-                Xero needs to be reconnected before sync can continue. Start a Xero action to authorize {fromMaybe connection.tenantId connection.tenantName} again; existing staff mappings will be kept. To switch organisations, disconnect first and then connect Xero again.
+                Reconnect Xero to keep uploading timesheets. Choose Reconnect Xero and sign in to {fromMaybe connection.tenantId connection.tenantName} again; your staff matches are kept.
             </div>
         |]
         "error" -> [hsx|
             <div class="alert alert-danger mb-0" role="alert">
-                Xero needs attention before sync can continue. Try a Xero action again, or disconnect if you want this app to remove the linked organisation in Xero.
+                Bepis couldn't reach Xero. Choose Reconnect Xero to sign in again.
             </div>
         |]
         _ -> mempty

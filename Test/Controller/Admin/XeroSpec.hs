@@ -3014,7 +3014,10 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                 pageResponse <- withPasskeyVerifiedUserAndCurrentVenue owner venue.id do
                     callAction ShowadminXeroShellLiveFragmentAction
                 pageResponse `responseBodyShouldContain` "reconnect required"
-                pageResponse `responseBodyShouldContain` "Xero needs to be reconnected before sync can continue."
+                pageResponse `responseBodyShouldContain` "Reconnect Xero to keep uploading timesheets."
+                -- A working Reconnect button, not only Disconnect.
+                pageResponse `responseBodyShouldContain` ">Reconnect Xero</button>"
+                pageResponse `responseBodyShouldContain` (cs (pathTo StartXeroConnectionAction))
                 pageResponse `responseBodyShouldNotContain` "Draft timesheet submission"
                 pageResponse `responseBodyShouldNotContain` "id=\"xero-timesheets-data\""
 
