@@ -27,7 +27,6 @@ import qualified Data.Bifunctor as Bifunctor
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Scientific as Scientific
-import qualified Data.Text as Text
 import Data.Traversable (traverse)
 import qualified Database.PostgreSQL.Simple as PG
 import Generated.Types

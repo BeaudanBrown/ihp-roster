@@ -33,7 +33,6 @@ import qualified Control.Exception as Exception
 import Control.Monad (foldM)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
-import Data.Time (DayOfWeek (..), TimeOfDay (..), addDays, dayOfWeek, utctDay)
 import System.Environment (lookupEnv)
 import System.Exit (exitSuccess)
 import Text.Read (readMaybe)

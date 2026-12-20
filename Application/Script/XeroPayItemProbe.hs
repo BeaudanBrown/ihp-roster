@@ -3,7 +3,6 @@ module Application.Script.XeroPayItemProbe where
 import Application.Helper.Xero
 import Application.Operator.Error
 import Application.Script.Prelude
-import Application.Xero.Connection
 import Control.Concurrent (threadDelay)
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
@@ -17,7 +16,6 @@ import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import qualified Data.Text.IO as TextIO
-import Data.Time (utctDay)
 import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUIDv4
 import qualified Data.Vector as Vector

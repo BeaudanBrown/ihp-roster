@@ -10,7 +10,6 @@ import Application.FwcMapd.Job (enqueueFwcMapdRefreshJob,
                                 fwcMapdRefreshJobKind)
 import Application.Helper.FrontendContract.Surface.Support.Resource
 import Application.Helper.FwcMapd (FwcMapdAdminData, fetchFwcMapdAdminData)
-import Application.Helper.Htmx (requestAuditSourceChannel)
 import Application.Helper.SurfaceResource (LiveMutationResult (liveMutationValue),
                                            liveMutationResult)
 import Application.Helper.VenueInvitation (accountInvitationConflictMessage,

@@ -41,7 +41,7 @@ import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import IHP.Prelude
-import Prelude (Monoid (..), Semigroup (..))
+import Prelude (Semigroup (..))
 
 data LeaveEmploymentBasis
     = LeavePartTime

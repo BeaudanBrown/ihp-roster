@@ -42,7 +42,6 @@ import Application.Helper.LiveUpdate.DurablePublisher (persistDurableInvalidatio
 import Application.Helper.TimeRules (currentOperationalDayForVenueOutcome)
 import Application.Helper.WeekBoundaries (startOfWeekFor)
 import Application.TimesheetApproval
-import Application.TimesheetApproval.Error (TimesheetApprovalError (..))
 import Application.WageEngine (AwardBreakdown (..), CalculationSource (..),
                                WageCalculationVersion (..),
                                awardBreakdownForVersion)

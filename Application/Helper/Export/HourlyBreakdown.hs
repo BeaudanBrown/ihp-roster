@@ -24,7 +24,7 @@ import Application.VenueTime.Model (TimesheetIntegrityError,
                                     timesheetTimingBoundaries)
 import qualified Application.VenueTime.Seconds as Seconds
 import Application.WageEngine
-import Control.Monad (foldM, zipWithM)
+import Control.Monad (foldM)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
