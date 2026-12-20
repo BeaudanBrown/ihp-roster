@@ -97,6 +97,91 @@ tests =
             XeroPayItemProbe.validateEarningsRatesV2ProbeOptions validProbe `shouldBe` Right ()
             XeroPayItemProbe.parseOptions validProbe ["--confirm-post"] `shouldSatisfy` isLeft
 
+        it "keeps the timesheet status probe gated, demo-only, cleaning up and structural" do
+            let parsed = XeroPayItemProbe.parseOptions XeroPayItemProbe.defaultProbeOptions
+                auto = either (error . show) id (parsed ["--probe-timesheet-status=auto"])
+                timesheetId = "77777777-7777-4777-8777-777777777777"
+                employeeId = "33333333-3333-4333-8333-333333333333"
+                calendarId = "88888888-8888-4888-8888-888888888888"
+            XeroPayItemProbe.validateProbeOptions auto `shouldBe` Right ()
+            XeroPayItemProbe.validateProbeOptions auto { XeroPayItemProbe.optionEmployeeId = Just "not-a-uuid" } `shouldSatisfy` isLeft
+            XeroPayItemProbe.validateProbeOptions auto { XeroPayItemProbe.optionProbePayTemplate = True } `shouldSatisfy` isLeft
+            parsed ["--probe-timesheet-status=approved"] `shouldSatisfy` isLeft
+
+            XeroMock.assertSpecOperation payrollV2Spec "/Timesheets/{TimesheetID}/Approve" "post"
+            XeroMock.assertSpecOperation payrollV2Spec "/Timesheets/{TimesheetID}/RevertToDraft" "post"
+            XeroMock.assertSpecOperation payrollV2Spec "/Timesheets/{TimesheetID}" "delete"
+            XeroMock.assertSpecOperation payrollV2Spec "/Timesheets/{TimesheetID}" "get"
+
+            let approve = XeroPayItemProbe.timesheetActionRequest "access-token" "tenant-id" "idem-probe" timesheetId "Approve"
+                revert = XeroPayItemProbe.timesheetActionRequest "access-token" "tenant-id" "idem-probe" timesheetId "RevertToDraft"
+                delete = XeroPayItemProbe.timesheetDeleteRequest "access-token" "tenant-id" "idem-probe" timesheetId
+                readRequest = XeroPayItemProbe.timesheetReadRequest "access-token" "tenant-id" timesheetId
+            assertRequest approve "POST" XeroMock.xeroPayrollV2Server ("/Timesheets/" <> timesheetId <> "/Approve")
+            assertRequest revert "POST" XeroMock.xeroPayrollV2Server ("/Timesheets/" <> timesheetId <> "/RevertToDraft")
+            assertRequest delete "DELETE" XeroMock.xeroPayrollV2Server ("/Timesheets/" <> timesheetId)
+            assertRequest readRequest "GET" XeroMock.xeroPayrollV2Server ("/Timesheets/" <> timesheetId)
+            forM_ [approve, revert, delete] \request -> do
+                XeroMock.headerValue "Idempotency-Key" request `shouldBe` Just "idem-probe"
+                XeroMock.headerValue "Xero-Tenant-Id" request `shouldBe` Just "tenant-id"
+                request.xeroRequestBody `shouldBe` Nothing
+
+            -- A draft pay run is read through the same builder the app uses.
+            XeroPayItemProbe.timesheetStateFromBody (Aeson.encode (Aeson.object
+                [ "timesheet" Aeson..= Aeson.object ["timesheetID" Aeson..= timesheetId, "status" Aeson..= ("Approved" :: Text), "totalHours" Aeson..= (2 :: Double)] ]))
+                `shouldBe` Just (XeroPayItemProbe.TimesheetState (Just timesheetId) (Just "Approved") (Just 2))
+            XeroPayItemProbe.timesheetStateFromBody (Aeson.encode (Aeson.object
+                [ "Timesheets" Aeson..= [Aeson.object ["TimesheetID" Aeson..= timesheetId, "Status" Aeson..= ("DRAFT" :: Text), "TotalHours" Aeson..= (3 :: Double)]] ]))
+                `shouldBe` Just (XeroPayItemProbe.TimesheetState (Just timesheetId) (Just "DRAFT") (Just 3))
+            XeroPayItemProbe.timesheetStateFromBody "{}" `shouldBe` Nothing
+            XeroPayItemProbe.timesheetIsGone "{}" `shouldBe` True
+
+            let employee fields = either (const KeyMapLookup.empty) id (Aeson.eitherDecode (Aeson.encode (Aeson.object fields)))
+                eligible existing skipTestStaff fields = XeroPayItemProbe.eligibleTimesheetEmployee calendarId existing skipTestStaff (employee fields)
+                with fields override = filter ((/= fst override) . fst) fields <> [override]
+                base =
+                    [ "EmployeeID" Aeson..= employeeId
+                    , "OrdinaryEarningsRateID" Aeson..= ("55555555-5555-4555-8555-555555555555" :: Text)
+                    , "PayrollCalendarID" Aeson..= calendarId
+                    , "Status" Aeson..= ("ACTIVE" :: Text)
+                    , "LastName" Aeson..= ("Citizen" :: Text)
+                    ]
+            eligible [] True base `shouldSatisfy` isJust
+            eligible [Text.toUpper employeeId] True base `shouldBe` Nothing
+            eligible [] True (base `with` ("PayrollCalendarID" Aeson..= ("other" :: Text))) `shouldBe` Nothing
+            eligible [] True (base `with` ("Status" Aeson..= ("TERMINATED" :: Text))) `shouldBe` Nothing
+            eligible [] True (base `with` ("OrdinaryEarningsRateID" Aeson..= ("" :: Text))) `shouldBe` Nothing
+            eligible [] True (base `with` ("LastName" Aeson..= ("Leavetest" :: Text))) `shouldBe` Nothing
+            eligible [] False (base `with` ("LastName" Aeson..= ("Leavetest" :: Text))) `shouldSatisfy` isJust
+
+            let step name status after = XeroPayItemProbe.StatusStep name status Nothing after
+                state timesheetStatus hours = Just (XeroPayItemProbe.TimesheetState (Just timesheetId) (Just timesheetStatus) (Just hours))
+                directlyReplaceable =
+                    [ step "Create draft" (Just 200) (state "Draft" 1)
+                    , step "Approve" (Just 200) (state "Approved" 1)
+                    , step "Replace lines while Approved" (Just 200) (state "Approved" 2)
+                    , step "Revert to Draft" (Just 200) (state "Draft" 2)
+                    , step "Replace lines while Draft" (Just 200) (state "Draft" 3)
+                    , step "Approve again" (Just 200) (state "Approved" 3)
+                    ]
+                revertRequired =
+                    [ step "Replace lines while Approved" (Just 400) (state "Approved" 1)
+                    , step "Revert to Draft" (Just 200) (state "Draft" 1)
+                    , step "Replace lines while Draft" (Just 200) (state "Draft" 3)
+                    , step "Approve again" (Just 200) (state "Approved" 3)
+                    ]
+                -- Accepted with HTTP 200 but ignored: hours unchanged.
+                silentlyIgnored = [step "Replace lines while Approved" (Just 200) (state "Approved" 1)]
+                conclusion = XeroPayItemProbe.timesheetStatusConclusion . XeroPayItemProbe.timesheetStatusFindings
+            conclusion directlyReplaceable `shouldBe` XeroPayItemProbe.ApprovedTimesheetsCanBeReplaced
+            conclusion revertRequired `shouldBe` XeroPayItemProbe.ApprovedTimesheetsNeedRevertToDraft
+            conclusion silentlyIgnored `shouldBe` XeroPayItemProbe.TimesheetStatusInconclusive
+            conclusion [] `shouldBe` XeroPayItemProbe.TimesheetStatusInconclusive
+            let summary = Text.unlines (XeroPayItemProbe.renderTimesheetStatusSummary revertRequired True)
+            summary `shouldSatisfy` Text.isInfixOf "replace while Approved took effect: no"
+            summary `shouldSatisfy` Text.isInfixOf "HTTP 400"
+            summary `shouldNotSatisfy` Text.isInfixOf timesheetId
+
         it "keeps the pay-template write probe gated, demo-only, restoring and structural" do
             let employeeId = "33333333-3333-4333-8333-333333333333"
                 rateId = "55555555-5555-4555-8555-555555555555"

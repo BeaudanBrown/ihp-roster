@@ -8,6 +8,7 @@ import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
+import Control.Monad (guard, void)
 import Data.Functor ((<&>))
 import qualified Data.ByteString.Lazy as LByteString
 import qualified Data.List as List
@@ -29,8 +30,53 @@ data ProbeOptions = ProbeOptions
     { optionConnectionId         :: !(Maybe Text)
     , optionProbeEarningsRatesV2 :: !Bool
     , optionProbePayTemplate     :: !Bool
+    , optionProbeTimesheetStatus :: !Bool
     , optionEmployeeId           :: !(Maybe Text)
     }
+    deriving (Eq, Show)
+
+-- | Where the timesheet-status probe writes: one employee, one pay period, and
+-- the earnings rate the employee is already paid on.
+data TimesheetTarget = TimesheetTarget
+    { timesheetTargetEmployeeId :: !Text
+    , timesheetTargetCalendarId :: !Text
+    , timesheetTargetRateId     :: !Text
+    , timesheetTargetStart      :: !Day
+    , timesheetTargetEnd        :: !Day
+    }
+    deriving (Eq, Show)
+
+-- | What Xero reports about a timesheet after a step. Identifiers are kept
+-- only to address follow-up calls and are never printed.
+data TimesheetState = TimesheetState
+    { stateTimesheetId :: !(Maybe Text)
+    , stateStatus      :: !(Maybe Text)
+    , stateTotalHours  :: !(Maybe Scientific)
+    }
+    deriving (Eq, Show)
+
+data StatusStep = StatusStep
+    { stepName     :: !Text
+    , stepHttp     :: !(Maybe Int)
+    , stepMessage  :: !(Maybe Text)
+    , stepAfter    :: !(Maybe TimesheetState)
+    }
+    deriving (Eq, Show)
+
+-- | The questions the probe answers. Each is Nothing when the step could not
+-- be run.
+data TimesheetStatusFindings = TimesheetStatusFindings
+    { findReplaceWhileApproved :: !(Maybe Bool)
+    , findRevertToDraft        :: !(Maybe Bool)
+    , findReplaceWhileDraft    :: !(Maybe Bool)
+    , findApproveAgain         :: !(Maybe Bool)
+    }
+    deriving (Eq, Show)
+
+data TimesheetStatusConclusion
+    = ApprovedTimesheetsCanBeReplaced
+    | ApprovedTimesheetsNeedRevertToDraft
+    | TimesheetStatusInconclusive
     deriving (Eq, Show)
 
 -- | Employee writes whose effect on the template is measured. Each is compared
@@ -120,6 +166,7 @@ defaultProbeOptions =
         { optionConnectionId = Nothing
         , optionProbeEarningsRatesV2 = False
         , optionProbePayTemplate = False
+        , optionProbeTimesheetStatus = False
         , optionEmployeeId = Nothing
         }
 
@@ -129,7 +176,9 @@ run = do
     when ("--help" `elem` args) (liftIO usageAndExitSuccess)
     options <- liftIO (requireScriptResult (parseOptions defaultProbeOptions args))
     liftIO (requireScriptResult (either (Left . InvalidScriptArgument) Right (validateProbeOptions options)))
-    if options.optionProbePayTemplate
+    if options.optionProbeTimesheetStatus
+        then runTimesheetStatusProbe options
+    else if options.optionProbePayTemplate
         then runAutomaticPayTemplateProbe options
         else do
             connection <- resolveConnection options.optionConnectionId
@@ -142,6 +191,8 @@ parseOptions options [] = Right options
 parseOptions options (arg : rest)
     | arg == "--probe-earnings-rates-v2" = parseOptions options { optionProbeEarningsRatesV2 = True } rest
     | arg == "--probe-pay-template=auto" = parseOptions options { optionProbePayTemplate = True } rest
+    | arg == "--probe-timesheet-status=auto" = parseOptions options { optionProbeTimesheetStatus = True } rest
+    | "--probe-timesheet-status" `Text.isPrefixOf` arg = Left (InvalidScriptArgument "--probe-timesheet-status only supports =auto")
     | "--probe-pay-template" `Text.isPrefixOf` arg = Left (InvalidScriptArgument "--probe-pay-template only supports =auto")
     | Just value <- Text.stripPrefix "--connection-id=" arg
     , not (Text.null value) = parseOptions options { optionConnectionId = Just value } rest
@@ -153,14 +204,14 @@ parseOptions options (arg : rest)
 
 validateProbeOptions :: ProbeOptions -> Either Text ()
 validateProbeOptions options =
-    case (options.optionProbeEarningsRatesV2, options.optionProbePayTemplate) of
-        (False, False) -> Left "No probe action selected; use --help for usage."
-        (True, True) -> Left "Select exactly one probe action."
-        (True, False) -> validateEarningsRatesV2ProbeOptions options
-        (False, True)
+    case length (filter (== True) [options.optionProbeEarningsRatesV2, options.optionProbePayTemplate, options.optionProbeTimesheetStatus]) of
+        0 -> Left "No probe action selected; use --help for usage."
+        1
+            | options.optionProbeEarningsRatesV2 -> validateEarningsRatesV2ProbeOptions options
             | maybe False (isNothing . UUID.fromText) options.optionEmployeeId -> Left "--employee-id must be a Xero employee UUID."
             | maybe False (isNothing . UUID.fromText) options.optionConnectionId -> Left "--connection-id must be a Bepis connection UUID."
             | otherwise -> Right ()
+        _ -> Left "Select exactly one probe action."
 
 validateEarningsRatesV2ProbeOptions :: ProbeOptions -> Either Text ()
 validateEarningsRatesV2ProbeOptions options
@@ -176,7 +227,11 @@ usage = do
     TextIO.putStrLn "Usage:"
     TextIO.putStrLn "  XERO_ALLOW_LIVE_PROBE=1 XERO_ALLOW_LIVE_PROBE_TENANT_ID=<tenant-id> xero-pay-item-probe [app|app_test] --connection-id=<uuid> --probe-earnings-rates-v2"
     TextIO.putStrLn "  XERO_ALLOW_LIVE_WRITE_PROBE=pay-template xero-pay-item-probe [app|app_test] --probe-pay-template=auto [--connection-id=<uuid>] [--employee-id=<uuid>]"
+    TextIO.putStrLn "  XERO_ALLOW_LIVE_WRITE_PROBE=timesheet-status xero-pay-item-probe [app|app_test] --probe-timesheet-status=auto [--connection-id=<uuid>] [--employee-id=<uuid>]"
     TextIO.putStrLn ""
+    TextIO.putStrLn "The timesheet-status probe creates one throwaway draft timesheet for a demo employee with no timesheet in"
+    TextIO.putStrLn "a draft pay run's period, approves it, tries to replace it while approved, reverts it to draft, replaces and"
+    TextIO.putStrLn "approves it again, then reverts and deletes it. It prints HTTP statuses and timesheet statuses only."
     TextIO.putStrLn "The Earnings Rates probe is read-only. The pay-template probe finds the Xero demo company connection,"
     TextIO.putStrLn "picks a suitable demo employee, measures two template writes, restores the original template, and"
     TextIO.putStrLn "prints a summary of line counts and verdicts only. It refuses CI and any non-demo organisation."
@@ -222,10 +277,15 @@ authorizeLiveProbe connection = do
     when (allowedTenantId /= Just (cs connection.tenantId)) (liftIOError "XERO_ALLOW_LIVE_PROBE_TENANT_ID must exactly match the selected connection tenant id.")
 
 authorizePayTemplateWrite :: IO ()
-authorizePayTemplateWrite = do
+authorizePayTemplateWrite = authorizeLiveWrite "pay-template" "employee"
+
+-- | A probe that writes to Xero needs its own explicit acknowledgement value,
+-- so enabling one write probe never enables another.
+authorizeLiveWrite :: Text -> Text -> IO ()
+authorizeLiveWrite acknowledgement subject = do
     refuseCi
     allowWrite <- lookupEnv "XERO_ALLOW_LIVE_WRITE_PROBE"
-    when (allowWrite /= Just "pay-template") (liftIOError "Set XERO_ALLOW_LIVE_WRITE_PROBE=pay-template to acknowledge real Xero employee writes.")
+    when (allowWrite /= Just (cs acknowledgement)) (liftIOError ("Set XERO_ALLOW_LIVE_WRITE_PROBE=" <> acknowledgement <> " to acknowledge real Xero " <> subject <> " writes."))
 
 refuseCi :: IO ()
 refuseCi = do
@@ -873,3 +933,312 @@ arrayField name object =
 
 liftIOError :: Text -> IO a
 liftIOError = exitWithScriptError . ScriptOperationFailed
+
+-- ---------------------------------------------------------------------------
+-- Timesheet status probe
+--
+-- Establishes, against the Xero AU Demo Company only, what Payroll AU accepts
+-- for a timesheet that is no longer a Draft: whether its lines can be replaced
+-- while Approved, whether RevertToDraft works, and whether a reverted timesheet
+-- can be replaced and approved again. Bepis today refuses every non-Draft
+-- timesheet itself (BlockXeroNonDraft); this measures what the provider does.
+--
+-- It creates one throwaway timesheet and always reverts and deletes it.
+-- Output is HTTP statuses, timesheet statuses and hours only: no names,
+-- identifiers or amounts.
+-- ---------------------------------------------------------------------------
+
+probePayrollV2Url :: Text
+probePayrollV2Url = "https://api.xero.com/payroll.xro/2.0"
+
+runTimesheetStatusProbe :: (?modelContext :: ModelContext) => ProbeOptions -> IO ()
+runTimesheetStatusProbe options = do
+    authorizeLiveWrite "timesheet-status" "timesheet"
+    xeroConfig <- readXeroConfig >>= either liftIOError pure
+    (connection, accessToken) <- discoverDemoConnection xeroConfig options.optionConnectionId
+    unless (connectionGrantsScope "payroll.timesheets" connection.scopes)
+        (liftIOError "The demo connection has not granted payroll.timesheets. Reconnect Xero for the demo venue, then retry.")
+    let tenantId = connection.tenantId
+    TextIO.putStrLn "Organisation: Xero demo company confirmed"
+    target <- selectTimesheetTarget accessToken tenantId options.optionEmployeeId
+    TextIO.putStrLn ("Pay period: " <> tshow target.timesheetTargetStart <> " to " <> tshow target.timesheetTargetEnd <> " (a draft pay run)")
+    (steps, cleanedUp) <- runTimesheetStatusSteps accessToken tenantId target
+    mapM_ TextIO.putStrLn (renderTimesheetStatusSummary steps cleanedUp)
+    unless cleanedUp
+        (liftIOError "The probe timesheet could not be confirmed deleted; remove the draft timesheet for the probe employee in Xero.")
+
+-- | The draft pay run, an active employee on its calendar with no timesheet for
+-- the period, and that employee's ordinary earnings rate.
+selectTimesheetTarget :: Text -> Text -> Maybe Text -> IO TimesheetTarget
+selectTimesheetTarget accessToken tenantId explicitEmployee = do
+    payRun <- paced (sendProbeRequest (buildFetchPayRunsRequest accessToken tenantId draftPayRunQuery)) >>= \case
+        Right (200, body) -> case Aeson.decode body of
+            Just response -> case unXeroPayRunsResponse response of
+                run : _ -> pure run
+                [] -> liftIOError "The demo company has no draft pay run. Create one for the current pay period in Xero, then retry."
+            Nothing -> liftIOError "The pay run response could not be read."
+        Right (status, _) -> liftIOError ("Pay run read failed with Xero status " <> tshow status <> ".")
+        Left message -> liftIOError message
+    let calendarId = payRun.xeroPayRunCalendarId
+        periodStart = payRun.xeroPayRunPeriodStart
+        periodEnd = payRun.xeroPayRunPeriodEnd
+    existing <- paced (sendProbeRequest (buildFetchTimesheetsForPeriodRequest accessToken tenantId (Just calendarId) periodStart periodEnd 1)) >>= \case
+        Right (200, body) -> pure (maybe [] (map (.xeroTimesheetEmployeeId) . unXeroTimesheetsResponse) (Aeson.decode body))
+        Right (status, _) -> liftIOError ("Timesheet read failed with Xero status " <> tshow status <> ".")
+        Left message -> liftIOError message
+    employeeIds <- case explicitEmployee of
+        Just employeeId -> pure [employeeId]
+        Nothing -> paced (sendProbeRequest (buildFetchPayrollEmployeesRequest accessToken tenantId)) >>= \case
+            Right (200, body) -> either liftIOError (pure . take maxEmployeesExamined) (activeEmployeeIds body)
+            Right (status, _) -> liftIOError ("Employee list read failed with Xero status " <> tshow status <> ".")
+            Left message -> liftIOError message
+    found <- findEligible calendarId existing (isNothing explicitEmployee) employeeIds
+    case found of
+        Just (employeeId, rateId) ->
+            pure TimesheetTarget
+                { timesheetTargetEmployeeId = employeeId
+                , timesheetTargetCalendarId = calendarId
+                , timesheetTargetRateId = rateId
+                , timesheetTargetStart = periodStart
+                , timesheetTargetEnd = periodEnd
+                }
+        Nothing -> liftIOError "No active demo employee on the draft pay run's calendar is free of a timesheet for that period. Create a spare employee on that calendar in Xero, or delete a draft timesheet, then retry."
+  where
+    draftPayRunQuery =
+        XeroPayRunQuery
+            { xeroPayRunIfModifiedSince = Nothing
+            , xeroPayRunWhere = Just "PayRunStatus==DRAFT"
+            , xeroPayRunOrder = Just "PayRunPeriodStartDate DESC"
+            , xeroPayRunPage = Just 1
+            }
+    findEligible _ _ _ [] = pure Nothing
+    findEligible calendarId existing skipTestStaff (employeeId : rest) =
+        paced (sendProbeRequest (employeeReadRequest accessToken tenantId employeeId)) >>= \case
+            Right (200, body)
+                | Just employee <- employeeObjectFromResponse body
+                , Just (_, rateId) <- eligibleTimesheetEmployee calendarId existing skipTestStaff employee ->
+                    pure (Just (employeeId, rateId))
+            _ -> findEligible calendarId existing skipTestStaff rest
+
+paced :: IO a -> IO a
+paced action = threadDelay xeroReadPacingMicroseconds >> action
+
+employeeObjectFromResponse :: LByteString.ByteString -> Maybe Aeson.Object
+employeeObjectFromResponse body =
+    case Aeson.decode body of
+        Just (Aeson.Object envelope)
+            | Just (Aeson.Array employees) <- KeyMap.lookup "Employees" envelope
+            , [Aeson.Object employee] <- Vector.toList employees -> Just employee
+        _ -> Nothing
+
+-- | An employee is usable when active, on the pay run's calendar, paid on an
+-- ordinary earnings rate, and has no timesheet for the period. Employees named
+-- Leavetest are the staging leave test's own and are skipped unless chosen.
+eligibleTimesheetEmployee :: Text -> [Text] -> Bool -> Aeson.Object -> Maybe (Text, Text)
+eligibleTimesheetEmployee calendarId existing skipTestStaff employee = do
+    employeeId <- textField "EmployeeID" employee
+    rateId <- textField "OrdinaryEarningsRateID" employee
+    guard (not (Text.null (Text.strip rateId)))
+    guard (maybe True (== "ACTIVE") (textField "Status" employee))
+    guard (textField "PayrollCalendarID" employee == Just calendarId)
+    guard (Text.toLower employeeId `notElem` map Text.toLower existing)
+    guard (not skipTestStaff || fmap Text.toLower (textField "LastName" employee) /= Just "leavetest")
+    pure (employeeId, rateId)
+
+-- | The steps, in order. The timesheet is created and approved once, so each
+-- later question is asked of a known state.
+runTimesheetStatusSteps :: Text -> Text -> TimesheetTarget -> IO ([StatusStep], Bool)
+runTimesheetStatusSteps accessToken tenantId target = do
+    created <- stepCreate
+    case stateTimesheetId =<< (created.stepAfter) of
+        Nothing -> pure ([created], True)
+        Just timesheetId -> do
+            steps <-
+                Exception.onException
+                    (stepsFor timesheetId created)
+                    (void (cleanUp timesheetId))
+            cleanedUp <- cleanUp timesheetId
+            pure (steps, cleanedUp)
+  where
+    stepsFor timesheetId created = do
+        approved <- postAction "Approve" timesheetId "Approve"
+        replacedApproved <- replace "Replace lines while Approved" timesheetId replacementHours
+        reverted <- postAction "Revert to Draft" timesheetId "RevertToDraft"
+        replacedDraft <- replace "Replace lines while Draft" timesheetId finalHours
+        approvedAgain <- postAction "Approve again" timesheetId "Approve"
+        pure [created, approved, replacedApproved, reverted, replacedDraft, approvedAgain]
+    draftFor hours =
+        XeroTimesheetDraft
+            { xeroTimesheetDraftPayrollCalendarId = Just target.timesheetTargetCalendarId
+            , xeroTimesheetDraftEmployeeId = target.timesheetTargetEmployeeId
+            , xeroTimesheetDraftStartDate = target.timesheetTargetStart
+            , xeroTimesheetDraftEndDate = target.timesheetTargetEnd
+            , xeroTimesheetDraftLines =
+                [ XeroTimesheetDraftLine
+                    { xeroTimesheetDraftLineEarningsRateId = target.timesheetTargetRateId
+                    , xeroTimesheetDraftLineTrackingItemId = Nothing
+                    , xeroTimesheetDraftLineQuantities = hours : replicate (periodDays - 1) 0
+                    }
+                ]
+            }
+    periodDays = fromIntegral (diffDays target.timesheetTargetEnd target.timesheetTargetStart) + 1
+    stepCreate = do
+        key <- newProbeKey
+        case buildCreateTimesheetDraftRequest accessToken tenantId key (draftFor initialHours) of
+            Left message -> pure (StatusStep "Create draft" Nothing (Just message) Nothing)
+            Right request -> record "Create draft" request
+    replace name timesheetId hours = do
+        key <- newProbeKey
+        record name (buildReplaceTimesheetDraftRequest accessToken tenantId key timesheetId (draftFor hours))
+    postAction name timesheetId action = do
+        key <- newProbeKey
+        record name (timesheetActionRequest accessToken tenantId key timesheetId action)
+    record name request = do
+        result <- paced (sendProbeRequest request)
+        case result of
+            Left message -> pure (StatusStep name Nothing (Just message) Nothing)
+            Right (status, body) -> do
+                -- Replace and action responses are not always full timesheets, so
+                -- the state is always re-read from Xero after the step.
+                after <- case timesheetStateFromBody body >>= stateTimesheetId of
+                    Just timesheetId -> readTimesheetState accessToken tenantId timesheetId
+                    Nothing -> pure (timesheetStateFromBody body)
+                pure (StatusStep name (Just status) (if status >= 200 && status < 300 then Nothing else Just (Text.intercalate "; " (providerMessages body))) after)
+    -- Revert if needed, delete, then confirm the timesheet is gone.
+    cleanUp timesheetId = do
+        current <- readTimesheetState accessToken tenantId timesheetId
+        when (fmap (Text.toCaseFold) (current >>= stateStatus) == Just "approved") do
+            key <- newProbeKey
+            void (paced (sendProbeRequest (timesheetActionRequest accessToken tenantId key timesheetId "RevertToDraft")))
+        deleteKey <- newProbeKey
+        void (paced (sendProbeRequest (timesheetDeleteRequest accessToken tenantId deleteKey timesheetId)))
+        paced (sendProbeRequest (timesheetReadRequest accessToken tenantId timesheetId)) <&> \case
+            Right (status, body) -> status == 404 || timesheetIsGone body
+            Left _ -> False
+
+-- Hours sent at each stage; the probe checks Xero reports exactly these.
+initialHours, replacementHours, finalHours :: Scientific
+initialHours = 1
+replacementHours = 2
+finalHours = 3
+
+readTimesheetState :: Text -> Text -> Text -> IO (Maybe TimesheetState)
+readTimesheetState accessToken tenantId timesheetId =
+    paced (sendProbeRequest (timesheetReadRequest accessToken tenantId timesheetId)) <&> \case
+        Right (200, body) -> timesheetStateFromBody body
+        _ -> Nothing
+
+newProbeKey :: IO Text
+newProbeKey = ("bepis-probe-" <>) . UUID.toText <$> UUIDv4.nextRandom
+
+timesheetReadRequest :: Text -> Text -> Text -> XeroHttpRequest
+timesheetReadRequest accessToken tenantId timesheetId =
+    probeGetRequest accessToken tenantId (probePayrollV2Url <> "/Timesheets/" <> timesheetId)
+
+-- | Approve and RevertToDraft take no body.
+timesheetActionRequest :: Text -> Text -> Text -> Text -> Text -> XeroHttpRequest
+timesheetActionRequest accessToken tenantId idempotencyKey timesheetId action =
+    XeroHttpRequest
+        { xeroRequestMethod = "POST"
+        , xeroRequestUrl = probePayrollV2Url <> "/Timesheets/" <> timesheetId <> "/" <> action
+        , xeroRequestHeaders = probeHeaders accessToken tenantId <> [("Idempotency-Key", TextEncoding.encodeUtf8 idempotencyKey)]
+        , xeroRequestBody = Nothing
+        }
+
+timesheetDeleteRequest :: Text -> Text -> Text -> Text -> XeroHttpRequest
+timesheetDeleteRequest accessToken tenantId idempotencyKey timesheetId =
+    XeroHttpRequest
+        { xeroRequestMethod = "DELETE"
+        , xeroRequestUrl = probePayrollV2Url <> "/Timesheets/" <> timesheetId
+        , xeroRequestHeaders = probeHeaders accessToken tenantId <> [("Idempotency-Key", TextEncoding.encodeUtf8 idempotencyKey)]
+        , xeroRequestBody = Nothing
+        }
+
+-- | Reads a timesheet from either payroll envelope (v2 \`timesheet\`, v1
+-- \`Timesheets\` array) or a bare object.
+timesheetStateFromBody :: LByteString.ByteString -> Maybe TimesheetState
+timesheetStateFromBody body =
+    case Aeson.decode body of
+        Just (Aeson.Object envelope) -> stateFrom (timesheetObject envelope)
+        _ -> Nothing
+  where
+    timesheetObject envelope =
+        case (KeyMap.lookup "timesheet" envelope, KeyMap.lookup "Timesheet" envelope, KeyMap.lookup "Timesheets" envelope) of
+            (Just (Aeson.Object inner), _, _) -> inner
+            (_, Just (Aeson.Object inner), _) -> inner
+            (_, _, Just (Aeson.Array items))
+                | [Aeson.Object inner] <- Vector.toList items -> inner
+            _ -> envelope
+    stateFrom object =
+        let timesheetId = textField "timesheetID" object <|> textField "TimesheetID" object
+            status = textField "status" object <|> textField "Status" object
+            hours = numberField "totalHours" object <|> numberField "TotalHours" object
+         in if isNothing timesheetId && isNothing status then Nothing else Just (TimesheetState timesheetId status hours)
+
+numberField :: Text -> Aeson.Object -> Maybe Scientific
+numberField name object =
+    case KeyMap.lookup (Key.fromText name) object of
+        Just (Aeson.Number value) -> Just value
+        _ -> Nothing
+
+-- | A deleted timesheet either 404s or answers with an empty or problem body.
+timesheetIsGone :: LByteString.ByteString -> Bool
+timesheetIsGone body = isNothing (timesheetStateFromBody body >>= stateTimesheetId)
+
+stepSucceeded :: StatusStep -> Bool
+stepSucceeded step = maybe False (\status -> status >= 200 && status < 300) step.stepHttp
+
+stepStatusIs :: Text -> StatusStep -> Bool
+stepStatusIs expected step =
+    fmap Text.toCaseFold (step.stepAfter >>= stateStatus) == Just (Text.toCaseFold expected)
+
+-- | The step's lines were replaced: Xero accepted the call and now reports the
+-- hours that were sent.
+replaceTookEffect :: Scientific -> StatusStep -> Bool
+replaceTookEffect hours step = stepSucceeded step && (step.stepAfter >>= stateTotalHours) == Just hours
+
+timesheetStatusFindings :: [StatusStep] -> TimesheetStatusFindings
+timesheetStatusFindings steps =
+    TimesheetStatusFindings
+        { findReplaceWhileApproved = replaceTookEffect replacementHours <$> named "Replace lines while Approved"
+        , findRevertToDraft = (\step -> stepSucceeded step && stepStatusIs "Draft" step) <$> named "Revert to Draft"
+        , findReplaceWhileDraft = replaceTookEffect finalHours <$> named "Replace lines while Draft"
+        , findApproveAgain = (\step -> stepSucceeded step && stepStatusIs "Approved" step) <$> named "Approve again"
+        }
+  where
+    named wanted = List.find ((== wanted) . (.stepName)) steps
+
+timesheetStatusConclusion :: TimesheetStatusFindings -> TimesheetStatusConclusion
+timesheetStatusConclusion findings
+    | findings.findReplaceWhileApproved == Just True = ApprovedTimesheetsCanBeReplaced
+    | findings.findReplaceWhileApproved == Just False
+    , findings.findRevertToDraft == Just True
+    , findings.findReplaceWhileDraft == Just True = ApprovedTimesheetsNeedRevertToDraft
+    | otherwise = TimesheetStatusInconclusive
+
+timesheetConclusionLabel :: TimesheetStatusConclusion -> Text
+timesheetConclusionLabel = \case
+    ApprovedTimesheetsCanBeReplaced -> "an Approved timesheet's lines can be replaced directly; Bepis's non-Draft block is its own rule"
+    ApprovedTimesheetsNeedRevertToDraft -> "an Approved timesheet cannot be replaced, but RevertToDraft then replace then Approve works; resubmission needs a revert step"
+    TimesheetStatusInconclusive -> "inconclusive; read the steps above, check the demo company in Xero, and rerun"
+
+renderTimesheetStatusSummary :: [StatusStep] -> Bool -> [Text]
+renderTimesheetStatusSummary steps cleanedUp =
+    ["Timesheet status probe"]
+        <> map renderStep steps
+        <> [ "Findings:"
+           , "  replace while Approved took effect: " <> yesNo findings.findReplaceWhileApproved
+           , "  RevertToDraft returned the timesheet to Draft: " <> yesNo findings.findRevertToDraft
+           , "  replace while Draft took effect: " <> yesNo findings.findReplaceWhileDraft
+           , "  Approve again worked: " <> yesNo findings.findApproveAgain
+           , "Cleanup: " <> if cleanedUp then "probe timesheet deleted" else "NOT CONFIRMED - remove the draft timesheet in Xero"
+           , "Conclusion: " <> timesheetConclusionLabel (timesheetStatusConclusion findings)
+           ]
+  where
+    findings = timesheetStatusFindings steps
+    yesNo = maybe "not run" (\value -> if value then "yes" else "no")
+    renderStep step =
+        "  " <> step.stepName <> ": "
+            <> maybe "no response" (\status -> "HTTP " <> tshow status) step.stepHttp
+            <> maybe "" (\state -> "; status " <> fromMaybe "unknown" state.stateStatus <> maybe "" (\hours -> "; hours " <> tshow hours) state.stateTotalHours) step.stepAfter
+            <> maybe "" (\message -> "; " <> Text.take 300 message) step.stepMessage
