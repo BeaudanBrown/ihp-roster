@@ -14,6 +14,7 @@ RsaReminderSweep	production	recurring-service	Config/nix/modules/ihp-roster.nix	
 SeedDev	development	development-seed	Config/nix/scripts/db/seed-dev	Destructive local development seed only; runnable from the development shell
 SeedPayrollFixture	development	development-fixture	Application/Script/SeedPayrollFixture.hs	Manual fixture entry point with no deployment consumer
 SeedProfile	development	performance-fixture	Config/nix/scripts/db/seed-profile	Synthetic profiling dataset generator; runnable from the development shell
+SeedXeroLeaveStagingTest	production	staging-fixture	docs/runbooks/xero-leave-staging-test.md	Confirmation-gated staging seed for the Xero leave accrual test; run through a one-shot staging host service
 SyncFwcMapd	development	operator-development-tool	Config/nix/scripts/xero/sync-fwc-mapd	Interactive source sync tool with no NixOS or deployment consumer; runnable from the development shell
 XeroKeepaliveSweep	production	recurring-service	Config/nix/modules/ihp-roster.nix	Required by the deployed Xero keepalive timer
 XeroPayItemProbe	production	integration-probe	docs/runbooks/xero-pay-template-probe.md	Demo-gated Xero probe run on staging through a one-shot host service with staging database and secrets

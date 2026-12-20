@@ -10,5 +10,6 @@ PayrollReportSweep	recurring-service	Config/nix/modules/ihp-roster.nix	/bin/Payr
 PublicHolidayCutover	migration-recovery	Application/PublicHolidays/README.md	/bin/PublicHolidayCutover	Explicit operator-approved authenticated calendar cutover
 PublicHolidayRefreshSweep	recurring-service	Config/nix/modules/ihp-roster.nix	/bin/PublicHolidayRefreshSweep	Public-holiday refresh timer executable
 RsaReminderSweep	recurring-service	Config/nix/modules/ihp-roster.nix	/bin/RsaReminderSweep	Roster shift acknowledgement reminder timer executable
+SeedXeroLeaveStagingTest	staging-fixture	docs/runbooks/xero-leave-staging-test.md	/bin/SeedXeroLeaveStagingTest	Operator-started staging seed; requires explicit confirmation and refuses CI
 XeroPayItemProbe	integration-probe	docs/runbooks/xero-pay-template-probe.md	/bin/XeroPayItemProbe	Operator-started staging probe service; refuses non-demo organisations and CI
 XeroKeepaliveSweep	recurring-service	Config/nix/modules/ihp-roster.nix	/bin/XeroKeepaliveSweep	Xero keepalive timer executable

@@ -408,6 +408,7 @@ Application/Script/RsaReminderSweep.hs	production	operational-script-closure	App
 Application/Script/SeedDev.hs	development	development-seed	-	Destructive local development seed only; runnable from the development shell
 Application/Script/SeedPayrollFixture.hs	development	development-fixture	-	Manual fixture entry point with no deployment consumer
 Application/Script/SeedProfile.hs	development	performance-fixture	-	Synthetic profiling dataset generator; runnable from the development shell
+Application/Script/SeedXeroLeaveStagingTest.hs	production	operational-script-closure	Application.Script.SeedXeroLeaveStagingTest	Reachable from Application.Script.SeedXeroLeaveStagingTest
 Application/Script/SyncFwcMapd.hs	development	operator-development-tool	-	Interactive source sync tool with no NixOS or deployment consumer; runnable from the development shell
 Application/Script/XeroKeepaliveSweep.hs	production	operational-script-closure	Application.Script.XeroKeepaliveSweep	Reachable from Application.Script.XeroKeepaliveSweep
 Application/Script/XeroPayItemProbe.hs	production	operational-script-closure	Application.Script.XeroPayItemProbe	Reachable from Application.Script.XeroPayItemProbe
