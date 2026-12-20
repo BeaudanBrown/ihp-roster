@@ -23,11 +23,18 @@ CREATE TABLE xero_leave_accrual_activations (
 -- activation, so restore exactly the rows that migration changed and that
 -- nothing has touched since: same status, same message, still lacking the
 -- scope. Databases that never ran 1797513600 match no rows. Tokens were
--- never cleared by that migration, so the connection remains usable.
-UPDATE xero_connections
+-- never cleared by that migration, so the connection remains usable. A venue
+-- may hold only one active connection, so a venue that has since connected
+-- another is left as it is.
+UPDATE xero_connections marked
 SET connection_status = 'active',
     last_error = NULL,
     updated_at = NOW()
-WHERE connection_status = 'reauthorization_required'
-  AND last_error = 'Reconnect Xero to grant pay template access (payroll.employees).'
-  AND NOT (' ' || scopes || ' ') LIKE '% payroll.employees %';
+WHERE marked.connection_status = 'reauthorization_required'
+  AND marked.last_error = 'Reconnect Xero to grant pay template access (payroll.employees).'
+  AND NOT (' ' || marked.scopes || ' ') LIKE '% payroll.employees %'
+  AND NOT EXISTS (
+      SELECT 1 FROM xero_connections active
+      WHERE active.venue_id = marked.venue_id
+        AND active.connection_status = 'active'
+  );
