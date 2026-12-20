@@ -47,8 +47,16 @@ import Application.WageEngine (AwardBreakdown (..), CalculationSource (..),
                                awardBreakdownForVersion)
 import Application.Xero.Incident (reconcileXeroConnectionIncidentInCurrentTransaction)
 import Application.Xero.LeaveAccrualActivation.Status (fetchVenueLeaveAccrualActivation)
+import Application.Error.Domain (DomainError (..), actionRequiredErrorProjection,
+                                 projectDomainError)
+import Application.Error.Runtime (ExternalRuntimeCategory (..),
+                                  externalRuntimeInvariantFailure,
+                                  throwExternalRuntime)
+import Application.Error.Transaction (withAppResultTransaction)
 import qualified Control.Exception as Exception
 import Control.Monad (void)
+import qualified Data.IORef as IORef
+import GHC.Generics (Generic)
 import qualified Data.Aeson as Aeson
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
@@ -103,16 +111,17 @@ leaveAccrualActivationErrorMessage = \case
     LeaveAccrualProviderWritePending -> "A Xero timesheet submission for this venue is still in progress. Wait for it to finish, then try again."
     LeaveAccrualVenueBusy -> "Timesheets at this venue are being changed right now. Try again in a moment."
 
--- | Rolls a preview back after computing its report.
-newtype PreviewRollback = PreviewRollback LeaveAccrualActivationReport
-    deriving (Show)
+-- | Why the activation transaction ended without committing. Each value is
+-- projected only to roll the transaction back through
+-- 'withAppResultTransaction'; callers read the typed outcome instead.
+data LeaveAccrualActivationRollback
+    = PreviewRolledBack
+    | ActivationRefused
+    deriving (Eq, Generic, Show)
 
-instance Exception.Exception PreviewRollback
-
-newtype ActivationAbort = ActivationAbort LeaveAccrualActivationError
-    deriving (Show)
-
-instance Exception.Exception ActivationAbort
+instance DomainError LeaveAccrualActivationRollback where
+    appErrorProjection PreviewRolledBack = actionRequiredErrorProjection "Leave accrual preview rolled back."
+    appErrorProjection ActivationRefused = actionRequiredErrorProjection "Leave accrual activation was refused."
 
 runLeaveAccrualActivation ::
     (?modelContext :: ModelContext) =>
@@ -136,49 +145,52 @@ runLeaveAccrualActivationAt ::
     AuditSourceChannel ->
     IO (Either LeaveAccrualActivationError LeaveAccrualActivationReport)
 runLeaveAccrualActivationAt now mode actorUserId venueId auditSourceChannel = do
-    outcome <-
-        Exception.try @HasqlSessionError
-            $ Exception.try @ActivationAbort
-            $ Exception.try @PreviewRollback
-            $ withTransaction do
-                unsafeSqlExecDiscardResult "SET LOCAL lock_timeout = '10s'" ()
-                report <- activateInCurrentTransaction now
-                case mode of
-                    PreviewLeaveAccrualActivation -> Exception.throwIO (PreviewRollback report)
-                    ApplyLeaveAccrualActivation -> pure report
-    case outcome of
-        Right (Right (Right report)) -> pure (Right report)
-        Right (Right (Left (PreviewRollback report))) -> pure (Right report)
-        Right (Left (ActivationAbort activationError)) -> pure (Left activationError)
-        Left sessionError
+    -- The typed outcome survives the rollback that a preview or refusal needs.
+    outcomeRef <- IORef.newIORef Nothing
+    transaction <-
+        Exception.try @HasqlSessionError $ withAppResultTransaction do
+            unsafeSqlExecDiscardResult "SET LOCAL lock_timeout = '10s'" ()
+            activateInCurrentTransaction now >>= \case
+                Left refusal -> do
+                    IORef.writeIORef outcomeRef (Just (Left refusal))
+                    pure (Left (projectDomainError ActivationRefused))
+                Right report -> do
+                    IORef.writeIORef outcomeRef (Just (Right report))
+                    pure case mode of
+                        PreviewLeaveAccrualActivation -> Left (projectDomainError PreviewRolledBack)
+                        ApplyLeaveAccrualActivation -> Right ()
+    recorded <- IORef.readIORef outcomeRef
+    case (transaction, recorded) of
+        (Left sessionError, _)
             | isLockTimeout sessionError -> pure (Left LeaveAccrualVenueBusy)
-            | otherwise -> Exception.throwIO sessionError
+            | otherwise -> throwExternalRuntime sessionError
+        (Right _, Just outcome) -> pure outcome
+        (Right _, Nothing) -> externalRuntimeInvariantFailure PersistedRuntimeInvariant "leave accrual activation produced no outcome"
   where
-    abort :: LeaveAccrualActivationError -> IO a
-    abort = Exception.throwIO . ActivationAbort
-
     -- Every helper takes the transaction's ?modelContext as a constraint.
     -- Without the signatures they would capture the outer, non-transactional
     -- context and write through the pool, escaping the preview rollback.
-    activateInCurrentTransaction :: (?modelContext :: ModelContext) => UTCTime -> IO LeaveAccrualActivationReport
+    activateInCurrentTransaction :: (?modelContext :: ModelContext) => UTCTime -> IO (Either LeaveAccrualActivationError LeaveAccrualActivationReport)
     activateInCurrentTransaction now = do
         -- Serialise activations for one venue before reading anything.
         (_ :: [Only UUID]) <- unsafeSqlQuery
             "SELECT id FROM venue_config WHERE venue_id = ? FOR UPDATE"
             (Only (unpackId venueId))
-        fetchVenueLeaveAccrualActivation (unpackId venueId) >>= \case
-            Just existing -> abort (LeaveAccrualAlreadyActive existing)
-            Nothing -> pure ()
+        existing <- fetchVenueLeaveAccrualActivation (unpackId venueId)
         venueConfig <- query @VenueConfig |> filterWhere (#venueId, unpackId venueId) |> fetchOne
-        fromDate <- either (const (abort LeaveAccrualVenueTimeUnavailable)) pure
-            (leaveAccrualConversionFromDate venueConfig now)
         pendingWrites <-
             query @XeroTimesheetSubmission
                 |> filterWhere (#venueId, unpackId venueId)
                 |> filterWhere (#status, XeroTimesheetSubmissionStatusEnumPending)
                 |> fetchExists
-        when pendingWrites (abort LeaveAccrualProviderWritePending)
+        case (existing, leaveAccrualConversionFromDate venueConfig now) of
+            (Just activation, _) -> pure (Left (LeaveAccrualAlreadyActive activation))
+            (_, Left ()) -> pure (Left LeaveAccrualVenueTimeUnavailable)
+            _ | pendingWrites -> pure (Left LeaveAccrualProviderWritePending)
+            (Nothing, Right fromDate) -> Right <$> activateFrom now fromDate
 
+    activateFrom :: (?modelContext :: ModelContext) => UTCTime -> Day -> IO LeaveAccrualActivationReport
+    activateFrom now fromDate = do
         -- The activation row comes first: the approval engine reads it, so
         -- every re-approval below seals hospitality-award-v2.
         activation <-

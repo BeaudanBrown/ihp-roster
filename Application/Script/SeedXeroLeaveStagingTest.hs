@@ -29,7 +29,14 @@ import Application.TimesheetApproval (ApprovalEngineMode (InitialApproval),
                                       runApprovalEngineInCurrentTransaction)
 import Application.VenueTime (melbourneTimeZoneName)
 import Application.VenueTime.Model
-import qualified Control.Exception as Exception
+import Application.Error.Domain (DomainError (..), actionRequiredErrorProjection,
+                                 projectDomainError)
+import Application.Error.Transaction (withAppResultTransaction)
+import Application.Error.Types (appErrorSafeMessage)
+import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
+import Data.Functor ((<&>))
+import qualified Data.IORef as IORef
+import GHC.Generics (Generic)
 import Control.Monad (foldM)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
@@ -140,26 +147,34 @@ seedXeroLeaveTest options = do
     case validated of
         Left err -> pure (Left err)
         Right (level4, level1, staffLevels) -> do
-            outcome <- Exception.try @SeedAbort $ withTransaction do
-                today <- utctDay <$> getCurrentTime
-                (venue, _) <- createVenueWithBootstrapConfigInCurrentTransaction (defaultVenueBootstrapConfig options.optionVenueName)
-                owner <- createConfirmedUser options.optionOwnerEmail options.optionPassword
-                _ <- provisionVenueUser venue owner VenueOwner "Owner" "Leavetest"
+            -- A failed approval rolls everything back; its message survives
+            -- the rollback for the operator.
+            failureRef <- IORef.newIORef Nothing
+            let abort message = do
+                    IORef.writeIORef failureRef (Just message)
+                    pure (Left (projectDomainError SeedRolledBack))
+            outcome <- withAppResultTransaction do
+              seeded <- runExceptT do
+                today <- liftIO (utctDay <$> getCurrentTime)
+                (venue, _) <- liftIO (createVenueWithBootstrapConfigInCurrentTransaction (defaultVenueBootstrapConfig options.optionVenueName))
+                owner <- liftIO (createConfirmedUser options.optionOwnerEmail options.optionPassword)
+                _ <- liftIO (provisionVenueUser venue owner VenueOwner "Owner" "Leavetest")
                 -- ADR 0012 ships dormant; this synthetic venue tests the
                 -- activated path, so it is switched on before approvals.
-                newRecord @XeroLeaveAccrualActivation
-                    |> set #venueId (unpackId venue.id)
-                    |> set #activatedByUserId (unpackId owner.id)
-                    |> set #conversionFromDate options.optionWeekStart
-                    |> createRecordDiscardResult
-                defaultShift <- createSeedShiftType owner venue "Leave test - staff level" StaffDefault Nothing today
-                higherShift <- createSeedShiftType owner venue "Leave test - Level 4" AwardRate (Just level4.id) today
-                lowerShift <- createSeedShiftType owner venue "Leave test - Level 1" AwardRate (Just level1.id) today
+                liftIO $
+                    newRecord @XeroLeaveAccrualActivation
+                        |> set #venueId (unpackId venue.id)
+                        |> set #activatedByUserId (unpackId owner.id)
+                        |> set #conversionFromDate options.optionWeekStart
+                        |> createRecordDiscardResult
+                defaultShift <- liftIO (createSeedShiftType owner venue "Leave test - staff level" StaffDefault Nothing today)
+                higherShift <- liftIO (createSeedShiftType owner venue "Leave test - Level 4" AwardRate (Just level4.id) today)
+                lowerShift <- liftIO (createSeedShiftType owner venue "Leave test - Level 1" AwardRate (Just level1.id) today)
                 let shiftTypeFor = \case
                         StaffDefaultShift -> defaultShift
                         HigherLevelShift -> higherShift
                         LowerLevelShift -> lowerShift
-                staffByKey <- forM staffLevels \(person, level) -> do
+                staffByKey <- forM staffLevels \(person, level) -> liftIO do
                     account <- createConfirmedUser (staffEmail options person) options.optionPassword
                     (_, staff) <- provisionVenueUser venue account Worker person.seedFirstName person.seedLastName
                     updated <- staff
@@ -170,9 +185,9 @@ seedXeroLeaveTest options = do
                     _ <- ensureStaffPayVersionForStaff owner.id updated today
                     pure (person.seedKey, updated)
                 entries <- forM seedShifts \shift -> do
-                    staff <- maybe (Exception.throwIO (SeedAbort ("unknown staff " <> shift.shiftStaffKey))) pure (lookup shift.shiftStaffKey staffByKey)
-                    entry <- createEntry venue staff (shiftTypeFor shift.shiftTypeKey) (addDays shift.shiftDayOffset options.optionWeekStart) shift
-                    approvedEntry <- approveEntry owner entry
+                    staff <- maybe (throwE ("unknown staff " <> shift.shiftStaffKey)) pure (lookup shift.shiftStaffKey staffByKey)
+                    entry <- liftIO (createEntry venue staff (shiftTypeFor shift.shiftTypeKey) (addDays shift.shiftDayOffset options.optionWeekStart) shift)
+                    approvedEntry <- ExceptT (approveEntry owner entry)
                     pure (shift, approvedEntry)
                 pure SeedResult
                     { seededVenue = venue
@@ -180,14 +195,19 @@ seedXeroLeaveTest options = do
                     , seededStaff = staffByKey
                     , seededEntries = entries
                     }
-            pure case outcome of
-                Left (SeedAbort message) -> Left (ScriptOperationFailed message)
-                Right result             -> Right result
+              either abort (pure . Right) seeded
+            failure <- IORef.readIORef failureRef
+            pure case (outcome, failure) of
+                (Right result, _)         -> Right result
+                (Left _, Just message)    -> Left (ScriptOperationFailed message)
+                (Left appError, Nothing)  -> Left (ScriptOperationFailed (appErrorSafeMessage appError))
 
-newtype SeedAbort = SeedAbort Text
-    deriving (Show)
+-- | Rolls the seed transaction back; the message is reported separately.
+data SeedRollback = SeedRolledBack
+    deriving (Eq, Generic, Show)
 
-instance Exception.Exception SeedAbort
+instance DomainError SeedRollback where
+    appErrorProjection SeedRolledBack = actionRequiredErrorProjection "Staging seed rolled back."
 
 createConfirmedUser :: (?modelContext :: ModelContext) => Text -> Text -> IO User
 createConfirmedUser email password = do
@@ -233,13 +253,12 @@ createEntry venue staff shiftType workedOn shift = do
 
 -- | The production approval engine: pay versions, wage-source enforcement,
 -- sealed hospitality-award-v2 ledger, entry version and audit event.
-approveEntry :: (?modelContext :: ModelContext) => User -> TimesheetEntry -> IO TimesheetEntry
+approveEntry :: (?modelContext :: ModelContext) => User -> TimesheetEntry -> IO (Either Text TimesheetEntry)
 approveEntry owner entry =
-    runApprovalEngineInCurrentTransaction owner.id InitialApproval (\payload -> payload) SystemAuditSource entry >>= \case
-        Right approval -> pure approval.approvalEngineEntry
+    runApprovalEngineInCurrentTransaction owner.id InitialApproval (\payload -> payload) SystemAuditSource entry <&> \case
+        Right approval -> Right approval.approvalEngineEntry
         Left err ->
-            Exception.throwIO
-                (SeedAbort ("approval failed for " <> tshow entry.operationalDate <> ": " <> tshow err <> ". Check wage sources are fresh (FWC MAPD within 8 days, DataVic within 45 days)."))
+            Left ("approval failed for " <> tshow entry.operationalDate <> ": " <> tshow err <> ". Check wage sources are fresh (FWC MAPD within 8 days, DataVic within 45 days).")
 
 isStatewideHoliday :: (?modelContext :: ModelContext) => Day -> IO Bool
 isStatewideHoliday day =
