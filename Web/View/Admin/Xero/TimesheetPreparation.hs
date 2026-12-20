@@ -58,6 +58,8 @@ import Application.Helper.XeroAdminTypes
 import Application.Xero.ReferenceTrust (XeroReferenceSyncProgressFacts (..))
 import Application.Xero.ReferenceTrust.Presentation
 import Application.Xero.ReferenceTrust.ReadModel (XeroReferenceTrustState (..))
+import Application.Xero.Timesheets.OwnerMessage (OwnerIssueAudience (..),
+                                                 ownerSubmissionFailureMessage)
 import Application.Xero.WorkflowState
 import Control.Monad (guard)
 import qualified Data.Aeson as Aeson
@@ -301,7 +303,7 @@ renderXeroTimesheetPreparationFailureDialog view =
             (preparationDialogTitle view)
             [hsx|
             <div class="d-flex flex-column gap-3">
-                <div class="alert alert-danger mb-0">{fromMaybe "Xero draft-timesheet submission did not complete successfully." view.preparationRun.errorSummary}</div>
+                <div class="alert alert-danger mb-0">{ownerSubmissionFailureMessage (ownerAudience) view.preparationRun.errorSummary}</div>
                 {renderPreparationPreview view}
                 <div class="small app-muted">Review employee-level submission status below.</div>
             </div>
@@ -309,6 +311,9 @@ renderXeroTimesheetPreparationFailureDialog view =
             [closeButton])
             { dialogOverlayDialogClass = "modal-xl"
             }
+
+ownerAudience :: (?context :: ControllerContext) => OwnerIssueAudience
+ownerAudience = if currentUserIsSupportAdmin then PlatformSupportAudience else VenueOwnerAudience
 
 renderXeroTimesheetPreparationSubmittedDialog :: XeroTimesheetPreparationView -> Html
 renderXeroTimesheetPreparationSubmittedDialog view =

@@ -19,6 +19,7 @@ module Application.Xero.Timesheets.Prepare
 
 import Application.Error.Types (AppResult)
 import Application.Helper.ControllerContext (authenticatedCurrentUser,
+                                             currentUserIsSuperAdmin,
                                              currentVenueId)
 import Application.Helper.Staff (isLinkedActiveStaff)
 import Application.Helper.TimesheetReview (fetchUnapprovedTimesheets)
@@ -40,6 +41,9 @@ import Application.Xero.ReferenceTrust.Service
 import Application.Xero.StaffMappings (applyXeroStaffMappingSelection)
 import Application.Xero.Timesheets.ApprovalRecovery (recoverPreparationApprovals)
 import Application.Xero.Timesheets.Buckets
+import Application.Xero.Timesheets.OwnerMessage (OwnerIssueAudience (..),
+                                                 ownerIssueHint,
+                                                 ownerIssueMessage)
 import Application.Xero.Timesheets.Prepare.Helpers
 import Application.Xero.Timesheets.ReconciliationReview (XeroTimesheetReconciliationNotice (..),
                                                          reconciliationReviewNotices)
@@ -215,8 +219,19 @@ loadPreparationView run connection decisions readiness = do
     issueEntries <- if null issueEntryIds
         then pure []
         else query @TimesheetEntry |> filterWhereIn (#id, map Id issueEntryIds) |> fetch
+    issueStaff <- if null issueEntries
+        then pure []
+        else query @Staff |> filterWhereIn (#id, List.nub (map (Id . (.staffId)) issueEntries)) |> fetch
     let issueEntryById = Map.fromList [(unpackId entry.id, entry) | entry <- issueEntries]
-        enrichIssue issue = case issue.timesheetIssueTimesheetEntryId >>= (`Map.lookup` issueEntryById) of
+        staffNameById = Map.fromList [(unpackId member.id, ownerStaffName member) | member <- issueStaff]
+        audience = if currentUserIsSuperAdmin then PlatformSupportAudience else VenueOwnerAudience
+        ownerFacing issue =
+            let staffName = issue.timesheetIssueTimesheetEntryId >>= (`Map.lookup` issueEntryById) >>= (\entry -> Map.lookup entry.staffId staffNameById)
+             in issue
+                    { timesheetIssueMessage = ownerIssueMessage audience staffName issue.timesheetIssueCode issue.timesheetIssueMessage
+                    , timesheetIssueHint = ownerIssueHint audience issue.timesheetIssueHint
+                    }
+        enrichIssue issue = ownerFacing $ case issue.timesheetIssueTimesheetEntryId >>= (`Map.lookup` issueEntryById) of
             Nothing -> issue
             Just entry -> issue
                 { timesheetIssueExpectedActiveCalculationId = unpackId <$> entry.activePayCalculationId
@@ -886,3 +901,7 @@ persistRemotePreparationState connection run payRuns remoteTimesheets = do
             |> set #xeroPayRunId ((.xeroPayRunId) <$> selectedPayRun)
             |> set #xeroPayRunStatus (selectedPayRun >>= (.xeroPayRunStatus))
             |> updateRecord
+
+-- | How the owner knows a staff member: their preferred first name.
+ownerStaffName :: Staff -> Text
+ownerStaffName staff = Text.strip (fromMaybe staff.firstName staff.preferredName <> " " <> staff.lastName)

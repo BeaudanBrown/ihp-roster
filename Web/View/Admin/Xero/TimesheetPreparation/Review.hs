@@ -36,7 +36,6 @@ renderPreviewRow row = [hsx|
     <tr>
         <td>
             <div class="fw-semibold">{row.previewRowEmployeeName}</div>
-            <div class="small app-muted">{row.previewRowXeroEmployeeId}</div>
         </td>
         <td>{renderPreviewOperation row}</td>
         <td class="text-end">{formatUnits row.previewRowTotalUnits}</td>
@@ -46,17 +45,8 @@ renderPreviewRow row = [hsx|
 
 renderPreviewOperation :: XeroTimesheetPreviewRowView -> Html
 renderPreviewOperation row
-    | row.previewRowOperation == "update" = [hsx|
-        <div>
-            <span class="badge text-bg-info">Update existing draft</span>
-            {renderPreviewXeroTimesheetId row.previewRowXeroTimesheetId}
-        </div>
-    |]
-    | otherwise = [hsx|<span class="badge text-bg-success">Create new draft</span>|]
-
-renderPreviewXeroTimesheetId :: Maybe Text -> Html
-renderPreviewXeroTimesheetId Nothing = mempty
-renderPreviewXeroTimesheetId (Just timesheetId) = [hsx|<div class="small app-muted">{timesheetId}</div>|]
+    | row.previewRowOperation == "update" = [hsx|<span class="badge text-bg-info">Updated in Xero</span>|]
+    | otherwise = [hsx|<span class="badge text-bg-success">Sent to Xero</span>|]
 
 lineSummary :: XeroTimesheetPreviewLineView -> Text
 lineSummary line =

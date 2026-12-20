@@ -477,6 +477,7 @@ Application/Xero/Timesheets/Buckets.hs	production	runtime	Main	Reachable from Ma
 Application/Xero/Timesheets/Diagnostic.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/Error.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/LateBindings.hs	production	runtime	Main	Reachable from Main
+Application/Xero/Timesheets/OwnerMessage.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/Prepare.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/Prepare/Helpers.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/Preview.hs	production	runtime	Main	Reachable from Main

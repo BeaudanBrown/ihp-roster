@@ -70,6 +70,7 @@ import Application.Xero.ReferenceTrust.ReadModel (XeroReferenceTrustState (..),
                                                   fetchXeroReferenceTrustState)
 import Application.Xero.ReferenceTrust.Service
 import Application.Xero.Timesheets.Error (XeroPreparationError (..))
+import Application.Xero.Timesheets.OwnerMessage (OwnerIssueAudience (..), ownerBlockedMessage)
 import Application.Xero.Timesheets.Selection (preparationSelectionIsApprovedDefault,
                                               reselectApprovedCandidates)
 import Application.Xero.Timesheets.Prepare (XeroPreparationOutcome (..), XeroPreparationResult,
@@ -479,8 +480,10 @@ respondWithPreparationBlockingDialog runId message =
                     setErrorMessage message
                     redirectTo XeroAction
 
+-- | Blocked messages reach owners as toasts and dialogs; only those an owner
+-- can act on pass through ("Application.Xero.Timesheets.OwnerMessage").
 resolvePreparationResult ::
-    (?respond :: Respond, ?request :: Request) =>
+    (?context :: ControllerContext, ?respond :: Respond, ?request :: Request) =>
     IO (XeroPreparationResult value) ->
     IO (Either Text value)
 resolvePreparationResult operation = do
@@ -489,8 +492,9 @@ resolvePreparationResult operation = do
             (appErrorRequestKind ?request)
             (withSynchronousAppErrorFallback operation (const (pure (Left (projectDomainError XeroPreparationStateUnavailable)))))
             pure
+    let audience = if currentUserIsSuperAdmin then PlatformSupportAudience else VenueOwnerAudience
     pure case outcome of
-        XeroPreparationOutcomeBlocked message -> Left message
+        XeroPreparationOutcomeBlocked message -> Left (ownerBlockedMessage audience message)
         XeroPreparationOutcomeAvailable value -> Right value
 
 parseStaffDecision :: AppShellActionFields ApplyXeroTimesheetPreparationStaffDecisionOverlay -> Either Text XeroPreparationStaffDecision

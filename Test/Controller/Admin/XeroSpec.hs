@@ -2241,8 +2241,9 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                                 submitSelectedShifts run.id
 
                 response `responseStatusShouldBe` status200
-                response `responseBodyShouldContain` "Submitted 1 Xero pay item creates and verified 0 after pulling Xero pay items."
-                response `responseBodyShouldContain` "Still missing:"
+                -- Owners get a plain message; the pay-item detail is internal.
+                response `responseBodyShouldContain` "Bepis couldn't prepare these timesheets for Xero."
+                response `responseBodyShouldNotContain` "Still missing:"
                 response `responseBodyShouldNotContain` "Managed Xero pay item requirements must be matched or created before timesheet readiness."
                 createRequests <- liftIO $ IORef.readIORef requestsRef
                 length createRequests `shouldBe` 1
@@ -2309,7 +2310,7 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
         forM_
             [ ("empty", const (Right []), "This period no longer has a draft pay run in Xero.")
             , ("posted", \draft -> Right [draft { Xero.xeroPayRunStatus = Just "POSTED" }], "This period no longer has a draft pay run in Xero.")
-            , ("unavailable", const (Left (XeroHttpError "draft query unavailable")), "Xero pay-run check failed: provider request could not be completed.")
+            , ("unavailable", const (Left (XeroHttpError "draft query unavailable")), "Bepis couldn't reach Xero. Try again in a few minutes.")
             ] \(label, liveResult, expectedMessage) -> do
             it ("does not fall back to cached drafts when the live draft query is " <> label) $ withContext do
                 withCleanDb do
@@ -2431,7 +2432,8 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
 
                 submissionResponse `responseStatusShouldBe` status200
                 submissionResponse `responseBodyShouldContain` "Xero submission blocked"
-                submissionResponse `responseBodyShouldContain` "Xero already has a non-editable timesheet for this employee and period"
+                submissionResponse `responseBodyShouldContain` "already has an approved timesheet in Xero for this pay period"
+                submissionResponse `responseBodyShouldNotContain` "custom workbook"
                 submissionResponse `responseBodyShouldContain` ">Back<"
                 submissionResponse `responseBodyShouldNotContain` "Confirm and submit"
 
@@ -2856,7 +2858,8 @@ tests = aroundAll withFastXeroReferenceSyncRuntime $ aroundAll withDatabaseTestC
                         callActionWithParams (ApproveXeroTimesheetPreparationPayItemsAction run.id) [("accountCode", "477")]
 
                 response `responseStatusShouldBe` status200
-                response `responseBodyShouldContain` "approved pay-ledger blockers"
+                response `responseBodyShouldContain` "Bepis couldn't prepare these timesheets for Xero."
+                response `responseBodyShouldNotContain` "pay-ledger"
                 selectionAfter <- fetch selectionBefore.id
                 selectionAfter.updatedAt `shouldBe` selectionBefore.updatedAt
                 query @XeroTimesheetPreparationDecision |> fetchCount `shouldReturn` decisionCountBefore
