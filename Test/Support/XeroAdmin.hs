@@ -56,6 +56,8 @@ successfulXeroClient tokenResponse tenants =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Right [])
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Right [])
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Right [])
+        , approveTimesheet = \_ _ _ _ -> pure (Left (XeroHttpError "approve not stubbed"))
+        , revertTimesheetToDraft = \_ _ _ _ -> pure (Left (XeroHttpError "revert not stubbed"))
         , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
         , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }
@@ -156,6 +158,8 @@ referenceSyncXeroClient tokenResponse employees earningsRates payrollCalendars =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Right [])
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Right [])
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Right [])
+        , approveTimesheet = \_ _ _ _ -> pure (Left (XeroHttpError "approve not stubbed"))
+        , revertTimesheetToDraft = \_ _ _ _ -> pure (Left (XeroHttpError "revert not stubbed"))
         , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
         , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }
@@ -259,6 +263,8 @@ failingRefreshXeroClient message =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Left (XeroHttpError message))
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Left (XeroHttpError message))
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Left (XeroHttpError message))
+        , approveTimesheet = \_ _ _ _ -> pure (Left (XeroHttpError "approve not stubbed"))
+        , revertTimesheetToDraft = \_ _ _ _ -> pure (Left (XeroHttpError "revert not stubbed"))
         , fetchEmployeePayTemplate = \_ _ _ -> pure (Left (XeroHttpError message))
         , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Left (XeroHttpError message))
         }

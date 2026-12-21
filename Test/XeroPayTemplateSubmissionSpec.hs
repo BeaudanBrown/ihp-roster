@@ -38,6 +38,9 @@ data ProviderCall
     = ReadEmployee !Text
     | WriteTemplate !Text !XeroEmployeePayTemplateWrite
     | WriteTimesheet !Text
+    | ApproveTimesheet !Text
+    | RevertTimesheet !Text
+    | ReplaceTimesheet !Text
     deriving (Eq, Show)
 
 data ProviderBehaviour = ProviderBehaviour
@@ -45,6 +48,10 @@ data ProviderBehaviour = ProviderBehaviour
     , behaviourWriteResult :: !(Text -> Either XeroClientError ())
     -- | Whether Xero applies a successful write when it is read back.
     , behaviourApplies     :: !Bool
+    -- | Whether Xero accepts the approve call.
+    , behaviourApproves    :: !Bool
+    -- | Timesheets Xero already holds for the period.
+    , behaviourRemote      :: ![XeroTimesheetRef]
     }
 
 tests :: Spec
@@ -56,7 +63,7 @@ tests = aroundAll withDatabaseTestContext do
                 (run, calls) <- submitRecording fixture healthyProvider
 
                 run.status `shouldBe` XeroSubmissionRunStatusEnumSubmitted
-                map callKind calls `shouldBe` ["read", "write-template", "read", "write-timesheet"]
+                map callKind calls `shouldBe` ["read", "write-template", "read", "write-timesheet", "approve"]
                 write <- expectOneWrite calls
                 write.payTemplateWriteOrdinaryEarningsRateId `shouldBe` ordinaryId
                 let lines = write.payTemplateWriteEarningsLines
@@ -72,7 +79,7 @@ tests = aroundAll withDatabaseTestContext do
                 let settled employeeId = XeroEmployeePayTemplate employeeId (Just ordinaryId) [deputyLine, enteredLine ordinaryId 25]
                 (_, calls) <- submitRecording fixture healthyProvider { behaviourTemplate = settled }
 
-                map callKind calls `shouldBe` ["read", "write-timesheet"]
+                map callKind calls `shouldBe` ["read", "write-timesheet", "approve"]
 
         it "still submits the timesheet when the template write fails and alerts super admins" $ withContext do
             withCleanDb do
@@ -80,7 +87,7 @@ tests = aroundAll withDatabaseTestContext do
                 (run, calls) <- submitRecording fixture healthyProvider { behaviourWriteResult = const (Left (XeroHttpError "rejected")) }
 
                 run.status `shouldBe` XeroSubmissionRunStatusEnumSubmitted
-                map callKind calls `shouldBe` ["read", "write-template", "write-timesheet"]
+                map callKind calls `shouldBe` ["read", "write-template", "write-timesheet", "approve"]
                 [incident] <- openAdjustmentIncidents
                 incident.stableIdentity `shouldBe` tshow (unpackId run.id)
                 incident.severity `shouldBe` "warning"
@@ -126,6 +133,50 @@ tests = aroundAll withDatabaseTestContext do
                 rateFor ordinaryId write.payTemplateWriteEarningsLines `shouldBe` Just 25
                 [incident] <- openAdjustmentIncidents
                 metadataCount "part_time_hours_without_leave" incident `shouldBe` Just 1
+
+    describe "submitting as Approved at a switched-on venue" do
+        it "approves each written timesheet and records it as Approved" $ withContext do
+            withCleanDb do
+                fixture <- createPreviewFixture "weekly" [EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
+                (run, calls) <- submitRecording fixture healthyProvider
+                run.status `shouldBe` XeroSubmissionRunStatusEnumSubmitted
+                [ApproveTimesheet timesheetId | ApproveTimesheet timesheetId <- calls] `shouldSatisfy` ((== 1) . length)
+                submissions <- query @XeroTimesheetSubmission |> filterWhere (#xeroSubmissionRunId, unpackId run.id) |> fetch
+                map (.xeroTimesheetStatus) submissions `shouldBe` [Just "Approved"]
+
+        it "leaves the timesheet a submitted Draft when Xero refuses the approve" $ withContext do
+            withCleanDb do
+                fixture <- createPreviewFixture "weekly" [EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
+                (run, calls) <- submitRecording fixture healthyProvider { behaviourApproves = False }
+                run.status `shouldBe` XeroSubmissionRunStatusEnumSubmitted
+                map callKind calls `shouldSatisfy` elem "approve"
+                submissions <- query @XeroTimesheetSubmission |> filterWhere (#xeroSubmissionRunId, unpackId run.id) |> fetch
+                map (.xeroTimesheetStatus) submissions `shouldBe` [Just "DRAFT"]
+                map (.status) submissions `shouldBe` [XeroTimesheetSubmissionStatusEnumSubmitted]
+
+        it "reverts, replaces and re-approves a timesheet Bepis approved" $ withContext do
+            withCleanDb do
+                fixture <- createPreviewFixture "weekly" [EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
+                (firstRun, _) <- submitRecording fixture healthyProvider
+                [first] <- query @XeroTimesheetSubmission |> filterWhere (#xeroSubmissionRunId, unpackId firstRun.id) |> fetch
+                timesheetId <- maybe (fail "missing timesheet id") pure first.xeroTimesheetId
+                let approvedInXero = XeroTimesheetRef (Just timesheetId) first.xeroEmployeeId fixture.periodStart fixture.periodEnd (Just "Approved") Nothing Aeson.Null
+
+                (secondRun, calls) <- submitRecording fixture healthyProvider { behaviourRemote = [approvedInXero] }
+                secondRun.status `shouldBe` XeroSubmissionRunStatusEnumSubmitted
+                [call | call <- calls, callKind call `elem` ["revert", "replace-timesheet", "approve", "write-timesheet"]]
+                    `shouldBe` [RevertTimesheet timesheetId, ReplaceTimesheet timesheetId, ApproveTimesheet timesheetId]
+
+        it "never reopens a Bepis draft that someone approved by hand" $ withContext do
+            withCleanDb do
+                handFixture <- createPreviewFixture "weekly" [EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
+                (draftRun, _) <- submitRecording handFixture healthyProvider { behaviourApproves = False }
+                [draft] <- query @XeroTimesheetSubmission |> filterWhere (#xeroSubmissionRunId, unpackId draftRun.id) |> fetch
+                draftId <- maybe (fail "missing timesheet id") pure draft.xeroTimesheetId
+                let handApproved = XeroTimesheetRef (Just draftId) draft.xeroEmployeeId handFixture.periodStart handFixture.periodEnd (Just "Approved") Nothing Aeson.Null
+                readiness <- validateXeroTimesheetReadiness handFixture.request { readinessRemoteTimesheets = [handApproved] }
+                    >>= either (\err -> expectationFailure (cs (tshow err)) >> fail "readiness") pure
+                readinessBlockerCodes readiness `shouldSatisfy` elem "existing_xero_timesheet"
 
     describe "a venue that has not been switched on" do
         it "submits v1 lines without reading or writing any pay template" $ withContext do
@@ -207,6 +258,8 @@ healthyProvider =
         { behaviourTemplate = \employeeId -> XeroEmployeePayTemplate employeeId (Just "deputy-ordinary") [deputyLine, allowanceLine]
         , behaviourWriteResult = const (Right ())
         , behaviourApplies = True
+        , behaviourApproves = True
+        , behaviourRemote = []
         }
 
 submitRecording :: (?modelContext :: ModelContext) => PreviewFixture -> ProviderBehaviour -> IO (XeroSubmissionRun, [ProviderCall])
@@ -242,12 +295,26 @@ submitRecordingWithPreparation fixture behaviour preparationId = do
         createTimesheet _ _ _ draft = do
             record (WriteTimesheet draft.xeroTimesheetDraftEmployeeId)
             pure (Right [XeroTimesheetRef (Just ("draft-" <> draft.xeroTimesheetDraftEmployeeId)) draft.xeroTimesheetDraftEmployeeId fixture.periodStart fixture.periodEnd (Just "DRAFT") Nothing Aeson.Null])
+        replaceTimesheet _ _ _ timesheetId draft = do
+            record (ReplaceTimesheet timesheetId)
+            pure (Right [XeroTimesheetRef (Just timesheetId) draft.xeroTimesheetDraftEmployeeId fixture.periodStart fixture.periodEnd (Just "DRAFT") Nothing Aeson.Null])
+        statusRef timesheetId status = XeroTimesheetRef (Just timesheetId) (employeeFor timesheetId) fixture.periodStart fixture.periodEnd (Just status) Nothing Aeson.Null
+        employeeFor timesheetId = fromMaybe (Text.drop 6 timesheetId) (listToMaybe [ref.xeroTimesheetEmployeeId | ref <- behaviourRemote behaviour, ref.xeroTimesheetId == Just timesheetId])
+        approve _ _ _ timesheetId = do
+            record (ApproveTimesheet timesheetId)
+            pure (if behaviourApproves behaviour then Right (statusRef timesheetId "Approved") else Left (XeroHttpError "approve failed"))
+        revert _ _ _ timesheetId = do
+            record (RevertTimesheet timesheetId)
+            pure (Right (statusRef timesheetId "Draft"))
         client =
             base
                 { refreshXeroToken = \_ _ -> pure (Right (XeroTokenResponse "access-token" "refresh-token" 1800 (Just requiredXeroScopesText)))
-                , fetchTimesheetsForPeriod = \_ _ _ _ _ -> pure (Right [])
+                , fetchTimesheetsForPeriod = \_ _ _ _ _ -> pure (Right (behaviourRemote behaviour))
                 , createTimesheetDraftV1 = createTimesheet
                 , createTimesheetDraftV2 = createTimesheet
+                , replaceTimesheetDraft = replaceTimesheet
+                , approveTimesheet = approve
+                , revertTimesheetToDraft = revert
                 , fetchEmployeePayTemplate = readEmployee
                 , writeEmployeePayTemplate = writeTemplate
                 }
@@ -265,6 +332,9 @@ callKind = \case
     ReadEmployee _ -> "read"
     WriteTemplate _ _ -> "write-template"
     WriteTimesheet _ -> "write-timesheet"
+    ApproveTimesheet _ -> "approve"
+    RevertTimesheet _ -> "revert"
+    ReplaceTimesheet _ -> "replace-timesheet"
 
 expectOneWrite :: [ProviderCall] -> IO XeroEmployeePayTemplateWrite
 expectOneWrite calls = case [write | WriteTemplate _ write <- calls] of

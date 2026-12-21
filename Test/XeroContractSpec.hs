@@ -97,6 +97,18 @@ tests =
             XeroPayItemProbe.validateEarningsRatesV2ProbeOptions validProbe `shouldBe` Right ()
             XeroPayItemProbe.parseOptions validProbe ["--confirm-post"] `shouldSatisfy` isLeft
 
+        it "builds Payroll AU v2 timesheet approve and revert requests without a body" do
+            let urls = XeroRequestBaseUrls "unused-identity" "unused-connections" XeroMock.xeroPayrollServer XeroMock.xeroPayrollV2Server "unused-accounting"
+                approve = buildTimesheetStatusActionRequestWith urls ApproveXeroTimesheet "access-token" "tenant-id" "idem-approve" "ts-id"
+                revert = buildTimesheetStatusActionRequestWith urls RevertXeroTimesheetToDraft "access-token" "tenant-id" "idem-revert" "ts-id"
+            XeroMock.assertSpecOperation payrollV2Spec "/Timesheets/{TimesheetID}/Approve" "post"
+            XeroMock.assertSpecOperation payrollV2Spec "/Timesheets/{TimesheetID}/RevertToDraft" "post"
+            assertRequest approve "POST" XeroMock.xeroPayrollV2Server "/Timesheets/ts-id/Approve"
+            assertRequest revert "POST" XeroMock.xeroPayrollV2Server "/Timesheets/ts-id/RevertToDraft"
+            XeroMock.headerValue "Idempotency-Key" approve `shouldBe` Just "idem-approve"
+            XeroMock.headerValue "Xero-Tenant-Id" revert `shouldBe` Just "tenant-id"
+            approve.xeroRequestBody `shouldBe` Nothing
+
         it "keeps the timesheet status probe gated, demo-only, cleaning up and structural" do
             let parsed = XeroPayItemProbe.parseOptions XeroPayItemProbe.defaultProbeOptions
                 auto = either (error . show) id (parsed ["--probe-timesheet-status=auto"])

@@ -19,6 +19,7 @@ import Application.Helper.Hasql (isUniqueViolation)
 import Application.Helper.Xero.Types (XeroTimesheetCreateProtocol (..),
                                       XeroTimesheetRef (..))
 import Application.Xero.Incident (reconcileXeroSubmissionIncidentInCurrentTransaction)
+import Application.Xero.LeaveAccrualActivation.Status (venueLeaveAccrualActive)
 import Application.Xero.Timesheets.ProviderWrite
 import Application.Xero.Timesheets.Reconciliation
 import Application.Xero.Timesheets.ReconciliationReview
@@ -219,9 +220,14 @@ reconcileReservation ::
 reconcileReservation remoteTimesheets reservation = do
     active <- fetchActiveReservation reservation
     existing <- mapM failAbandonedPendingSubmissionInCurrentTransaction active
+    -- Only a switched-on venue submits as Approved, so only it reopens a
+    -- timesheet Bepis approved; other venues keep today's behaviour.
+    connection <- fetch (Id reservation.reservationConnectionId :: Id XeroConnection)
+    allowReopen <- venueLeaveAccrualActive connection.venueId
     let local = existingSubmission <$> existing
         scopedRemote = filter (remoteMatchesReservation reservation) remoteTimesheets
-        decision = reconcileXeroTimesheet local scopedRemote
+        reconcile = if allowReopen then reconcileXeroTimesheetAllowingReopen else reconcileXeroTimesheet
+        decision = reconcile local scopedRemote
     pure (reservation, existing, decision)
 
 -- pending + no submittedAt = reserved but not sent. Commit the dispatch
@@ -365,6 +371,7 @@ firstBlockedDecision reconciliations =
         case decision of
             CreateXeroTimesheet                    -> Nothing
             UpdateXeroDraft _                      -> Nothing
+            ReopenBepisApprovedXeroTimesheet _     -> Nothing
             ReplaceMissingXeroDraft _              -> Nothing
             XeroSubmissionInProgress               -> Nothing
             blocked@BlockXeroNonDraft {}           -> Just blocked

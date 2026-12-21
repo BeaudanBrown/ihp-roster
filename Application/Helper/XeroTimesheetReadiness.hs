@@ -39,6 +39,7 @@ import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
+import Application.Xero.Timesheets.Reconciliation (xeroTimesheetStatusIsApproved)
 import Generated.Types
 import IHP.ControllerPrelude
 
@@ -135,6 +136,12 @@ validateXeroTimesheetReadiness request =
             if leaveAccrualActive
                 then fetchSingleRateAwardEntryIds approvedEntries
                 else pure []
+        -- Activated venues submit as Approved and reopen timesheets Bepis
+        -- itself approved, so those are not blockers there.
+        bepisApprovedTimesheetIds <-
+            if leaveAccrualActive
+                then fetchBepisApprovedXeroTimesheetIds request
+                else pure []
         fetchXeroLocalEarningsBucketsForEntries request.readinessVenueId approvedEntries >>= \case
             Left appError -> pure (Left appError)
             Right bucketOutcome -> do
@@ -166,7 +173,7 @@ validateXeroTimesheetReadiness request =
                             , publicationBucketBlockers bucketProblems
                             , earningsMappingBlockers bucketEntryIdsByKey buckets earningsMappings payItemRequirements
                             , payItemRequirementBlockers bucketEntryIdsByKey earningsMappings payItemRequirements maybeAccountCodeSelection
-                            , duplicateBlockers request entries staffMappings request.readinessRemoteTimesheets
+                            , duplicateBlockers request entries staffMappings (withoutBepisApproved bepisApprovedTimesheetIds request.readinessRemoteTimesheets)
                             ]
                     warnings =
                         concat
@@ -533,6 +540,22 @@ blockersForBucketEntries entryIdsByKey bucketKey baseBlocker =
     case Map.findWithDefault [] bucketKey entryIdsByKey of
         [] -> [baseBlocker]
         entryIds -> map (\entryId -> baseBlocker { xeroBlockerTimesheetEntryId = Just entryId }) entryIds
+
+withoutBepisApproved :: [Text] -> [XeroTimesheetRef] -> [XeroTimesheetRef]
+withoutBepisApproved bepisApproved =
+    filter \remote -> not (maybe False (`elem` bepisApproved) remote.xeroTimesheetId && maybe False xeroTimesheetStatusIsApproved remote.xeroTimesheetStatus)
+
+-- | Xero timesheet ids for this venue and period whose latest submission
+-- recorded them as Approved, i.e. approved by Bepis itself.
+fetchBepisApprovedXeroTimesheetIds :: (?modelContext :: ModelContext) => XeroTimesheetReadinessRequest -> IO [Text]
+fetchBepisApprovedXeroTimesheetIds request =
+    query @XeroTimesheetSubmission
+        |> filterWhere (#venueId, unpackId request.readinessVenueId)
+        |> filterWhere (#payPeriodStart, request.readinessPeriodStart)
+        |> filterWhere (#payPeriodEnd, request.readinessPeriodEnd)
+        |> filterWhere (#status, XeroTimesheetSubmissionStatusEnumSubmitted)
+        |> fetch
+        |> fmap (mapMaybe \submission -> if maybe False xeroTimesheetStatusIsApproved submission.xeroTimesheetStatus then submission.xeroTimesheetId else Nothing)
 
 duplicateBlockers :: XeroTimesheetReadinessRequest -> [TimesheetEntry] -> [XeroStaffMapping] -> [XeroTimesheetRef] -> [XeroReadinessBlocker]
 duplicateBlockers request entries mappings remoteTimesheets =

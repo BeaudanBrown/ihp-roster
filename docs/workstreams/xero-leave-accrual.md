@@ -102,6 +102,13 @@ Findings:
   start of the current roster week as `v2` in one audited transaction, cancels
   unfinished uploads, and marks a connection lacking `payroll.employees` for
   reconnection. Preview runs the same transaction and rolls it back.
+- A switched-on venue also submits timesheets to Xero as **Approved** (owner
+  decision, 2026-12-21): each create or replace is followed by Payroll AU v2
+  `POST /Timesheets/{id}/Approve`. A failed approve leaves the timesheet a
+  Draft, which is the dormant behaviour. A correction to a timesheet Bepis
+  approved reverts it to Draft, replaces it and approves it again
+  (`reopen-v1`); a timesheet approved by hand, or Completed/Processed in a
+  posted pay run, is never reopened. Owners still post the pay run in Xero.
 - Entries that cannot be converted keep `v1`; preparation still re-approves
   selected `v1` entries at an activated venue. Mixed-version submissions are
   unsupported.
@@ -182,6 +189,24 @@ Ordinary Earnings Rate and leave balance types were unchanged. The
 full-template restore was also exact. That comparison treats letter case in
 strings, and numbers sent back as strings, as equal. So the first run's
 mismatch was field normalisation, not lost lines.
+
+Timesheet status, through the API on staging (demo company, 2026-12-21, probe
+`--probe-timesheet-status=auto` at `ad502605`), one throwaway timesheet for a
+spare employee on the 15-21 Dec draft pay run:
+
+| Step | Xero |
+| --- | --- |
+| Create draft (v1) | 200, Draft, 1 h |
+| Approve (v2) | 200, Approved |
+| Replace lines while Approved (v1) | 400, "The timesheet is not a Draft timesheet" |
+| RevertToDraft (v2) | 200, Draft |
+| Replace lines while Draft (v1) | 200, Draft, 3 h |
+| Approve again (v2) | 200, Approved, 3 h |
+
+So Bepis's non-Draft block matches Xero, an Approved timesheet is corrected by
+revert, replace, approve, and v1 create/replace interoperate with v2
+approve/revert on the same timesheet id. A first run creating with v2 returned
+HTTP 400 without a readable reason; v2 creation stays gated.
 
 Xero therefore replaces each `PayTemplate` section that is sent and keeps the
 sections that are omitted. A template write reads the employee, then sends the

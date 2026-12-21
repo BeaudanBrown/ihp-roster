@@ -368,6 +368,8 @@ data XeroPayrollClient = XeroPayrollClient
     , payrollCreateTimesheetDraftV1 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , payrollCreateTimesheetDraftV2 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , payrollReplaceTimesheetDraft :: Text -> Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
+    , payrollApproveTimesheet :: Text -> Text -> Text -> Text -> IO (Either XeroClientError XeroTimesheetRef)
+    , payrollRevertTimesheetToDraft :: Text -> Text -> Text -> Text -> IO (Either XeroClientError XeroTimesheetRef)
     , payrollFetchEmployeePayTemplate :: Text -> Text -> Text -> IO (Either XeroClientError XeroEmployeePayTemplate)
     , payrollWriteEmployeePayTemplate :: Text -> Text -> Text -> Text -> XeroEmployeePayTemplateWrite -> IO (Either XeroClientError ())
     }
@@ -390,6 +392,14 @@ data XeroClient = XeroClient
     , createTimesheetDraftV1 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , createTimesheetDraftV2 :: Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
     , replaceTimesheetDraft :: Text -> Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
+    -- | Payroll AU v2 @POST /Timesheets/{id}/Approve@: access token, tenant,
+    -- idempotency key, timesheet. Staging evidence 2026-12-21: works on a
+    -- timesheet created and replaced through v1.
+    , approveTimesheet :: Text -> Text -> Text -> Text -> IO (Either XeroClientError XeroTimesheetRef)
+    -- | Payroll AU v2 @POST /Timesheets/{id}/RevertToDraft@. Xero rejects a
+    -- replace of an Approved timesheet ("not a Draft timesheet"), so a
+    -- correction reverts first.
+    , revertTimesheetToDraft :: Text -> Text -> Text -> Text -> IO (Either XeroClientError XeroTimesheetRef)
     -- | Payroll AU v1 @GET /Employees/{id}@: access token, tenant, employee.
     , fetchEmployeePayTemplate :: Text -> Text -> Text -> IO (Either XeroClientError XeroEmployeePayTemplate)
     -- | Payroll AU v1 @POST /Employees/{id}@: access token, tenant,
@@ -422,6 +432,8 @@ xeroPayrollClient client =
         , payrollCreateTimesheetDraftV1 = client.createTimesheetDraftV1
         , payrollCreateTimesheetDraftV2 = client.createTimesheetDraftV2
         , payrollReplaceTimesheetDraft = client.replaceTimesheetDraft
+        , payrollApproveTimesheet = client.approveTimesheet
+        , payrollRevertTimesheetToDraft = client.revertTimesheetToDraft
         , payrollFetchEmployeePayTemplate = client.fetchEmployeePayTemplate
         , payrollWriteEmployeePayTemplate = client.writeEmployeePayTemplate
         }

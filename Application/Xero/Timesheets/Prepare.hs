@@ -40,6 +40,7 @@ import Application.Xero.ReferenceTrust.ReadModel (XeroReferenceTrustState (..))
 import Application.Xero.ReferenceTrust.Service
 import Application.Xero.StaffMappings (applyXeroStaffMappingSelection)
 import Application.Xero.Timesheets.ApprovalRecovery (recoverPreparationApprovals)
+import Application.Xero.Timesheets.Reconciliation (xeroTimesheetStatusIsApproved)
 import Application.Xero.Timesheets.Buckets
 import Application.Xero.Timesheets.OwnerMessage (OwnerIssueAudience (..),
                                                  ownerIssueHint,
@@ -261,7 +262,16 @@ loadPreparationView run connection decisions readiness = do
                 case run.xeroSubmissionRunId of
                     Nothing -> pure Nothing
                     Just submissionRunId -> Just <$> fetch (Id submissionRunId :: Id XeroSubmissionRun)
-            let submissionPreviewRows = maybe [] (xeroTimesheetPreviewRowsFromJson xeroEmployees xeroEarningsRates . (.previewPayloadJson)) maybeSubmissionRun
+            runSubmissions <-
+                case maybeSubmissionRun of
+                    Nothing -> pure []
+                    Just submissionRun ->
+                        query @XeroTimesheetSubmission
+                            |> filterWhere (#xeroSubmissionRunId, unpackId submissionRun.id)
+                            |> filterWhere (#status, XeroTimesheetSubmissionStatusEnumSubmitted)
+                            |> fetch
+            let approvedInXeroCount = length (filter (maybe False xeroTimesheetStatusIsApproved . (.xeroTimesheetStatus)) runSubmissions)
+                submissionPreviewRows = maybe [] (xeroTimesheetPreviewRowsFromJson xeroEmployees xeroEarningsRates . (.previewPayloadJson)) maybeSubmissionRun
                 staffDecisionRows = map (preparationStaffRow decisions) staffRows
                 payItemRows = map (preparationPayItemRow decisions) (filter activePayItemRequirement payItemRequirements)
                 pendingDecisionCount = length (filter pendingManualPreparationDecision decisions)
@@ -303,6 +313,7 @@ loadPreparationView run connection decisions readiness = do
                 , preparationUnapprovedTimesheets = unapprovedTimesheets
                 , preparationPreviewRows = submissionPreviewRows
                 , preparationSubmissionRun = maybeSubmissionRun
+                , preparationApprovedInXeroCount = approvedInXeroCount
                 }
 
 approveXeroPreparationStaffStep ::

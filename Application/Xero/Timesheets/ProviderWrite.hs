@@ -26,6 +26,9 @@ import Text.Read (readMaybe)
 data XeroTimesheetWriteOperation
     = InitialXeroTimesheetCreate !XeroTimesheetCreateProtocol
     | UpdateXeroTimesheetDraft !Text
+    -- | Revert a Bepis-approved timesheet to Draft, then replace it (v1).
+    -- Persisted as "reopen-v1"; the request payload carries the TimesheetID.
+    | ReopenApprovedXeroTimesheet !Text
     | ReplaceMissingXeroTimesheetDraft !XeroTimesheetCreateProtocol
     deriving (Eq, Show)
 
@@ -39,6 +42,7 @@ data XeroTimesheetWriteFailureAction
 xeroTimesheetOperationForDecision :: XeroTimesheetCreateProtocol -> XeroTimesheetReconciliationDecision -> Maybe XeroTimesheetWriteOperation
 xeroTimesheetOperationForDecision createProtocol CreateXeroTimesheet = Just (InitialXeroTimesheetCreate createProtocol)
 xeroTimesheetOperationForDecision _ (UpdateXeroDraft timesheetId) = Just (UpdateXeroTimesheetDraft timesheetId)
+xeroTimesheetOperationForDecision _ (ReopenBepisApprovedXeroTimesheet timesheetId) = Just (ReopenApprovedXeroTimesheet timesheetId)
 xeroTimesheetOperationForDecision createProtocol (ReplaceMissingXeroDraft _) = Just (ReplaceMissingXeroTimesheetDraft createProtocol)
 xeroTimesheetOperationForDecision _ XeroSubmissionInProgress = Nothing
 xeroTimesheetOperationForDecision _ BlockXeroNonDraft {} = Nothing
@@ -49,6 +53,7 @@ xeroTimesheetOperationForDecision _ BlockMissingXeroTimesheetId {} = Nothing
 xeroTimesheetOperationCreatesTimesheet :: XeroTimesheetWriteOperation -> Bool
 xeroTimesheetOperationCreatesTimesheet InitialXeroTimesheetCreate {}       = True
 xeroTimesheetOperationCreatesTimesheet UpdateXeroTimesheetDraft {}          = False
+xeroTimesheetOperationCreatesTimesheet ReopenApprovedXeroTimesheet {}      = False
 xeroTimesheetOperationCreatesTimesheet ReplaceMissingXeroTimesheetDraft {} = True
 
 xeroTimesheetWriteIdempotencyKey ::
@@ -69,6 +74,7 @@ xeroTimesheetWriteOperationName :: XeroTimesheetWriteOperation -> Text
 xeroTimesheetWriteOperationName (InitialXeroTimesheetCreate XeroTimesheetCreateV1) = "create-v1"
 xeroTimesheetWriteOperationName (InitialXeroTimesheetCreate XeroTimesheetCreateV2) = "create-v2"
 xeroTimesheetWriteOperationName UpdateXeroTimesheetDraft {} = "replace-v1"
+xeroTimesheetWriteOperationName ReopenApprovedXeroTimesheet {} = "reopen-v1"
 xeroTimesheetWriteOperationName (ReplaceMissingXeroTimesheetDraft XeroTimesheetCreateV1) = "replace-missing-v1"
 xeroTimesheetWriteOperationName (ReplaceMissingXeroTimesheetDraft XeroTimesheetCreateV2) = "replace-missing-v2"
 
@@ -81,6 +87,7 @@ xeroTimesheetRequestForOperation operation (Aeson.Array values) =
             case operation of
                 InitialXeroTimesheetCreate {} -> AesonKeyMap.delete timesheetIdKey object
                 UpdateXeroTimesheetDraft timesheetId -> AesonKeyMap.insert timesheetIdKey (Aeson.String timesheetId) object
+                ReopenApprovedXeroTimesheet timesheetId -> AesonKeyMap.insert timesheetIdKey (Aeson.String timesheetId) object
                 ReplaceMissingXeroTimesheetDraft {} -> AesonKeyMap.delete timesheetIdKey object
     updateRequestObject value = value
     timesheetIdKey = AesonKey.fromText "TimesheetID"
@@ -101,7 +108,9 @@ xeroTimesheetWriteOperationFromPersistence submissionId idempotencyKey requestPa
             _ -> Left invalidKeyMessage
     let operation =
             case requestTimesheetId requestPayload of
-                Just timesheetId -> UpdateXeroTimesheetDraft timesheetId
+                Just timesheetId
+                    | persistedOperationName == "reopen-v1" -> ReopenApprovedXeroTimesheet timesheetId
+                    | otherwise -> UpdateXeroTimesheetDraft timesheetId
                 Nothing -> operationWithoutTimesheetId persistedOperationName
     if persistedOperationMatches operation persistedOperationName
         then Right operation
@@ -139,6 +148,8 @@ xeroTimesheetWriteFailureAction operation clientError =
             | statusCode `elem` [408, 502, 503, 504] -> FailUncertainXeroTimesheetWrite
             | statusCode == 404
             , UpdateXeroTimesheetDraft {} <- operation -> RefetchAfterMissingUpdate
+            | statusCode == 404
+            , ReopenApprovedXeroTimesheet {} <- operation -> RefetchAfterMissingUpdate
             | statusCode == 409
             , xeroTimesheetOperationCreatesTimesheet operation -> RefetchAfterCreateConflict
             | otherwise -> FailXeroTimesheetWrite

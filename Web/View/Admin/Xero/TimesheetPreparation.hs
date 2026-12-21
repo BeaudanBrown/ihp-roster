@@ -321,13 +321,23 @@ renderXeroTimesheetPreparationSubmittedDialog view =
             (preparationDialogTitle view)
             [hsx|
             <div class="d-flex flex-column gap-3">
-                <div class="alert alert-success mb-0">Submitted Xero draft timesheets.</div>
+                <div class="alert alert-success mb-0">{submittedMessage view}</div>
                 {renderPreparationPreview view}
             </div>
         |]
             [closeButton])
             { dialogOverlayDialogClass = "modal-xl"
             }
+
+-- | Activated venues submit as Approved; a failed approve leaves a draft the
+-- owner approves in Xero. The pay run is always posted in Xero.
+submittedMessage :: XeroTimesheetPreparationView -> Text
+submittedMessage view
+    | view.preparationApprovedInXeroCount == 0 = "Sent to Xero as draft timesheets. Approve them in Xero, then post the pay run."
+    | view.preparationApprovedInXeroCount == submittedCount = "Sent to Xero as approved timesheets. Post the pay run in Xero to pay staff."
+    | otherwise = "Sent to Xero. Some timesheets are still drafts: approve them in Xero, then post the pay run."
+  where
+    submittedCount = length view.preparationPreviewRows
 
 preparationDialogTitle :: XeroTimesheetPreparationView -> Text
 preparationDialogTitle view =

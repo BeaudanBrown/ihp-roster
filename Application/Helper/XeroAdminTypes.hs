@@ -213,6 +213,8 @@ data XeroTimesheetPreparationView = XeroTimesheetPreparationView
     , preparationUnapprovedTimesheets         :: [UnapprovedTimesheetView]
     , preparationPreviewRows                 :: [XeroTimesheetPreviewRowView]
     , preparationSubmissionRun               :: Maybe XeroSubmissionRun
+    -- | Of this run's timesheets, how many Xero now holds as Approved.
+    , preparationApprovedInXeroCount         :: Int
     }
 
 data XeroReferenceSyncDiagnostics = XeroReferenceSyncDiagnostics

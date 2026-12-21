@@ -43,6 +43,7 @@ import Control.Monad (void)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as AesonKeyMap
 import qualified Data.List as List
+import Data.Functor ((<&>))
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import qualified Data.Vector as Vector
@@ -366,7 +367,13 @@ executeXeroTimesheetWrite ::
 executeXeroTimesheetWrite createProtocol allowedRecoveries xeroClient accessToken connection submission operation = do
     now <- getCurrentTime
     performXeroTimesheetWrite xeroClient accessToken connection submission operation >>= \case
-        Right refs -> markSubmissionSubmitted submission now refs
+        Right refs -> do
+            approveAfterWrite <- venueLeaveAccrualActive submission.venueId
+            finalRefs <-
+                if approveAfterWrite
+                    then approveWrittenTimesheet xeroClient accessToken connection submission refs
+                    else pure refs
+            markSubmissionSubmitted submission now finalRefs
         Left err ->
             case xeroTimesheetWriteFailureAction operation err of
                 FailUncertainXeroTimesheetWrite -> markSubmissionFailed submission now (uncertainSubmissionError err)
@@ -405,6 +412,14 @@ performXeroTimesheetWrite xeroClient accessToken connection submission operation
                 InitialXeroTimesheetCreate protocol -> create protocol draft
                 UpdateXeroTimesheetDraft timesheetId ->
                     xeroClient.payrollReplaceTimesheetDraft accessToken connection.tenantId submission.idempotencyKey timesheetId draft
+                -- Xero refuses to replace an Approved timesheet, so revert it
+                -- first (staging evidence 2026-12-21). Each call gets its own
+                -- idempotency key derived from the operation's.
+                ReopenApprovedXeroTimesheet timesheetId ->
+                    xeroClient.payrollRevertTimesheetToDraft accessToken connection.tenantId (submission.idempotencyKey <> ":revert") timesheetId >>= \case
+                        Left err -> pure (Left err)
+                        Right _ ->
+                            xeroClient.payrollReplaceTimesheetDraft accessToken connection.tenantId submission.idempotencyKey timesheetId draft
                 ReplaceMissingXeroTimesheetDraft protocol -> create protocol draft
   where
     create XeroTimesheetCreateV1 = xeroClient.payrollCreateTimesheetDraftV1 accessToken connection.tenantId submission.idempotencyKey
@@ -466,7 +481,12 @@ recoverFromReconciliation createProtocol remainingRecoveries xeroClient accessTo
     case (operation, decision) of
         (UpdateXeroTimesheetDraft _, CreateXeroTimesheet) ->
             continueWith (ReplaceMissingXeroTimesheetDraft createProtocol)
+        (ReopenApprovedXeroTimesheet _, CreateXeroTimesheet) ->
+            continueWith (ReplaceMissingXeroTimesheetDraft createProtocol)
         (_, UpdateXeroDraft timesheetId) -> continueWith (UpdateXeroTimesheetDraft timesheetId)
+        -- Recovery reconciles without local history, so an Approved remote
+        -- is blocked rather than reopened; this arm only satisfies the type.
+        (_, ReopenBepisApprovedXeroTimesheet _) -> failOriginal
         (_, blocked@BlockXeroNonDraft {}) -> block blocked
         (_, blocked@BlockDistinctXeroTimesheets {}) -> block blocked
         (_, blocked@BlockUnknownXeroStatus {}) -> block blocked
@@ -520,6 +540,26 @@ operationIdempotencyKey submission =
 xeroTimesheetSubmissionRequestJson :: XeroTimesheetPreview -> Aeson.Value
 xeroTimesheetSubmissionRequestJson preview =
     Aeson.Array (Vector.fromList [preview.previewRequestObjectJson])
+
+-- | Activated venues submit timesheets as Approved: approve the timesheet
+-- just written. A failed approve is harmless and leaves today's state: the
+-- timesheet stays a Draft (recorded as such) for the owner to approve in
+-- Xero, and a resubmission updates the draft and approves it then.
+approveWrittenTimesheet ::
+    XeroPayrollClient ->
+    Text ->
+    XeroConnection ->
+    XeroTimesheetSubmission ->
+    [XeroTimesheetRef] ->
+    IO [XeroTimesheetRef]
+approveWrittenTimesheet xeroClient accessToken connection submission refs =
+    case List.find (\ref -> ref.xeroTimesheetEmployeeId == submission.xeroEmployeeId) refs <|> listToMaybe refs of
+        Just written
+            | Just timesheetId <- written.xeroTimesheetId ->
+                xeroClient.payrollApproveTimesheet accessToken connection.tenantId (submission.idempotencyKey <> ":approve") timesheetId <&> \case
+                    Right approved -> approved : filter (\ref -> ref.xeroTimesheetId /= Just timesheetId) refs
+                    Left _ -> refs
+        _ -> pure refs
 
 markSubmissionSubmitted :: (?modelContext :: ModelContext) => XeroTimesheetSubmission -> UTCTime -> [XeroTimesheetRef] -> IO XeroTimesheetSubmission
 markSubmissionSubmitted submission now refs = do
@@ -584,6 +624,7 @@ submissionErrorSummary submissions =
 reconciliationBlockedMessage :: XeroTimesheetReconciliationDecision -> Text
 reconciliationBlockedMessage CreateXeroTimesheet = "Xero timesheet reconciliation unexpectedly requested creation."
 reconciliationBlockedMessage (UpdateXeroDraft _) = "Xero timesheet reconciliation unexpectedly requested an update."
+reconciliationBlockedMessage (ReopenBepisApprovedXeroTimesheet _) = "Xero timesheet reconciliation unexpectedly requested reopening an approved timesheet."
 reconciliationBlockedMessage (ReplaceMissingXeroDraft _) = "Xero timesheet reconciliation unexpectedly requested replacement."
 reconciliationBlockedMessage XeroSubmissionInProgress = "Xero timesheet submission is already in progress."
 reconciliationBlockedMessage (BlockXeroNonDraft _ status) = "Xero timesheet submission blocked because the provider status is " <> status <> "."

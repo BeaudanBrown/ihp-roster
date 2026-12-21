@@ -95,6 +95,7 @@ parseDecision = Aeson.withObject "Xero reconciliation decision" \object -> do
     case kind of
         "create" -> pure CreateXeroTimesheet
         "update" -> UpdateXeroDraft <$> object Aeson..: "timesheetId"
+        "reopen" -> ReopenBepisApprovedXeroTimesheet <$> object Aeson..: "timesheetId"
         "replace_missing" -> ReplaceMissingXeroDraft <$> object Aeson..: "priorTimesheetId"
         "in_progress" -> pure XeroSubmissionInProgress
         "block_non_draft" -> BlockXeroNonDraft <$> object Aeson..: "timesheetId" <*> object Aeson..: "status"
@@ -106,6 +107,7 @@ parseDecision = Aeson.withObject "Xero reconciliation decision" \object -> do
 decisionJson :: XeroTimesheetReconciliationDecision -> Aeson.Value
 decisionJson CreateXeroTimesheet = Aeson.object ["kind" Aeson..= ("create" :: Text)]
 decisionJson (UpdateXeroDraft timesheetId) = Aeson.object ["kind" Aeson..= ("update" :: Text), "timesheetId" Aeson..= timesheetId]
+decisionJson (ReopenBepisApprovedXeroTimesheet timesheetId) = Aeson.object ["kind" Aeson..= ("reopen" :: Text), "timesheetId" Aeson..= timesheetId]
 decisionJson (ReplaceMissingXeroDraft priorTimesheetId) = Aeson.object ["kind" Aeson..= ("replace_missing" :: Text), "priorTimesheetId" Aeson..= priorTimesheetId]
 decisionJson XeroSubmissionInProgress = Aeson.object ["kind" Aeson..= ("in_progress" :: Text)]
 decisionJson (BlockXeroNonDraft timesheetId status) = Aeson.object ["kind" Aeson..= ("block_non_draft" :: Text), "timesheetId" Aeson..= timesheetId, "status" Aeson..= status]
@@ -118,6 +120,7 @@ reviewNotice review =
     notice <$> case review.reconciliationReviewDecision of
         CreateXeroTimesheet -> Nothing
         UpdateXeroDraft _ -> Nothing
+        ReopenBepisApprovedXeroTimesheet _ -> Nothing
         ReplaceMissingXeroDraft priorTimesheetId ->
             Just (ReconciliationWarning, "Bepis previously created Xero draft " <> priorTimesheetId <> ", but it is now missing. Confirm to create a replacement draft.")
         XeroSubmissionInProgress ->

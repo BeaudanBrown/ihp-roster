@@ -360,6 +360,13 @@ The exact paging, lease, retry, and trust implementation is authoritative in
   remain authoritative for rates, conditions, public holidays, breaks, and DST.
   Preview fails closed if that ownership day is outside the selected period. Xero
   remains payroll, tax, and STP authority; Bepis does not calculate tax.
+- A venue switched on for leave accrual submits as Approved: after each create
+  or replace, Payroll AU v2 Approve. A failed approve leaves the submission a
+  Draft (dormant behaviour). Reconciliation at such a venue reopens a timesheet
+  only when Bepis's latest submission recorded that id as Approved: revert to
+  Draft, replace (v1), approve (`reopen-v1`). Hand-approved, Completed and
+  Processed timesheets stay blocked; recovery without local history never
+  reopens. Dormant venues never approve or reopen.
 - A fresh preparation may update a matching Xero draft after local entries are
   corrected and reapproved. Bepis does not delete or clear a prior Xero draft when
   an employee no longer has approved local entries; owners resolve obsolete drafts

@@ -249,6 +249,8 @@ keepaliveXeroClient refreshResult =
         , createTimesheetDraftV1 = \_ _ _ _ -> pure (Right [])
         , createTimesheetDraftV2 = \_ _ _ _ -> pure (Right [])
         , replaceTimesheetDraft = \_ _ _ _ _ -> pure (Right [])
+        , approveTimesheet = \_ _ _ _ -> pure (Left (XeroHttpError "approve not stubbed"))
+        , revertTimesheetToDraft = \_ _ _ _ -> pure (Left (XeroHttpError "revert not stubbed"))
         , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
         , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }

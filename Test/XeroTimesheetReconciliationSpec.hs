@@ -91,6 +91,31 @@ tests =
                     Nothing
                     [remote "same-id" (Just "A_STATUS"), remote "same-id" (Just "Z_STATUS")]
 
+        it "reopens only an Approved timesheet that Bepis itself approved" do
+            -- Bepis recorded prior-id as Approved: revert, replace, approve.
+            forM_ ["Approved", "APPROVED"] \status ->
+                reconcileXeroTimesheetAllowingReopen (Just (submittedSubmission (Just "Approved"))) [remote "prior-id" (Just status)]
+                    `shouldBe` ReopenBepisApprovedXeroTimesheet "prior-id"
+            -- Bepis left it a Draft and someone approved it by hand: never reopen.
+            reconcileXeroTimesheetAllowingReopen (Just (submittedSubmission (Just "Draft"))) [remote "prior-id" (Just "Approved")]
+                `shouldBe` BlockXeroNonDraft "prior-id" "Approved"
+            -- A different timesheet id is not Bepis's.
+            reconcileXeroTimesheetAllowingReopen (Just (submittedSubmission (Just "Approved"))) [remote "other-id" (Just "Approved")]
+                `shouldBe` BlockXeroNonDraft "other-id" "Approved"
+            -- Posted pay runs stay locked even for Bepis-approved timesheets.
+            forM_ ["Completed", "PROCESSED"] \status ->
+                reconcileXeroTimesheetAllowingReopen (Just (submittedSubmission (Just "Approved"))) [remote "prior-id" (Just status)]
+                    `shouldBe` BlockXeroNonDraft "prior-id" status
+            -- No local history (recovery reconciles without it): never reopen.
+            reconcileXeroTimesheetAllowingReopen Nothing [remote "prior-id" (Just "Approved")]
+                `shouldBe` BlockXeroNonDraft "prior-id" "Approved"
+            -- A venue that is not switched on never reopens, even Bepis's own.
+            reconcileXeroTimesheet (Just (submittedSubmission (Just "Approved"))) [remote "prior-id" (Just "Approved")]
+                `shouldBe` BlockXeroNonDraft "prior-id" "Approved"
+            -- The decision survives the review snapshot round trip.
+            let review = XeroTimesheetReconciliationReview "employee-id" (ReopenBepisApprovedXeroTimesheet "prior-id")
+            reconciliationReviewNotices (reconciliationReviewSnapshotJson [review]) `shouldBe` Right []
+
         it "replaces only a confirmed-missing prior draft" do
             forM_ knownNonDraftStatuses \status ->
                 reconcileXeroTimesheet (Just (submittedSubmission (Just status))) []

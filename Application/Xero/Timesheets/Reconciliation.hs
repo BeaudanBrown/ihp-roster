@@ -6,6 +6,8 @@ module Application.Xero.Timesheets.Reconciliation
     ( ExistingXeroTimesheetSubmission (..)
     , XeroTimesheetReconciliationDecision (..)
     , reconcileXeroTimesheet
+    , reconcileXeroTimesheetAllowingReopen
+    , xeroTimesheetStatusIsApproved
     ) where
 
 import Application.Helper.Xero.Types (XeroTimesheetRef (..))
@@ -27,6 +29,12 @@ data ExistingXeroTimesheetSubmission = ExistingXeroTimesheetSubmission
 data XeroTimesheetReconciliationDecision
     = CreateXeroTimesheet
     | UpdateXeroDraft !Text
+    -- | The timesheet is Approved because Bepis approved it (the latest
+    -- submission recorded that id with an Approved status). Xero refuses to
+    -- replace an Approved timesheet, so the write reverts it to Draft first,
+    -- then replaces and approves it again. A timesheet approved by hand in
+    -- Xero is never reopened: its submission still records Draft.
+    | ReopenBepisApprovedXeroTimesheet !Text
     | ReplaceMissingXeroDraft !Text
     | XeroSubmissionInProgress
     | BlockXeroNonDraft !Text !Text
@@ -35,26 +43,58 @@ data XeroTimesheetReconciliationDecision
     | BlockMissingXeroTimesheetId !(Maybe Text)
     deriving (Eq, Show)
 
+-- | Never reopens an Approved timesheet: venues not switched on, and
+-- recovery that reconciles without local history.
 reconcileXeroTimesheet ::
     Maybe ExistingXeroTimesheetSubmission ->
     [XeroTimesheetRef] ->
     XeroTimesheetReconciliationDecision
-reconcileXeroTimesheet (Just local) _
+reconcileXeroTimesheet = reconcileWith False
+
+-- | Switched-on venues submit as Approved, so a timesheet Bepis itself
+-- approved is reopened (reverted, replaced and approved again).
+reconcileXeroTimesheetAllowingReopen ::
+    Maybe ExistingXeroTimesheetSubmission ->
+    [XeroTimesheetRef] ->
+    XeroTimesheetReconciliationDecision
+reconcileXeroTimesheetAllowingReopen = reconcileWith True
+
+reconcileWith ::
+    Bool ->
+    Maybe ExistingXeroTimesheetSubmission ->
+    [XeroTimesheetRef] ->
+    XeroTimesheetReconciliationDecision
+reconcileWith _ (Just local) _
     | xeroSubmissionIsInProgress local.existingSubmissionStatus = XeroSubmissionInProgress
-reconcileXeroTimesheet local remoteReferences =
+reconcileWith allowReopen local remoteReferences =
     case List.find (isNothing . (.xeroTimesheetId)) remoteReferences of
         Just remoteReference -> BlockMissingXeroTimesheetId remoteReference.xeroTimesheetStatus
-        Nothing -> reconcileIdentifiedRemoteTimesheets local (groupRemoteStatuses remoteReferences)
+        Nothing -> reconcileIdentifiedRemoteTimesheets allowReopen local (groupRemoteStatuses remoteReferences)
 
 reconcileIdentifiedRemoteTimesheets ::
+    Bool ->
     Maybe ExistingXeroTimesheetSubmission ->
     Map Text (Maybe Text) ->
     XeroTimesheetReconciliationDecision
-reconcileIdentifiedRemoteTimesheets local groupedStatuses =
+reconcileIdentifiedRemoteTimesheets allowReopen local groupedStatuses =
     case Map.toAscList groupedStatuses of
         [] -> decisionWhenRemoteMissing local
+        [(timesheetId, Just status)]
+            | allowReopen
+            , xeroTimesheetStatusIsApproved status
+            , Just previous <- local
+            , bepisApproved previous timesheetId -> ReopenBepisApprovedXeroTimesheet timesheetId
         [(timesheetId, status)] -> decisionForOneRemote timesheetId status
         distinctTimesheets -> BlockDistinctXeroTimesheets (map fst distinctTimesheets)
+
+bepisApproved :: ExistingXeroTimesheetSubmission -> Text -> Bool
+bepisApproved previous timesheetId =
+    xeroSubmissionIsSubmitted previous.existingSubmissionStatus
+        && previous.existingSubmissionTimesheetId == Just timesheetId
+        && maybe False xeroTimesheetStatusIsApproved previous.existingSubmissionTimesheetStatus
+
+xeroTimesheetStatusIsApproved :: Text -> Bool
+xeroTimesheetStatusIsApproved = statusEquals "APPROVED"
 
 decisionWhenRemoteMissing :: Maybe ExistingXeroTimesheetSubmission -> XeroTimesheetReconciliationDecision
 decisionWhenRemoteMissing (Just local)

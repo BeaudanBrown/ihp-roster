@@ -10,6 +10,7 @@ import Application.Xero.Timesheets.Reservation
 import Control.Concurrent.Async (concurrently)
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
+import qualified Data.Text as Text
 import Data.Either (isLeft)
 import Data.Time.Clock (addUTCTime)
 import Data.Time.LocalTime (TimeOfDay (..))
@@ -20,6 +21,7 @@ import IHP.Test.Mocking (withContext)
 import Test.Hspec
 import Test.Support
 import Test.Support.XeroTimesheet (EntrySpec (..), PreviewFixture (..),
+                                   createDormantPreviewFixture,
                                    createPreviewFixture, fixtureStaffA,
                                    fixtureStaffB, requiredFixtureStaff)
 
@@ -162,7 +164,8 @@ tests =
 
             it "blocks non-draft reconciliation without superseding history or creating a run" $ withContext do
                 withCleanDb do
-                    fixture <- reservationFixture
+                    -- A venue that is not switched on never reopens an Approved timesheet.
+                    fixture <- createDormantPreviewFixture "weekly" [EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)]
                     first <- reserve fixture fixture.entries
                     (_, firstSubmission) <- expectCreated first
                     submitted <-
@@ -180,6 +183,25 @@ tests =
                     query @XeroSubmissionRun |> fetchCount >>= (`shouldBe` 1)
                     activeSubmissions <- activeFor fixture
                     length activeSubmissions `shouldBe` 1
+
+            it "reserves a reopen of a timesheet Bepis approved at a switched-on venue" $ withContext do
+                withCleanDb do
+                    fixture <- reservationFixture
+                    first <- reserve fixture fixture.entries
+                    (_, firstSubmission) <- expectCreated first
+                    submitted <-
+                        firstSubmission
+                            |> set #status XeroTimesheetSubmissionStatusEnumSubmitted
+                            |> set #xeroTimesheetId (Just "approved-id")
+                            |> set #xeroTimesheetStatus (Just "Approved")
+                            |> updateRecord
+
+                    reopened <- reserveWithRemote fixture fixture.entries [remoteTimesheet fixture "approved-id" "Approved"]
+
+                    (_, reopenSubmission) <- expectCreated reopened
+                    reopenSubmission.idempotencyKey `shouldSatisfy` Text.isSuffixOf ":reopen-v1"
+                    refreshed <- fetch submitted.id
+                    refreshed.status `shouldBe` XeroTimesheetSubmissionStatusEnumSuperseded
 
             it "rejects an empty reservation set without creating a pending run" $ withContext do
                 withCleanDb do

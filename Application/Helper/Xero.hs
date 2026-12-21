@@ -49,6 +49,8 @@ module Application.Helper.Xero
     , XeroEmployeePayTemplateWrite (..)
     , buildRefreshXeroTokenRequest
     , buildReplaceTimesheetDraftRequest
+    , buildTimesheetStatusActionRequestWith
+    , XeroTimesheetStatusAction (..)
     , currentXeroClient
     , currentXeroConnectionClient
     , currentXeroPayrollClient
@@ -244,6 +246,8 @@ defaultXeroClient =
         , createTimesheetDraftV1 = createTimesheetDraftV1Request
         , createTimesheetDraftV2 = createTimesheetDraftRequest
         , replaceTimesheetDraft = replaceTimesheetDraftRequest
+        , approveTimesheet = timesheetStatusActionRequest ApproveXeroTimesheet
+        , revertTimesheetToDraft = timesheetStatusActionRequest RevertXeroTimesheetToDraft
         , fetchEmployeePayTemplate = fetchEmployeePayTemplateRequest
         , writeEmployeePayTemplate = writeEmployeePayTemplateRequest
         }
@@ -501,6 +505,31 @@ createTimesheetDraftRequest accessToken tenantId idempotencyKey draft = do
         Right request -> do
             result <- sendXeroJsonRequest "Xero payroll v2 timesheet create request" request
             pure (fmap ((: []) . (.xeroTimesheetDetailSummary) . unXeroTimesheetObjectResponse) result)
+
+data XeroTimesheetStatusAction = ApproveXeroTimesheet | RevertXeroTimesheetToDraft
+    deriving (Eq, Show)
+
+timesheetStatusActionRequest :: XeroTimesheetStatusAction -> Text -> Text -> Text -> Text -> IO (Either XeroClientError XeroTimesheetRef)
+timesheetStatusActionRequest action accessToken tenantId idempotencyKey timesheetId = do
+    urls <- currentXeroRequestBaseUrls
+    fmap ((.xeroTimesheetDetailSummary) . unXeroTimesheetObjectResponse) <$>
+        sendXeroJsonRequest (label action) (buildTimesheetStatusActionRequestWith urls action accessToken tenantId idempotencyKey timesheetId)
+  where
+    label ApproveXeroTimesheet = "Xero payroll v2 timesheet approve request"
+    label RevertXeroTimesheetToDraft = "Xero payroll v2 timesheet revert request"
+
+-- | Approve and RevertToDraft take no body.
+buildTimesheetStatusActionRequestWith :: XeroRequestBaseUrls -> XeroTimesheetStatusAction -> Text -> Text -> Text -> Text -> XeroHttpRequest
+buildTimesheetStatusActionRequestWith urls action accessToken tenantId idempotencyKey timesheetId =
+    XeroHttpRequest
+        { xeroRequestMethod = "POST"
+        , xeroRequestUrl = urls.xeroPayrollV2BaseUrl <> "/Timesheets/" <> timesheetId <> "/" <> actionPath action
+        , xeroRequestHeaders = xeroPayrollHeaders accessToken tenantId <> [("Idempotency-Key", TextEncoding.encodeUtf8 idempotencyKey)]
+        , xeroRequestBody = Nothing
+        }
+  where
+    actionPath ApproveXeroTimesheet = "Approve"
+    actionPath RevertXeroTimesheetToDraft = "RevertToDraft"
 
 replaceTimesheetDraftRequest :: Text -> Text -> Text -> Text -> XeroTimesheetDraft -> IO (Either XeroClientError [XeroTimesheetRef])
 replaceTimesheetDraftRequest accessToken tenantId idempotencyKey timesheetId draft = do
