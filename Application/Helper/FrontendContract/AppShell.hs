@@ -105,7 +105,6 @@ module Application.Helper.FrontendContract.AppShell
     , OpenPasskeyDeleteConfirmationDialog
     , DeletePasskeyOverlay
     , SubmitPasskeyProtectedAction
-    , CreateLeaveRequestOverlay
     , OpenXeroStaffMappingsOverlay
     , ApplyXeroStaffMappingOverlay
     , OpenXeroTimesheetPreparationOverlay
@@ -125,6 +124,7 @@ module Application.Helper.FrontendContract.AppShell
     , OpenRosterShiftDialog
     , OpenRosterStaffCreateDialog
     , OpenRosterStaffEditDialog
+    , OpenStaffLeaveRequestDialog
     , OpenTrialStaffInvitationDialog
     , OpenStaffRemovalDialog
     , CreateRosterShiftOverlay
@@ -139,9 +139,6 @@ module Application.Helper.FrontendContract.AppShell
     , RemoveStaffOverlay
     , AnchorDateField
     , RosterCalendarRevisionField
-    , StartDateField
-    , EndDateField
-    , ReasonField
     , FirstNameField
     , LastNameField
     , PreferredNameField
@@ -279,7 +276,6 @@ data OpenPasskeyRecoveryCodeDialog
 data OpenPasskeyDeleteConfirmationDialog
 data DeletePasskeyOverlay
 data SubmitPasskeyProtectedAction
-data CreateLeaveRequestOverlay
 data OpenXeroStaffMappingsOverlay
 data ApplyXeroStaffMappingOverlay
 data OpenXeroTimesheetPreparationOverlay
@@ -299,6 +295,7 @@ data ImportXeroPayItemsOverlay
 data OpenRosterShiftDialog
 data OpenRosterStaffCreateDialog
 data OpenRosterStaffEditDialog
+data OpenStaffLeaveRequestDialog
 data OpenTrialStaffInvitationDialog
 data OpenStaffRemovalDialog
 data CreateRosterShiftOverlay
@@ -313,9 +310,6 @@ data CreateTrialStaffInvitationOverlay
 data RemoveStaffOverlay
 data AnchorDateField
 data RosterCalendarRevisionField
-data StartDateField
-data EndDateField
-data ReasonField
 data FirstNameField
 data LastNameField
 data PreferredNameField
@@ -540,12 +534,6 @@ type AppShellContract =
              , AppShellHtmxSwap "innerHTML"
              , AppShellHtmxPushUrl 'AppShellPushUrlFalse
              ]
-         , AppShellAction CreateLeaveRequestOverlay
-            '[ Field StartDateField 'WireText
-             , Field EndDateField 'WireText
-             , Field ReasonField 'WireText
-             ]
-            DialogSubmitOptions
          , AppShellAction OpenXeroStaffMappingsOverlay '[] DialogSubmitOptions
          , AppShellAction ApplyXeroStaffMappingOverlay
             '[ Field StaffIdField 'WireUUID
@@ -628,6 +616,7 @@ type AppShellContract =
          , AppShellAction OpenRosterShiftDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction OpenRosterStaffCreateDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction OpenRosterStaffEditDialog DialogLauncherFields DialogLauncherOptions
+         , AppShellAction OpenStaffLeaveRequestDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction OpenTrialStaffInvitationDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction OpenStaffRemovalDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction CreateRosterShiftOverlay RosterShiftFields DialogSubmitOptions

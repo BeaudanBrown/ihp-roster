@@ -9,7 +9,8 @@ module Application.Helper.FrontendContract.ClosedScalars
 import Application.Helper.Export.Types (ExportJobType)
 import Application.Helper.FrontendContract.DSL hiding (Enum)
 import Application.Helper.FrontendContract.Surface.LeaveRequests (LeaveSectionValue)
-import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue)
+import Application.Helper.FrontendContract.Surface.Profile (LeaveStaffOriginValue,
+                                                           StaffProfileSectionValue)
 import Application.Helper.FrontendContract.Surface.Roster (RosterImageExportStyle,
                                                            RosterStaffScopeValue,
                                                            RosterTemplateCaptureAssignmentMode,
@@ -31,6 +32,7 @@ type ClosedScalarContract =
          , BrowserInboundSchema (ClosedScalar RosterWeekOverviewClosure)
          , ServerSchema (ClosedScalar FeedbackTypeEnum)
          , ServerSchema (ClosedScalar StaffProfileSectionValue)
+         , ServerSchema (ClosedScalar LeaveStaffOriginValue)
          , ServerSchema (ClosedScalar RosterStaffScopeValue)
          , ServerSchema (ClosedScalar RosterTemplateCaptureAssignmentMode)
          , BrowserInboundSchema (ClosedScalar LeaveSectionValue)

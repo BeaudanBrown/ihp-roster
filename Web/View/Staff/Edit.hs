@@ -327,26 +327,28 @@ renderStaffLeaveRequestFormFragment staffId leaveRequest = [hsx|
     </div>
 |]
 
+-- | The shared manager action, fixed to this staff member. It posts to the same
+-- route and typed contract as the Unavailability page dialog; only the origin
+-- differs, so success refreshes these fragments and failures return here.
 renderStaffLeaveRequestForm :: Id Staff -> LeaveRequest -> Html
 renderStaffLeaveRequestForm staffId leaveRequest =
     renderFrontendSurfaceActionForm
         (ProfileAction.createStaffLeaveRequestAction fields)
-        ((defaultFrontendSurfaceActionRoute (pathTo CreateLeaveRequestAction))
-            { actionRouteStandardUrl = Just (pathTo CreateLeaveRequestAction)
+        ((defaultFrontendSurfaceActionRoute (pathTo CreateStaffLeaveRequestAction))
+            { actionRouteStandardUrl = Just (pathTo CreateStaffLeaveRequestAction)
             , actionRouteExtraAttrs = [ ("id", "staff-leave-request-form")
-
                 ]
             })
         [hsx|
-            <input type="hidden" name="responseContext" value="staff"/>
-            <input type="hidden" name="staffId" value={tshow staffId}/>
+            <input type="hidden" name={surfaceFieldNameFrom @Surface.StaffId fields} value={tshow staffId}/>
+            <input type="hidden" name={surfaceFieldNameFrom @Surface.OriginField fields} value={inputValue Surface.LeaveStaffOriginStaffEdit}/>
             {renderLeaveRequestFormFieldsWithNames fieldNames leaveRequest}
             <div class="d-grid mt-4 app-form-width app-modal-sticky-actions">
                 <button type="submit" class="btn btn-primary">Add unavailable time</button>
             </div>
         |]
   where
-    fields = ProfileAction.createStaffLeaveRequestActionFields leaveRequest.startDate leaveRequest.endDate (fromMaybe "" leaveRequest.notes)
+    fields = ProfileAction.createStaffLeaveRequestActionFields (unpackId staffId) leaveRequest.startDate leaveRequest.endDate (fromMaybe "" leaveRequest.notes) Surface.LeaveStaffOriginStaffEdit
     fieldNames =
         LeaveRequestFieldNames
             { leaveRequestStartDateFieldName = surfaceFieldNameFrom @Surface.StartDate fields

@@ -25,7 +25,7 @@ import IHP.Prelude
 import IHP.Hspec
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
-import Network.Wai (Response, responseHeaders)
+import Network.Wai (Response, responseHeaders, responseStatus)
 import Test.Hspec
 import Test.Support
 import Test.Support.Concurrency (runConcurrentActionsFromBarrier)
@@ -72,7 +72,8 @@ tests = aroundAll withDatabaseTestContext do
             actionResponsesShouldHaveStatus status302
                 [ ("index", callAction LeaveRequestsAction)
                 , ("content fragment", callAction ShowleaveRequestsContentLiveFragmentAction)
-                , ("new request", callAction NewLeaveRequestAction)
+                , ("new staff request dialog", callAction NewStaffLeaveRequestAction)
+                , ("create staff request", callAction CreateStaffLeaveRequestAction)
                 , ("create request", callAction CreateLeaveRequestAction)
                 , ("approve", callAction ApproveLeaveRequestAction { leaveRequestId = requestId })
                 , ("deny", callAction DenyLeaveRequestAction { leaveRequestId = requestId })
@@ -377,8 +378,8 @@ tests = aroundAll withDatabaseTestContext do
                     |> set #reason "Mandatory training day"
                     |> createRecord
                 let requestParams =
-                        [ ("responseContext", "staff")
-                        , ("staffId", cs (tshow staff.id))
+                        [ ("staffId", cs (tshow staff.id))
+                        , ("origin", "page")
                         , ("startDate", cs (tshow blockedDate))
                         , ("endDate", cs (tshow (addDays 1 blockedDate)))
                         , ("notes", "Manager entry")
@@ -386,13 +387,13 @@ tests = aroundAll withDatabaseTestContext do
 
                 managerResponse <- withPasskeyVerifiedUserAndCurrentVenue manager venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
-                        callActionWithParams CreateLeaveRequestAction requestParams
+                        callActionWithParams CreateStaffLeaveRequestAction requestParams
                 managerResponse `responseStatusShouldBe` status200
                 managerResponse `responseBodyShouldContain` "Mandatory training day"
 
                 supportResponse <- withPasskeyVerifiedUserAndCurrentVenue superAdmin venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
-                        callActionWithParams CreateLeaveRequestAction requestParams
+                        callActionWithParams CreateStaffLeaveRequestAction requestParams
                 supportResponse `responseStatusShouldBe` status200
                 supportResponse `responseBodyShouldContain` "Mandatory training day"
                 managerResponse `responseBodyShouldContain` "Venue limits exceeded"
@@ -405,11 +406,11 @@ tests = aroundAll withDatabaseTestContext do
                 let decision edit = [("policyToken", cs token), ("returnToEdit", edit)]
                 back <- withPasskeyVerifiedUserAndCurrentVenue manager venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
-                        callActionWithParams CreateLeaveRequestAction (requestParams <> decision "true")
+                        callActionWithParams CreateStaffLeaveRequestAction (requestParams <> decision "true")
                 back `responseBodyShouldContain` "Manager entry"
                 back `responseBodyShouldNotContain` "Add anyway"
                 wrongActor <- withPasskeyVerifiedUserAndCurrentVenue superAdmin venue.id do
-                    callActionWithParams CreateLeaveRequestAction (requestParams <> decision "false")
+                    callActionWithParams CreateStaffLeaveRequestAction (requestParams <> decision "false")
                 wrongActor `responseBodyShouldContain` "no longer valid"
                 query @LeaveRequest |> filterWhere (#staffId, unpackId staff.id) |> fetchCount >>= (`shouldBe` 0)
                 supportManagementResponse <- withPasskeyVerifiedUserAndCurrentVenue superAdmin venue.id do
@@ -420,14 +421,14 @@ tests = aroundAll withDatabaseTestContext do
                         ]
                 supportManagementResponse `responseStatusShouldBe` status302
                 confirmed <- withPasskeyVerifiedUserAndCurrentVenue manager venue.id do
-                    callActionWithParams CreateLeaveRequestAction (requestParams <> decision "false")
+                    callActionWithParams CreateStaffLeaveRequestAction (requestParams <> decision "false")
                 confirmed `responseStatusShouldBe` status302
                 _ <- withPasskeyVerifiedUserAndCurrentVenue manager venue.id do
-                    callActionWithParams CreateLeaveRequestAction (requestParams <> decision "false")
+                    callActionWithParams CreateStaffLeaveRequestAction (requestParams <> decision "false")
                 query @UnavailabilityBlackout |> filterWhere (#venueId, unpackId venue.id) |> fetchCount >>= (`shouldBe` 2)
                 requests <- query @LeaveRequest |> filterWhere (#staffId, unpackId staff.id) |> fetch
-                map (.status) requests `shouldBe` [LeaveRequestStatusEnumPending]
-                query @LeaveRequestEvent |> fetchCount >>= (`shouldBe` 1)
+                map (.status) requests `shouldBe` [LeaveRequestStatusEnumApproved]
+                query @LeaveRequestEvent |> fetchCount >>= (`shouldBe` 2)
                 audit <- query @AuditEvent |> filterWhere (#eventType, "leave_policy_override") |> fetchOne
                 audit.actorUserId `shouldBe` unpackId manager.id
                 tshow audit.payload `shouldSatisfy` Text.isInfixOf "Mandatory training day"
@@ -846,15 +847,15 @@ tests = aroundAll withDatabaseTestContext do
                 response `responseBodyShouldContain` "hx-swap=\"none\""
                 response `responseBodyShouldContain` "data-bepis-surface-action=\"approve-leave-request\""
                 response `responseBodyShouldContain` "data-bepis-surface-action=\"deny-leave-request\""
-                response `responseBodyShouldNotContain` "Add unavailable time"
+                -- Support may add time for staff through the manager dialog, but the
+                -- self-service form has no staff identity to submit as.
+                response `responseBodyShouldContain` "aria-label=\"Add unavailable time\""
+                response `responseBodyShouldNotContain` "self-service-leave-form"
 
-        it "denies super-admin self-service leave creation" $ withContext do
+        it "denies super-admin self-service leave creation and the manager dialog without a staff identity" $ withContext do
             withCleanDb do
                 venue <- createVenueWithConfig "Support Leave Create Venue"
                 superAdmin <- createUserRecordWithPlatformRole "leave-create-super-admin@example.com" "staff" (Just SuperAdmin) True
-
-                newResponse <- withPasskeyVerifiedUserAndCurrentVenue superAdmin venue.id do
-                    callAction NewLeaveRequestAction
 
                 createResponse <- withPasskeyVerifiedUserAndCurrentVenue superAdmin venue.id do
                     callActionWithParams CreateLeaveRequestAction
@@ -863,26 +864,251 @@ tests = aroundAll withDatabaseTestContext do
                         , ("notes", "No staff identity")
                         ]
 
-                newResponse `responseStatusShouldBe` status302
                 createResponse `responseStatusShouldBe` status302
-                lookup "Location" (responseHeaders newResponse) `shouldBe` Just "http://localhost/Support"
                 lookup "Location" (responseHeaders createResponse) `shouldBe` Just "http://localhost/Support"
                 leaveExists <- query @LeaveRequest |> filterWhere (#venueId, unpackId venue.id) |> fetchExists
                 leaveExists `shouldBe` False
 
-        it "renders HTMX leave forms with javascript submission disabled" $ withContext do
+        it "renders the manager add-unavailable-time dialog with a staff picker and no default selection" $ withContext do
             withCleanDb do
-                venue <- createVenueWithConfig "Leave Venue"
-                user <- createUserRecord "leave-form@example.com" "staff" True
-                _ <- createVenueMembershipRecord venue user Worker
-                _ <- createStaffRecord venue (Just user) "Liv" "Form"
+                venue <- createVenueWithConfig "Leave Dialog Venue"
+                manager <- createUserRecord "leave-dialog-manager@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                _ <- createStaffRecord venue Nothing "Zara" "Active"
+                _ <- createStaffRecord venue Nothing "Aaron" "Active"
+                archivedStaff <- createStaffRecord venue Nothing "Gone" "Archived"
+                _ <- archivedStaff |> set #isActive False |> updateRecord
+                foreignVenue <- createVenueWithConfig "Leave Dialog Foreign Venue"
+                _ <- createStaffRecord foreignVenue Nothing "Foreign" "Person"
 
-                response <- withUserAndCurrentVenue user venue.id do
+                response <- withUserAndCurrentVenue manager venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
-                        callAction NewLeaveRequestAction
+                        callAction NewStaffLeaveRequestAction
 
                 response `responseStatusShouldBe` status200
+                response `responseBodyShouldContain` "Choose staff member"
+                response `responseBodyShouldContain` "Aaron Active"
+                response `responseBodyShouldContain` "Zara Active"
+                response `responseBodyShouldNotContain` "Gone Archived"
+                response `responseBodyShouldNotContain` "Foreign Person"
+                response `responseBodyShouldContain` "value=\"page\""
                 response `responseBodyShouldNotContain` "data-disable-javascript-submission"
+
+        it "denies the manager dialog and creation to non-managers without writing" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Leave Worker Denied Venue"
+                worker <- createUserRecord "leave-worker-denied@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue worker Worker
+                target <- createStaffRecord venue (Just worker) "Work" "Er"
+                today <- currentVenueDayOf venue
+
+                dialog <- withUserAndCurrentVenue worker venue.id do
+                    callAction NewStaffLeaveRequestAction
+                created <- withUserAndCurrentVenue worker venue.id do
+                    callActionWithParams CreateStaffLeaveRequestAction
+                        [ ("staffId", cs (tshow target.id))
+                        , ("origin", "page")
+                        , ("startDate", cs (tshow (addDays 3 today)))
+                        , ("endDate", cs (tshow (addDays 4 today)))
+                        , ("notes", "Self approved?")
+                        ]
+
+                forM_ [dialog, created] \response ->
+                    responseStatus response `shouldSatisfy` (`elem` [status302, status403])
+                query @LeaveRequest |> filterWhere (#venueId, unpackId venue.id) |> fetchExists >>= (`shouldBe` False)
+
+        it "lets a manager add an Approved period for another staff member with Created and Approved history" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Manager add venue"
+                manager <- createUserRecord "manager-add@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                target <- createStaffRecord venue Nothing "Target" "Person"
+                today <- currentVenueDayOf venue
+                let params origin =
+                        [ ("staffId", cs (tshow target.id))
+                        , ("origin", origin)
+                        , ("startDate", cs (tshow (addDays 3 today)))
+                        , ("endDate", cs (tshow (addDays 5 today)))
+                        , ("notes", "Away")
+                        ]
+
+                response <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction (params "page")
+
+                response `responseStatusShouldBe` status200
+                response `responseBodyShouldContain` "Unavailable period added"
+                request <- query @LeaveRequest |> filterWhere (#staffId, unpackId target.id) |> fetchOne
+                request.status `shouldBe` LeaveRequestStatusEnumApproved
+                request.notes `shouldBe` Just "Away"
+                events <- query @LeaveRequestEvent |> filterWhere (#leaveRequestId, unpackId request.id) |> orderByAsc #createdAt |> fetch
+                map (.eventType) events `shouldBe` [LeaveRequestEventTypeEnumCreated, LeaveRequestEventTypeEnumApproved]
+                forM_ events \event -> event.actorUserId `shouldBe` unpackId manager.id
+                approvedAudit <- query @AuditEvent |> filterWhere (#eventType, "leave_approved") |> fetchOne
+                approvedAudit.actorUserId `shouldBe` unpackId manager.id
+                tshow approvedAudit.payload `shouldSatisfy` Text.isInfixOf "pending"
+
+        it "lets a manager add an Approved period from Staff Edit through the same route" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Manager staff edit venue"
+                manager <- createUserRecord "manager-staff-edit@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                target <- createStaffRecord venue Nothing "Edit" "Target"
+                today <- currentVenueDayOf venue
+
+                response <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction
+                            [ ("staffId", cs (tshow target.id))
+                            , ("origin", "staff-edit")
+                            , ("startDate", cs (tshow (addDays 2 today)))
+                            , ("endDate", cs (tshow (addDays 3 today)))
+                            , ("notes", "")
+                            ]
+
+                response `responseStatusShouldBe` status200
+                request <- query @LeaveRequest |> filterWhere (#staffId, unpackId target.id) |> fetchOne
+                request.status `shouldBe` LeaveRequestStatusEnumApproved
+
+        it "lets a manager add a period for themselves through the manager route as Approved" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Manager self add venue"
+                manager <- createUserRecord "manager-self-add@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                ownStaff <- createStaffRecord venue (Just manager) "Own" "Record"
+                today <- currentVenueDayOf venue
+
+                _ <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction
+                            [ ("staffId", cs (tshow ownStaff.id))
+                            , ("origin", "page")
+                            , ("startDate", cs (tshow (addDays 2 today)))
+                            , ("endDate", cs (tshow (addDays 3 today)))
+                            , ("notes", "")
+                            ]
+
+                request <- query @LeaveRequest |> filterWhere (#staffId, unpackId ownStaff.id) |> fetchOne
+                request.status `shouldBe` LeaveRequestStatusEnumApproved
+
+        it "keeps self-service creation Pending even for a manager acting as their own staff" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Manager self-service venue"
+                manager <- createUserRecord "manager-self-service@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                ownStaff <- createStaffRecord venue (Just manager) "Own" "Service"
+                today <- currentVenueDayOf venue
+
+                _ <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateLeaveRequestAction
+                            [ ("responseContext", "self-service")
+                            , ("startDate", cs (tshow (addDays 2 today)))
+                            , ("endDate", cs (tshow (addDays 3 today)))
+                            , ("notes", "")
+                            ]
+
+                request <- query @LeaveRequest |> filterWhere (#staffId, unpackId ownStaff.id) |> fetchOne
+                request.status `shouldBe` LeaveRequestStatusEnumPending
+                query @LeaveRequestEvent |> fetchCount >>= (`shouldBe` 1)
+
+        it "rejects inactive, archived and foreign targets for manager creation without writing" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Manager invalid target venue"
+                foreignVenue <- createVenueWithConfig "Manager invalid target foreign"
+                manager <- createUserRecord "manager-invalid-target@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                inactive <- createStaffRecord venue Nothing "Inactive" "Person" >>= updateRecord . set #isActive False
+                foreignStaff <- createStaffRecord foreignVenue Nothing "Foreign" "Person"
+                today <- currentVenueDayOf venue
+                let params staff =
+                        [ ("staffId", cs (tshow staff.id))
+                        , ("origin", "page")
+                        , ("startDate", cs (tshow (addDays 2 today)))
+                        , ("endDate", cs (tshow (addDays 3 today)))
+                        , ("notes", "")
+                        ]
+                inactiveResponse <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction (params inactive)
+                foreignResponse <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction (params foreignStaff)
+
+                responseStatus inactiveResponse `shouldSatisfy` (`elem` [status302, status403])
+                foreignResponse `responseStatusShouldBe` status403
+                query @LeaveRequest |> fetchCount >>= (`shouldBe` 0)
+                query @LeaveRequestEvent |> fetchCount >>= (`shouldBe` 0)
+
+        it "returns validation failures to the originating dialog" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Manager validation venue"
+                manager <- createUserRecord "manager-validation@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                target <- createStaffRecord venue Nothing "Valid" "Target"
+                today <- currentVenueDayOf venue
+                let params origin =
+                        [ ("staffId", cs (tshow target.id))
+                        , ("origin", origin)
+                        , ("startDate", cs (tshow (addDays 5 today)))
+                        , ("endDate", cs (tshow (addDays 5 today)))
+                        , ("notes", "")
+                        ]
+                pageResponse <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction (params "page")
+                editResponse <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction (params "staff-edit")
+
+                lookup "HX-Retarget" (responseHeaders pageResponse) `shouldBe` Just "#dialog-overlay-mount"
+                pageResponse `responseBodyShouldContain` "Choose staff member"
+                pageResponse `responseBodyShouldContain` "Available again must be at least one day after"
+                lookup "HX-Retarget" (responseHeaders editResponse) `shouldBe` Just "#staff-leave-request-form-fragment"
+                editResponse `responseBodyShouldNotContain` "Choose staff member"
+                query @LeaveRequest |> fetchCount >>= (`shouldBe` 0)
+
+        it "keeps the venue-limit confirmation inside the originating dialog and records the override" $ withContext do
+            withCleanDb do
+                venue <- createVenueWithConfig "Manager limits venue"
+                manager <- createUserRecord "manager-limits@example.com" "staff" True
+                _ <- createVenueMembershipRecord venue manager Manager
+                target <- createStaffRecord venue Nothing "Limit" "Target"
+                today <- currentVenueDayOf venue
+                let blocked = addDays 5 today
+                _ <- newRecord @UnavailabilityBlackout
+                    |> set #venueId (unpackId venue.id)
+                    |> set #startDate blocked
+                    |> set #endDate blocked
+                    |> set #reason "Stocktake day"
+                    |> createRecord
+                let params =
+                        [ ("staffId", cs (tshow target.id))
+                        , ("origin", "page")
+                        , ("startDate", cs (tshow blocked))
+                        , ("endDate", cs (tshow (addDays 1 blocked)))
+                        , ("notes", "Override me")
+                        ]
+                preview <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction params
+
+                preview `responseBodyShouldContain` "Venue limits exceeded"
+                preview `responseBodyShouldContain` "Stocktake day"
+                preview `responseBodyShouldContain` "/CreateStaffLeaveRequest"
+                preview `responseBodyShouldContain` "name=\"origin\" value=\"page\""
+                query @LeaveRequest |> fetchCount >>= (`shouldBe` 0)
+
+                token <- confirmationTokenFrom preview
+                confirmed <- withUserAndCurrentVenue manager venue.id do
+                    withRequestHeaders [("HX-Request", "true")] do
+                        callActionWithParams CreateStaffLeaveRequestAction
+                            (params <> [("policyToken", cs token), ("returnToEdit", "false")])
+                confirmed `responseStatusShouldBe` status200
+                request <- query @LeaveRequest |> filterWhere (#staffId, unpackId target.id) |> fetchOne
+                request.status `shouldBe` LeaveRequestStatusEnumApproved
+                override <- query @AuditEvent |> filterWhere (#eventType, "leave_policy_override") |> fetchOne
+                tshow override.payload `shouldSatisfy` Text.isInfixOf "Stocktake day"
 
         it "rejects foreign staff context before malformed submission fields for native and HTMX requests" $ withContext do
             withCleanDb do
@@ -894,9 +1120,9 @@ tests = aroundAll withDatabaseTestContext do
                 forM_ [[], [("HX-Request", "true")]] \headers -> do
                     response <- withUserAndCurrentVenue manager venue.id do
                         withRequestHeaders headers do
-                            callActionWithParams CreateLeaveRequestAction
-                                [ ("responseContext", "staff")
-                                , ("staffId", idToParam staff.id)
+                            callActionWithParams CreateStaffLeaveRequestAction
+                                [ ("staffId", idToParam staff.id)
+                                , ("origin", "page")
                                 , ("startDate", "malformed")
                                 ]
                     response `responseStatusShouldBe` status403
@@ -1266,14 +1492,16 @@ tests = aroundAll withDatabaseTestContext do
                 venue <- createVenueWithConfig "Leave Manager Actor Venue"
                 manager <- createUserRecord "leave-manager-actor@example.com" "staff" True
                 _ <- createVenueMembershipRecord venue manager Manager
-                _ <- createStaffRecord venue (Just manager) "Mara" "Manager"
+                managerStaff <- createStaffRecord venue (Just manager) "Mara" "Manager"
                 venueConfig <- query @VenueConfig |> filterWhere (#venueId, unpackId venue.id) |> fetchOne
                 _ <- venueConfig |> set #unavailableStaffWarningThreshold (Just 1) |> updateRecord
 
                 response <- withUserAndCurrentVenue manager venue.id do
                     withRequestHeaders [("HX-Request", "true")] do
-                        callActionWithParams CreateLeaveRequestAction
-                            [ ("startDate", "2025-01-13")
+                        callActionWithParams CreateStaffLeaveRequestAction
+                            [ ("staffId", cs (tshow managerStaff.id))
+                            , ("origin", "page")
+                            , ("startDate", "2025-01-13")
                             , ("endDate", "2025-01-14")
                             , ("notes", "Manager actor dependency")
                             ]

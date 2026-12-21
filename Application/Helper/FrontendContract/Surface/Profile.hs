@@ -47,6 +47,8 @@ module Application.Helper.FrontendContract.Surface.Profile
     , StaffProfileFields
     , StaffShiftPreferenceFields
     , StaffProfileSectionValue (..)
+    , LeaveStaffOriginValue (..)
+    , OriginField
     ) where
 
 import Application.Helper.FrontendContract.Surface.DSL hiding (Enum)
@@ -64,6 +66,18 @@ data StaffProfileSectionValue
 instance InputValue StaffProfileSectionValue where
     inputValue StaffProfileDetailsSection     = "profile"
     inputValue StaffProfilePreferencesSection = "preferences"
+
+-- | Where a manager-created unavailable period was submitted from. It selects
+-- which authoritative fragments the response refreshes and which dialog a
+-- validation failure or venue-limit confirmation returns to.
+data LeaveStaffOriginValue
+    = LeaveStaffOriginPage
+    | LeaveStaffOriginStaffEdit
+    deriving (Eq, Show, Enum, Bounded)
+
+instance InputValue LeaveStaffOriginValue where
+    inputValue LeaveStaffOriginPage      = "page"
+    inputValue LeaveStaffOriginStaffEdit = "staff-edit"
 
 data Profile
 data Staff
@@ -123,6 +137,7 @@ data StaffLeaveRequestFormFragment
 data StartDate
 data EndDate
 data Notes
+data OriginField
 data OuterHTML
 
 type StaffProfileResource = Resource StaffProfile '[ Field StaffId 'WireUUID ]
@@ -218,13 +233,15 @@ type StaffSurface =
          , Action UpdateStaffProfile StaffProfileFields StaffProfileSubmitOptions
          , Action UpdateStaffShiftPreferences StaffShiftPreferenceFields StaffShiftPreferenceSubmitOptions
          , Action CreateStaffLeaveRequest
-            '[ Field StartDate 'WireDay
+            '[ Field StaffId 'WireUUID
+             , Field StartDate 'WireDay
              , Field EndDate 'WireDay
              , Field Notes 'WireText
+             , Field OriginField ('WireClosed LeaveStaffOriginValue)
              ]
             '[ 'HtmxMethod 'HtmxPost
-             , 'HtmxTarget ('HtmxId StaffLeaveRequestFormFragment)
-             , 'HtmxSwap 'HtmxOuterHTML
+             , 'HtmxTarget ('HtmxRawSelector "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Staff DOM token")
+             , 'HtmxSwap 'HtmxNoSwap
              , 'HtmxPushUrl 'HtmxPushUrlFalse
              ]
          , Action OpenStaffLeaveDeleteConfirmation

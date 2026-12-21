@@ -1,74 +1,112 @@
 {-# LANGUAGE TypeApplications #-}
 
-module Web.View.LeaveRequests.New where
+module Web.View.LeaveRequests.New
+    ( LeaveRequestFieldNames (..)
+    , StaffLeaveFormOrigin (..)
+    , renderLeaveRequestFormFieldsWithNames
+    , renderStaffLeaveRequestDialog
+    , staffLeaveRequestFormId
+    , staffLeaveStaffSelectId
+    , staffLeaveOriginFieldValue
+    , eligibleStaffLeaveTargets
+    ) where
 
-import Application.Helper.FrontendContract.AppShell (CreateLeaveRequestOverlay)
-import Application.Helper.FrontendContract.AppShell.Runtime (AppShellActionRoute (..),
-                                                             appShellActionByMarker,
-                                                             defaultAppShellActionRoute,
-                                                             renderAppShellActionForm)
+import qualified Application.Helper.FrontendContract.Surface.Profile as Surface
+import qualified Application.Helper.FrontendContract.Surface.Profile.Action as ProfileAction
+import Application.Helper.FrontendContract.Surface.Runtime (defaultFrontendSurfaceActionRoute,
+                                                            renderFrontendSurfaceActionForm,
+                                                            FrontendSurfaceActionRoute (..))
+import Application.Helper.FrontendContract.Surface.Values (surfaceFieldNameFrom)
+import qualified Data.Text as Text
+import qualified Data.UUID as UUID
 import Web.View.Prelude
 
-newtype NewView = NewView
-    { leaveRequest :: LeaveRequest
-    }
+-- | Where the form was rendered. The typed `origin` field carries it back so
+-- the response can refresh the right fragments and re-render the right dialog.
+data StaffLeaveFormOrigin
+    = StaffLeaveFormPage
+    | StaffLeaveFormStaffEdit
+    deriving (Eq, Show)
 
-instance View NewView where
-    html NewView { .. } =
-        renderPageDialogModal
-            (pathTo LeaveRequestsAction)
-            (defaultDialogOverlayConfig
-                "Add Unavailable Time"
-                (renderLeaveRequestForm PageOverlayForm leaveRequest)
-                (defaultOverlayButtons leaveRequestFormId)
-            )
+staffLeaveOriginFieldValue :: StaffLeaveFormOrigin -> Surface.LeaveStaffOriginValue
+staffLeaveOriginFieldValue StaffLeaveFormPage      = Surface.LeaveStaffOriginPage
+staffLeaveOriginFieldValue StaffLeaveFormStaffEdit = Surface.LeaveStaffOriginStaffEdit
 
-leaveRequestFormId :: Text
-leaveRequestFormId = "leave-request-form"
+staffLeaveRequestFormId :: Text
+staffLeaveRequestFormId = "staff-leave-request-form"
 
-renderNewLeaveRequestDialog :: LeaveRequest -> Html
-renderNewLeaveRequestDialog leaveRequest =
+staffLeaveStaffSelectId :: Text
+staffLeaveStaffSelectId = "staff-leave-staff-id"
+
+-- | Staff a manager may add unavailable time for: the same rule the page's
+-- staff panel and the submit mutation use, so the picker and server agree.
+eligibleStaffLeaveTargets :: [Staff] -> [Staff]
+eligibleStaffLeaveTargets staffMembers =
+    sortOn (\staff -> (Text.toCaseFold staff.lastName, Text.toCaseFold staff.firstName))
+        (filter (\staff -> staff.isActive && isNothing staff.archivedAt) staffMembers)
+
+-- | Manager dialog on the Unavailability page: pick a staff member, then the
+-- usual dates and notes. Nothing is preselected, so a submit cannot silently
+-- land on the wrong person.
+renderStaffLeaveRequestDialog :: (?context :: ControllerContext, ?request :: Request) => [Staff] -> Maybe (Id Staff) -> LeaveRequest -> Html
+renderStaffLeaveRequestDialog staffMembers selectedStaffId leaveRequest =
     renderDialogOverlay (defaultDialogOverlayConfig
             "Add Unavailable Time"
-            (renderLeaveRequestForm HtmxOverlayForm leaveRequest)
-            (defaultOverlayButtons leaveRequestFormId))
+            (renderStaffLeaveRequestForm StaffLeaveFormPage staffMembers selectedStaffId leaveRequest)
+            (defaultOverlayButtons staffLeaveRequestFormId))
 
-renderLeaveRequestForm :: OverlayFormMode -> LeaveRequest -> Html
-renderLeaveRequestForm formMode leaveRequest =
-    case formMode of
-        HtmxOverlayForm ->
-            renderAppShellActionForm
-                (appShellActionByMarker @CreateLeaveRequestOverlay)
-                ((defaultAppShellActionRoute (pathTo CreateLeaveRequestAction))
-                    { appShellActionRouteExtraAttrs = [ ("id", leaveRequestFormId)
-                        , ("class", "mt-3")
-
-                        ]
-                    })
-                (renderLeaveRequestFormFields leaveRequest)
-        PageOverlayForm -> [hsx|
-            <form id={leaveRequestFormId}
-                  method="POST"
-                  action={CreateLeaveRequestAction}
-                  class="mt-3">
-                {renderLeaveRequestFormFields leaveRequest}
-            </form>
+renderStaffLeaveRequestForm :: (?context :: ControllerContext, ?request :: Request) => StaffLeaveFormOrigin -> [Staff] -> Maybe (Id Staff) -> LeaveRequest -> Html
+renderStaffLeaveRequestForm origin staffMembers selectedStaffId leaveRequest =
+    renderFrontendSurfaceActionForm
+        (ProfileAction.createStaffLeaveRequestAction fields)
+        ((defaultFrontendSurfaceActionRoute (pathTo CreateStaffLeaveRequestAction))
+            { actionRouteStandardUrl = Just (pathTo CreateStaffLeaveRequestAction)
+            , actionRouteExtraAttrs = [("id", staffLeaveRequestFormId), ("class", "mt-3")]
+            })
+        [hsx|
+            <div class="app-form-width">
+                <div class="mb-3">
+                    <label for={staffLeaveStaffSelectId} class="form-label">Staff member</label>
+                    <select id={staffLeaveStaffSelectId}
+                            name={surfaceFieldNameFrom @Surface.StaffId fields}
+                            class={classes [("form-select", True), ("is-invalid", leaveHasErrorFor leaveRequest "staffId")]}
+                            required="required">
+                        <option value="" selected={isNothing selectedStaffId} disabled="disabled">Choose staff member</option>
+                        {forEach (eligibleStaffLeaveTargets staffMembers) (renderStaffOption selectedStaffId)}
+                    </select>
+                    {renderLeaveFieldError leaveRequest "staffId"}
+                </div>
+            </div>
+            <input type="hidden" name={surfaceFieldNameFrom @Surface.OriginField fields} value={inputValue (staffLeaveOriginFieldValue origin)}/>
+            {renderLeaveRequestFormFieldsWithNames fieldNames leaveRequest}
         |]
+  where
+    fields = ProfileAction.createStaffLeaveRequestActionFields
+        (maybe UUID.nil unpackId selectedStaffId)
+        leaveRequest.startDate
+        leaveRequest.endDate
+        (fromMaybe "" leaveRequest.notes)
+        (staffLeaveOriginFieldValue origin)
+    fieldNames =
+        LeaveRequestFieldNames
+            { leaveRequestStartDateFieldName = surfaceFieldNameFrom @Surface.StartDate fields
+            , leaveRequestEndDateFieldName = surfaceFieldNameFrom @Surface.EndDate fields
+            , leaveRequestNotesFieldName = surfaceFieldNameFrom @Surface.Notes fields
+            }
+
+renderStaffOption :: Maybe (Id Staff) -> Staff -> Html
+renderStaffOption selectedStaffId staff = [hsx|
+    <option value={tshow staff.id} selected={selectedStaffId == Just staff.id}>{staffLeaveLabel staff}</option>
+|]
+
+staffLeaveLabel :: Staff -> Text
+staffLeaveLabel staff = Text.strip (staff.firstName <> " " <> staff.lastName)
 
 data LeaveRequestFieldNames = LeaveRequestFieldNames
     { leaveRequestStartDateFieldName :: Text
     , leaveRequestEndDateFieldName   :: Text
     , leaveRequestNotesFieldName     :: Text
     }
-
-renderLeaveRequestFormFields :: LeaveRequest -> Html
-renderLeaveRequestFormFields =
-    renderLeaveRequestFormFieldsWithNames
-        LeaveRequestFieldNames
-            { leaveRequestStartDateFieldName = "startDate"
-            , leaveRequestEndDateFieldName = "endDate"
-            , leaveRequestNotesFieldName = "notes"
-            }
 
 renderLeaveRequestFormFieldsWithNames :: LeaveRequestFieldNames -> LeaveRequest -> Html
 renderLeaveRequestFormFieldsWithNames fieldNames leaveRequest = [hsx|

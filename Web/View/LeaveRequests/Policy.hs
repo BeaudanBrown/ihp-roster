@@ -5,7 +5,12 @@ import Application.Helper.FrontendContract.Surface.Runtime (defaultFrontendSurfa
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Web.LeaveRequests.Request (LeavePolicyConflicts (..), LeaveResponseContext (..))
+import qualified Application.Helper.FrontendContract.Surface.Profile as ProfileSurface
+import qualified Application.Helper.FrontendContract.Surface.Profile.Action as ProfileAction
+import Application.Helper.FrontendContract.Surface.Values (surfaceFieldNameFrom)
+import Web.LeaveRequests.Request (LeavePolicyConflicts (..))
+import Web.LeaveRequests.SelfService (createSelfServiceLeaveRequestPath)
+import Web.View.LeaveRequests.New (StaffLeaveFormOrigin (..), staffLeaveOriginFieldValue)
 import Web.View.Prelude
 
 -- Native responses retain the site layout as well as the scoped form target.
@@ -13,7 +18,7 @@ newtype LeavePolicyPage = LeavePolicyPage Html
 instance View LeavePolicyPage where
     html (LeavePolicyPage content) = [hsx|<section class="app-panel p-3" hx-disable="true">{content}</section>|]
 
-data PolicyOperation = SubmitDraft LeaveResponseContext | ReinstateRequest
+data PolicyOperation = SubmitSelfServiceDraft | SubmitStaffDraft StaffLeaveFormOrigin | ReinstateRequest
 
 -- Managers see projected counts; staff learn only that a limit applies.
 data PolicyAudience = ManagerPolicyAudience | StaffPolicyAudience
@@ -97,22 +102,29 @@ renderPolicyConfirmation operation staff draft conflicts token = [hsx|
     <div class="d-flex flex-wrap gap-2">{backControl}{decisionForm False approveLabel "btn btn-primary"}</div>
 |]
   where
+    -- Each flow resubmits to its own route with its own typed fields, so a
+    -- confirmation can only ever replay the operation it previewed.
     (route, approveLabel, draftFields) = case operation of
         ReinstateRequest -> (pathTo (ApproveLeaveRequestAction draft.id), "Approve anyway", mempty)
-        SubmitDraft context -> (pathTo CreateLeaveRequestAction, "Add anyway", [hsx|
-            <input type="hidden" name="responseContext" value={contextName context}/>
-            <input type="hidden" name="staffId" value={tshow staff.id}/>
-            <input type="hidden" name="startDate" value={tshow draft.startDate}/>
-            <input type="hidden" name="endDate" value={tshow draft.endDate}/>
-            <input type="hidden" name="notes" value={fromMaybe "" draft.notes}/>
-        |])
-    contextName :: LeaveResponseContext -> Text
-    contextName LeavePageResponseContext = "page"
-    contextName LeaveStaffResponseContext = "staff"
-    contextName LeaveSelfServiceResponseContext = "self-service"
+        SubmitSelfServiceDraft -> (createSelfServiceLeaveRequestPath, "Add anyway", selfServiceDraftFields)
+        SubmitStaffDraft origin -> (pathTo CreateStaffLeaveRequestAction, "Add anyway", staffDraftFields origin)
+    selfServiceDraftFields = [hsx|
+        <input type="hidden" name="startDate" value={tshow draft.startDate}/>
+        <input type="hidden" name="endDate" value={tshow draft.endDate}/>
+        <input type="hidden" name="notes" value={fromMaybe "" draft.notes}/>
+    |]
+    staffDraftFields origin =
+        let fields = ProfileAction.createStaffLeaveRequestActionFields draft.staffId draft.startDate draft.endDate (fromMaybe "" draft.notes) (staffLeaveOriginFieldValue origin)
+         in [hsx|
+            <input type="hidden" name={surfaceFieldNameFrom @ProfileSurface.StaffId fields} value={tshow draft.staffId}/>
+            <input type="hidden" name={surfaceFieldNameFrom @ProfileSurface.OriginField fields} value={inputValue (staffLeaveOriginFieldValue origin)}/>
+            <input type="hidden" name={surfaceFieldNameFrom @ProfileSurface.StartDate fields} value={tshow draft.startDate}/>
+            <input type="hidden" name={surfaceFieldNameFrom @ProfileSurface.EndDate fields} value={tshow draft.endDate}/>
+            <input type="hidden" name={surfaceFieldNameFrom @ProfileSurface.Notes fields} value={fromMaybe "" draft.notes}/>
+        |]
     backControl = case operation of
         ReinstateRequest -> [hsx|<a class="btn btn-outline-secondary" href={LeaveRequestsAction}>Back to review</a>|]
-        SubmitDraft _ -> decisionForm True "Back to edit" "btn btn-outline-secondary"
+        _ -> decisionForm True "Back to edit" "btn btn-outline-secondary"
     decisionForm :: Bool -> Text -> Text -> Html
     decisionForm edit label buttonClass = renderFrontendSurfaceActionFormWithHiddenFields
         (PolicyAction.resolveLeavePolicyAction (PolicyAction.resolveLeavePolicyActionFields token edit))

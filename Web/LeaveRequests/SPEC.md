@@ -19,6 +19,18 @@
   event actors retain the founder plus effective-user/session provenance. Profile
   and roster use the same self-service form/action/validation contract; Profile
   additionally mounts history.
+- **Managers adding unavailable time for staff.** Managers and above add time
+  for any active, unarchived staff member in the venue from the green `+` at the
+  left of the Unavailability tabs (hidden when the venue is read-only) or from
+  Staff Edit. Both use one typed `CreateStaffLeaveRequest` action and one
+  mutation: the period is created Pending and approved in the same transaction,
+  so history reads Created then Approved (both by the manager, plus one
+  `leave_approved` audit entry) and the roster fan-out matches a review
+  approval. Venue limits stay overridable through the usual confirmation and the
+  override is audited. The staff member is not notified. A typed `origin`
+  (`page` or `staff-edit`) chooses which fragments refresh and which dialog a
+  validation failure or confirmation returns to. Staff self-service from Profile
+  or the roster always creates Pending, even for a manager's own record.
 - Approved-state changes are the roster-availability boundary. Pending creation
   does not fan out to roster viewers. Staff removal denies pending requests
   through the normal provenance path and retains approved/denied history.

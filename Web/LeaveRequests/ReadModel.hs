@@ -44,6 +44,7 @@ data LeaveRequestsReadModel = LeaveRequestsReadModel
     , leaveReadModelWarningThreshold     :: Maybe Int
     , leaveReadModelWarningPeriods       :: [AvailabilityWarningPeriod]
     , leaveReadModelBlackouts            :: [UnavailabilityBlackout]
+    , leaveReadModelVenueWritable        :: Bool
     }
 
 data LeaveRequestsFragment
@@ -85,6 +86,7 @@ fetchLeaveRequestsReadModel = do
     let leaveReadModelCurrentViewerStaffId = unpackId . (.id) <$> maybeViewerStaff
     leaveReadModelStaffPanelEntries <- profileActionSpan "leave.build_staff_panel" (buildLeaveStaffPanelEntries leaveReadModelToday leaveReadModelStaffMembers leaveReadModelRequests)
     leaveReadModelBlackouts <- profileActionSpan "leave.fetch_blackouts" (fetchCurrentAndFutureUnavailabilityBlackouts leaveReadModelToday)
+    leaveReadModelVenueWritable <- not <$> isCurrentVenueManuallyReadOnly
     let leaveReadModelWarningThreshold = venueConfig.unavailableStaffWarningThreshold
     let leaveReadModelWarningPeriods =
             maybe
@@ -157,7 +159,7 @@ renderLeaveRequestsFragmentFromReadModel renderMode readModel fragment =
         archive = projectLeaveArchive readModel.leaveReadModelRequests readModel.leaveReadModelToday currentLeaveArchivePage
 
 leaveRequestsIndexView :: (?context :: ControllerContext, ?request :: Request) => LeaveRequestsReadModel -> IndexView
-leaveRequestsIndexView LeaveRequestsReadModel { leaveReadModelRequests, leaveReadModelStaffMembers, leaveReadModelCurrentViewerStaffId, leaveReadModelStaffPanelEntries, leaveReadModelToday, leaveReadModelWarningThreshold, leaveReadModelWarningPeriods, leaveReadModelBlackouts } =
+leaveRequestsIndexView LeaveRequestsReadModel { leaveReadModelRequests, leaveReadModelStaffMembers, leaveReadModelCurrentViewerStaffId, leaveReadModelStaffPanelEntries, leaveReadModelToday, leaveReadModelWarningThreshold, leaveReadModelWarningPeriods, leaveReadModelBlackouts, leaveReadModelVenueWritable } =
     IndexView
         { leaveRequests = leaveReadModelRequests
         , staffMembers = leaveReadModelStaffMembers
@@ -170,6 +172,7 @@ leaveRequestsIndexView LeaveRequestsReadModel { leaveReadModelRequests, leaveRea
         , warningPeriods = leaveReadModelWarningPeriods
         , venueToday = leaveReadModelToday
         , blackouts = leaveReadModelBlackouts
+        , venueWritable = leaveReadModelVenueWritable
         , liveUpdateSurface = Just currentLeaveRequestsSurface
         }
 

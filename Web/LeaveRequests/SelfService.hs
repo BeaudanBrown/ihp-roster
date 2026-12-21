@@ -8,6 +8,7 @@ module Web.LeaveRequests.SelfService
     , renderStaffLeaveDeleteConfirmation
     , renderStaffLeaveHistory
     , renderSelfServiceLeaveHistoryFragment
+    , createSelfServiceLeaveRequestPath
     , selfServiceLeaveFormFragmentId
     , selfServiceLeaveFormId
     , renderVisibleUnavailabilityBlackouts

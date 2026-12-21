@@ -53,8 +53,10 @@ test.describe('Roster staff dialog unavailability', () => {
         await form.getByRole('button', { name: 'Add unavailable time' }).click();
 
         // From the roster, a successful submit closes the dialog with a toast.
-        await expect(page.getByText('Unavailable period submitted')).toBeVisible({ timeout: E2E_TIMEOUT.assertion });
+        await expect(page.getByText('Unavailable period added')).toBeVisible({ timeout: E2E_TIMEOUT.assertion });
         await expect.poll(() => querySql(`SELECT start_date::text || ' ' || end_date::text FROM leave_requests
             WHERE notes = ${sqlString(note)} AND deleted_at IS NULL`)).toBe(`${startValue} ${endValue}`);
+        // Manager-created periods are approved at creation.
+        expect(querySql(`SELECT status::text FROM leave_requests WHERE notes = ${sqlString(note)} AND deleted_at IS NULL`)).toBe('approved');
     });
 });

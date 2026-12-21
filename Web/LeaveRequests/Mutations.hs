@@ -4,6 +4,7 @@ module Web.LeaveRequests.Mutations
     , LeaveReviewResult (..)
     , LeavePolicyConflicts (..)
     , ReviewedLeaveRequest (..)
+    , createApprovedLeaveRequest
     , deleteActiveLeaveRequest
     , leaveReviewTouchedResources
     , reviewLeaveRequest
@@ -49,15 +50,30 @@ data LeaveReviewResult
     | LeaveReviewInvalidConfirmation
     | LeaveReviewCompleted !(LiveMutationResult ReviewedLeaveRequest)
 
+-- | Self-service submission always lands Pending, even for a manager acting as
+-- their own staff identity.
 submitLeaveRequest :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Maybe Text -> LeaveRequest -> IO LeaveSubmissionResult
-submitLeaveRequest token draft = withDurableLiveMutationOutcome publicationFor do
+submitLeaveRequest = createLeaveRequestWithStatus LeaveRequestStatusEnumPending
+
+-- | A manager adding time for a staff member. The period is created and
+-- approved in one transaction: history reads Created then Approved, with the
+-- same roster fan-out as a review approval. Venue limits stay overridable
+-- through the usual confirmation.
+createApprovedLeaveRequest :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Maybe Text -> LeaveRequest -> IO LeaveSubmissionResult
+createApprovedLeaveRequest = createLeaveRequestWithStatus LeaveRequestStatusEnumApproved
+
+createLeaveRequestWithStatus :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => LeaveRequestStatusEnum -> Maybe Text -> LeaveRequest -> IO LeaveSubmissionResult
+createLeaveRequestWithStatus finalStatus token draft = withDurableLiveMutationOutcome publicationFor do
     result <- withStaffOperationalLocksInCurrentTransaction [draft.staffId] do
         lockVenueUnavailabilityBlackoutInCurrentTransaction draft.venueId
         staff <- fetch (Id draft.staffId :: Id Staff)
         authority <- fetchLeaveAuthority draft.venueId
         let mayOverride = maybe False (`hasVenueRole` Manager) authority && hasRole Manager
-        if isNothing authority || not staff.isActive || isJust staff.archivedAt || staff.venueId /= draft.venueId
-                || (not mayOverride && staff.userId /= Just (unpackId effectiveCurrentUser.id))
+        let managerCreate = finalStatus == LeaveRequestStatusEnumApproved
+        let mayCreate
+                | managerCreate = mayOverride
+                | otherwise = mayOverride || staff.userId == Just (unpackId effectiveCurrentUser.id)
+        if isNothing authority || not staff.isActive || isJust staff.archivedAt || staff.venueId /= draft.venueId || not mayCreate
             then pure LeaveSubmissionStaffInactive
             else do
                 config <- fetchVenueConfig
@@ -69,12 +85,35 @@ submitLeaveRequest token draft = withDurableLiveMutationOutcome publicationFor d
                         created <- draft |> set #status LeaveRequestStatusEnumPending |> createRecord
                         void $ recordCurrentUserLeaveRequestEvent created LeaveRequestEventTypeEnumCreated Nothing (Just created.status) Aeson.Null
                         recordOverride created conflicts
-                        let section = leaveRequestVisibleSectionResource today created.status created
-                        pure $ LeaveSubmissionCreated $ liveMutationResult created (baseLeaveTouchedResources created <> [section])
+                        stored <-
+                            if managerCreate
+                                then approveCreatedRequest created
+                                else pure created
+                        let section = leaveRequestVisibleSectionResource today stored.status stored
+                        rosterResources <-
+                            if managerCreate
+                                then do
+                                    activeScopes <- activeRosterWindowScopes
+                                    pure (leaveRosterWindowResources activeScopes stored)
+                                else pure []
+                        pure $ LeaveSubmissionCreated $ liveMutationResult stored (baseLeaveTouchedResources stored <> [section] <> rosterResources)
     pure (fromMaybe LeaveSubmissionStaffInactive result)
   where
     publicationFor (LeaveSubmissionCreated result) = Just ("leave.submit", result.liveMutationTouchedResources)
     publicationFor _ = Nothing
+
+approveCreatedRequest :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => LeaveRequest -> IO LeaveRequest
+approveCreatedRequest created = do
+    approved <- created |> set #status LeaveRequestStatusEnumApproved |> updateRecord
+    void $ recordCurrentUserLeaveRequestEvent approved LeaveRequestEventTypeEnumApproved (Just created.status) (Just approved.status) Aeson.Null
+    void $ recordCurrentUserAuditEvent LeaveApprovedAudit "leave_requests" (unpackId approved.id) (Aeson.object
+        [ "staffId" Aeson..= approved.staffId
+        , "startDate" Aeson..= approved.startDate
+        , "endDate" Aeson..= approved.endDate
+        , "previousStatus" Aeson..= inputValue created.status
+        , "newStatus" Aeson..= inputValue approved.status
+        ])
+    pure approved
 
 deleteActiveLeaveRequest :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => LeaveRequest -> IO (Maybe (LiveMutationResult LeaveRequest))
 deleteActiveLeaveRequest leaveRequest =

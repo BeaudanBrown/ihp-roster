@@ -94,28 +94,26 @@ instance Controller LeaveRequestsController where
             then respondHtmlProfiled (renderStaffVisibleUnavailabilityBlackoutsFragment blackouts)
             else respondHtmlProfiled (renderVisibleUnavailabilityBlackoutsFragment blackouts)
 
-    action currentAction@NewLeaveRequestAction = runBepis currentAction BepisFormAction do
-        ensureStaffSelfServiceAccess
-        maybeStaff <- fetchCurrentUserStaff
-        let responseContext = requestedLeaveResponseContext
-        ensureLeaveProfileAccess responseContext
-        case maybeStaff of
-            Nothing -> do
-                respondWithLeaveContextError responseContext "No staff record found. Contact an administrator."
-            Just _ -> do
-                leaveRequest <- buildDefaultLeaveRequest
-                if isHtmxRequest
-                    then respondHtml (renderNewLeaveRequestDialog leaveRequest)
-                    else render NewView { .. }
+    action currentAction@NewStaffLeaveRequestAction = runBepis currentAction BepisFormAction do
+        ensureProfileCompleted
+        ensureManagerRole
+        ensureVenueWritable
+        staffMembers <- fetchEligibleStaffForLeaveDialog
+        leaveRequest <- buildDefaultLeaveRequest
+        respondHtmlProfiled (renderStaffLeaveRequestDialog staffMembers Nothing leaveRequest)
+
+    action currentAction@CreateStaffLeaveRequestAction = runBepis currentAction BepisMutationAction do
+        -- Access, then writable venue, then target loading and parsing.
+        ensureProfileCompleted
+        ensureManagerRole
+        ensureVenueWritable
+        submitRequestedStaffLeave >>= respondWithStaffLeaveSubmissionResult requestedStaffLeaveOrigin
 
     action currentAction@CreateLeaveRequestAction = runBepis currentAction BepisMutationAction do
-        let responseContext = requestedLeaveResponseContext
-        case responseContext of
-            LeaveStaffResponseContext -> ensureManagerRole
-            _                         -> ensureStaffSelfServiceAccess
+        ensureStaffSelfServiceAccess
         ensureVenueWritable
-        ensureLeaveProfileAccess responseContext
-        submitRequestedLeave responseContext >>= respondWithLeaveSubmissionResult responseContext
+        ensureLeaveProfileAccess requestedLeaveResponseContext
+        submitRequestedLeave >>= respondWithLeaveSubmissionResult
 
     action currentAction@ShowSelfServiceLeaveDeleteConfirmationAction { leaveRequestId } = runBepis currentAction BepisFormAction do
         ensureStaffSelfServiceAccess

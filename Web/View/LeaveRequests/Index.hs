@@ -5,7 +5,7 @@ module Web.View.LeaveRequests.Index where
 import Application.Error.Runtime (ExternalRuntimeCategory (..),
                                   externalRuntimeInvariantFailure)
 import Application.Helper.Controller (leaveRequestIsArchivedOn)
-import Application.Helper.FrontendContract.AppShell (OpenRosterStaffEditDialog)
+import Application.Helper.FrontendContract.AppShell (OpenRosterStaffEditDialog, OpenStaffLeaveRequestDialog)
 import Application.Helper.FrontendContract.AppShell.Runtime (appShellActionByMarker,
                                                              appShellActionAttrs,
                                                              defaultAppShellActionRoute)
@@ -60,6 +60,7 @@ data IndexView = IndexView
     , warningPeriods       :: [AvailabilityWarningPeriod]
     , venueToday           :: Day
     , blackouts            :: [UnavailabilityBlackout]
+    , venueWritable        :: Bool
     , liveUpdateSurface    :: Maybe (SurfaceImpl Surface.LeaveRequestsSurface)
     }
 
@@ -116,7 +117,7 @@ renderLeaveRequestsShell IndexView { .. } =
                 , appPanelActions = mempty
                 , appPanelHasCustomHeader = True
                 , appPanelCustomHeader = if currentUserIsManager
-                    then renderLeaveRequestsHeader leaveRequests today archiveIsOpen
+                    then renderLeaveRequestsHeader venueWritable leaveRequests today archiveIsOpen
                     else renderSidePanelHeaderToggle leaveSidePanelRenderAttrs
                 , appPanelClass = "overflow-hidden"
                 , appPanelBodyClass = ""
@@ -156,9 +157,10 @@ renderLeaveRequestsShell IndexView { .. } =
         </section>
     |]
 
-renderLeaveRequestsHeader :: [LeaveRequest] -> Day -> Bool -> Html
-renderLeaveRequestsHeader leaveRequests today archiveIsOpen = [hsx|
+renderLeaveRequestsHeader :: (?context :: ControllerContext) => Bool -> [LeaveRequest] -> Day -> Bool -> Html
+renderLeaveRequestsHeader venueWritable leaveRequests today archiveIsOpen = [hsx|
     <div class="app-panel-header app-side-panel-header app-side-panel-header-tabs">
+        {renderAddUnavailableTimeButton venueWritable}
         {renderSidePanelTabsWithBadges "Unavailability sections" tabs}
         {renderSidePanelToggle leaveSidePanelRenderAttrs}
     </div>
@@ -788,3 +790,22 @@ renderReviewActionForm action buttonClass label =
                     , actionRouteExtraAttrs = [("class", "d-inline")]
                     }
                 [hsx|<button type="submit" class={buttonClass}>{label}</button>|]
+
+-- | Green icon-only launcher at the left of the tabs, opposite the maximise
+-- toggle. It opens the manager dialog for adding time for any staff member.
+-- Hidden when the venue is read-only, where the server refuses the write.
+renderAddUnavailableTimeButton :: (?context :: ControllerContext) => Bool -> Html
+renderAddUnavailableTimeButton venueWritable
+    | not venueWritable || not currentUserIsManager = mempty
+    | otherwise = [hsx|
+        <button type="button"
+                class="btn btn-success app-icon-button leave-add-time-button"
+                aria-label="Add unavailable time"
+                title="Add unavailable time"
+                {...launcherAttrs}>
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+        </button>
+    |]
+  where
+    launcherAttrs = appShellActionAttrs (appShellActionByMarker @OpenStaffLeaveRequestDialog)
+        (defaultAppShellActionRoute (pathTo NewStaffLeaveRequestAction))

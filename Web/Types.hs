@@ -101,7 +101,8 @@ data LeaveRequestsController
     | ShowleaveRequestsContentLiveFragmentAction
     | ShowSelfServiceLeaveFragmentAction
     | ShowVisibleUnavailabilityBlackoutsFragmentAction
-    | NewLeaveRequestAction
+    | NewStaffLeaveRequestAction
+    | CreateStaffLeaveRequestAction
     | CreateLeaveRequestAction
     | ShowSelfServiceLeaveDeleteConfirmationAction { leaveRequestId :: !(Id LeaveRequest) }
     | DeleteSelfServiceLeaveRequestAction { leaveRequestId :: !(Id LeaveRequest) }

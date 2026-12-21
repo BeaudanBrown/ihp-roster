@@ -70,27 +70,33 @@ data CreateStaffLeaveRequestActionOperation
 type instance ActionSurface CreateStaffLeaveRequestActionOperation = AdapterSurfaceMarker (AdapterFamilySurface Types2.StaffAdapterFamily)
 type instance ActionMarker CreateStaffLeaveRequestActionOperation = Types1.CreateStaffLeaveRequest
 type instance ActionFieldSpecs CreateStaffLeaveRequestActionOperation =
-    '[ 'Field Types1.StartDate 'WireDay
+    '[ 'Field Types1.StaffId 'WireUUID
+     , 'Field Types1.StartDate 'WireDay
      , 'Field Types1.EndDate 'WireDay
      , 'Field Types1.Notes 'WireText
+     , 'Field Types1.OriginField ('WireClosed Types1.LeaveStaffOriginValue)
      ]
 
 createStaffLeaveRequestActionFields ::
+    UUID.UUID ->
     Day ->
     Day ->
     Text ->
+    Types1.LeaveStaffOriginValue ->
     ActionFields CreateStaffLeaveRequestActionOperation
-createStaffLeaveRequestActionFields startDate endDate notes =
+createStaffLeaveRequestActionFields staffId startDate endDate notes origin =
     actionFields
-        (surfaceField @Types1.StartDate startDate)
-        ( surfaceField @Types1.EndDate endDate
+        (surfaceField @Types1.StaffId staffId)
+        ( surfaceField @Types1.StartDate startDate
+            &: surfaceField @Types1.EndDate endDate
             &: surfaceField @Types1.Notes notes
+            &: surfaceField @Types1.OriginField origin
             &: noSurfaceFields
         )
 
 createStaffLeaveRequestActionEvidence :: ActionEvidence CreateStaffLeaveRequestActionOperation
 createStaffLeaveRequestActionEvidence =
-    actionEvidence (SurfaceIR.HtmxActionIR "CreateStaffLeaveRequest" "create-staff-leave-request" [SurfaceIR.FieldIR "StartDate" "startDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EndDate" "endDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "Notes" "notes" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionTargetIR (SurfaceIR.HtmxTypedSyntaxIR "#staff-leave-request-form-fragment" ["staff-leave-request-form-fragment"])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "outerHTML" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR)])
+    actionEvidence (SurfaceIR.HtmxActionIR "CreateStaffLeaveRequest" "create-staff-leave-request" [SurfaceIR.FieldIR "StaffId" "staffId" (SurfaceIR.WireUuidIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "StartDate" "startDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EndDate" "endDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "Notes" "notes" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "OriginField" "origin" (SurfaceIR.WireClosedIR "LeaveStaffOriginValue" "Application.Helper.FrontendContract.Surface.Profile" "LeaveStaffOriginValue") SurfaceIR.RequiredField] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionTargetIR (SurfaceIR.HtmxRawSyntaxIR "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Staff DOM token")), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "none" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR)])
 
 createStaffLeaveRequestAction :: ActionFields CreateStaffLeaveRequestActionOperation -> FrontendSurfaceAction
 createStaffLeaveRequestAction =

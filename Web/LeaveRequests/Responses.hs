@@ -1,5 +1,7 @@
 module Web.LeaveRequests.Responses
     ( respondWithLeaveSubmissionResult
+    , respondWithStaffLeaveSubmissionResult
+    , fetchEligibleStaffForLeaveDialog
     , respondWithSelfServiceLeaveDeletionResult
     , leaveDeletionUnavailableMessage
     , respondWithManagerLeaveDeletionResult
@@ -22,6 +24,7 @@ import Application.Helper.View (ToastOverlayPosition (..), errorToast,
                                 renderDialogOverlayBodyOnly,
                                 successToast)
 import qualified Data.Set as Set
+import IHP.HSX.Markup (Html)
 import Web.Controller.Prelude
 import Web.LeaveRequests.FrontendSurface
 import Web.LeaveRequests.Request
@@ -33,32 +36,100 @@ import Web.View.LeaveRequests.New
 import Web.View.LeaveRequests.Policy
 import Web.View.Staff.Edit (renderStaffLeaveRequestFormFragment, staffLeaveRequestFormFragmentId)
 
-respondWithLeaveSubmissionResult :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => LeaveResponseContext -> RequestedLeaveSubmission -> IO ResponseReceived
-respondWithLeaveSubmissionResult responseContext = \case
-    LeaveSubmissionMissingStaff -> respondWithLeaveContextError responseContext "No staff record found. Contact an administrator."
+respondWithLeaveSubmissionResult :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => RequestedLeaveSubmission -> IO ResponseReceived
+respondWithLeaveSubmissionResult = \case
+    LeaveSubmissionMissingStaff -> respondWithLeaveContextError LeaveSelfServiceResponseContext "No staff record found. Contact an administrator."
     LeaveSubmissionInvalid invalid -> renderInvalid invalid
     LeaveSubmissionEditDraft draft -> renderInvalid draft
     LeaveSubmissionFinished staff valid outcome -> case outcome of
         LeaveSubmissionStaffInactive -> do
             setErrorMessage "This staff member is no longer active."
-            redirectToPath (leaveFallbackPath responseContext)
+            redirectToPath (leaveFallbackPath LeaveSelfServiceResponseContext)
         LeaveSubmissionInvalidConfirmation -> renderInvalid (attachFailure #startDate invalidConfirmationMessage valid)
         LeaveSubmissionBlocked conflicts Nothing -> renderInvalid (attachFailureHtml #startDate (renderPolicyRejection valid conflicts) valid)
-        LeaveSubmissionBlocked conflicts (Just token) -> respondWithPolicyConfirmation (SubmitDraft responseContext) staff valid conflicts token
+        LeaveSubmissionBlocked conflicts (Just token) -> respondWithPolicyConfirmation SubmitSelfServiceDraft staff valid conflicts token
         LeaveSubmissionCreated result ->
             if isHtmxRequest
-                then respondWithLeaveMutationSuccess responseContext result.liveMutationTouchedResources "Unavailable period submitted"
+                then respondWithLeaveMutationSuccess LeaveSelfServiceResponseContext result.liveMutationTouchedResources "Unavailable period submitted"
                 else do
                     setSuccessMessage "Unavailable period submitted"
-                    redirectToPath (leaveFallbackPath responseContext)
+                    redirectToPath (leaveFallbackPath LeaveSelfServiceResponseContext)
   where
     renderInvalid leaveRequest =
         if isHtmxRequest
-            then respondWithLeaveRequestValidationFailure responseContext leaveRequest
-            else case responseContext of
-                LeaveStaffResponseContext -> render (LeavePolicyPage (renderStaffLeaveRequestFormFragment (Id leaveRequest.staffId) leaveRequest))
-                LeaveSelfServiceResponseContext -> render (LeavePolicyPage (renderSelfServiceLeaveFormFragment Nothing leaveRequest))
-                LeavePageResponseContext -> render NewView { .. }
+            then respondWithLeaveRequestValidationFailure LeaveSelfServiceResponseContext leaveRequest
+            else render (LeavePolicyPage (renderSelfServiceLeaveFormFragment Nothing leaveRequest))
+
+-- | Responses for the manager-adds-for-staff route. The typed origin picks the
+-- refreshed fragments and the dialog a failure or venue-limit confirmation
+-- returns to; the mutation and policy flow are identical for both origins.
+respondWithStaffLeaveSubmissionResult :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => StaffLeaveOrigin -> RequestedLeaveSubmission -> IO ResponseReceived
+respondWithStaffLeaveSubmissionResult origin = \case
+    LeaveSubmissionMissingStaff -> staffLeaveFailure "No staff record found. Contact an administrator."
+    LeaveSubmissionInvalid invalid -> renderInvalid invalid
+    LeaveSubmissionEditDraft draft -> renderInvalid draft
+    LeaveSubmissionFinished staff valid outcome -> case outcome of
+        LeaveSubmissionStaffInactive -> staffLeaveFailure "This staff member is no longer active."
+        LeaveSubmissionInvalidConfirmation -> renderInvalid (attachFailure #startDate invalidConfirmationMessage valid)
+        LeaveSubmissionBlocked conflicts Nothing -> renderInvalid (attachFailureHtml #startDate (renderPolicyRejection valid conflicts) valid)
+        LeaveSubmissionBlocked conflicts (Just token) -> respondWithPolicyConfirmation (SubmitStaffDraft (policyFormOrigin origin)) staff valid conflicts token
+        LeaveSubmissionCreated result ->
+            if isHtmxRequest
+                then respondWithStaffLeaveCreated origin staff result.liveMutationTouchedResources
+                else do
+                    setSuccessMessage staffLeaveAddedMessage
+                    redirectToPath (staffLeaveFallbackPath origin (Just staff))
+  where
+    renderInvalid leaveRequest =
+        if isHtmxRequest
+            then respondWithStaffLeaveValidationFailure origin leaveRequest
+            else do
+                staffMembers <- fetchEligibleStaffForLeaveDialog
+                render (LeavePolicyPage (staffLeaveFormHtml origin staffMembers leaveRequest))
+    staffLeaveFailure message = do
+        setErrorMessage message
+        redirectToPath (staffLeaveFallbackPath origin Nothing)
+
+staffLeaveAddedMessage :: Text
+staffLeaveAddedMessage = "Unavailable period added"
+
+policyFormOrigin :: StaffLeaveOrigin -> StaffLeaveFormOrigin
+policyFormOrigin StaffLeaveFromPage      = StaffLeaveFormPage
+policyFormOrigin StaffLeaveFromStaffEdit = StaffLeaveFormStaffEdit
+
+staffLeaveFallbackPath :: StaffLeaveOrigin -> Maybe Staff -> Text
+staffLeaveFallbackPath StaffLeaveFromStaffEdit (Just staff) = pathTo (EditStaffAction staff.id)
+staffLeaveFallbackPath _ _                                  = pathTo LeaveRequestsAction
+
+-- | Eligible targets, used to re-render the page dialog's picker.
+fetchEligibleStaffForLeaveDialog :: (?context :: ControllerContext, ?modelContext :: ModelContext) => IO [Staff]
+fetchEligibleStaffForLeaveDialog =
+    eligibleStaffLeaveTargets <$> (query @Staff |> filterWhere (#venueId, unpackId currentVenueId) |> fetch)
+
+staffLeaveFormHtml :: (?context :: ControllerContext, ?request :: Request) => StaffLeaveOrigin -> [Staff] -> LeaveRequest -> Html
+staffLeaveFormHtml StaffLeaveFromPage staffMembers leaveRequest =
+    renderStaffLeaveRequestDialog staffMembers (Just (Id leaveRequest.staffId)) leaveRequest
+staffLeaveFormHtml StaffLeaveFromStaffEdit _ leaveRequest =
+    renderStaffLeaveRequestFormFragment (Id leaveRequest.staffId) leaveRequest
+
+respondWithStaffLeaveValidationFailure :: (?modelContext :: ModelContext, ?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => StaffLeaveOrigin -> LeaveRequest -> IO ResponseReceived
+respondWithStaffLeaveValidationFailure origin leaveRequest = do
+    staffMembers <- fetchEligibleStaffForLeaveDialog
+    let (target, swap, body) = case origin of
+            StaffLeaveFromPage -> (dialogOverlayMountId, "innerHTML", staffLeaveFormHtml origin staffMembers leaveRequest)
+            StaffLeaveFromStaffEdit -> (staffLeaveRequestFormFragmentId, "outerHTML", staffLeaveFormHtml origin staffMembers leaveRequest <> renderDialogOverlayClearOob)
+    setHeader ("HX-Retarget", cs ("#" <> target))
+    setHeader ("HX-Reswap", swap)
+    respondHtml body
+
+-- | A created (and approved) period refreshes whichever fragments the origin
+-- mounts. The page refreshes its tabs, counts and side panel; Staff Edit
+-- refreshes its own sections. Roster fan-out rides the touched resources.
+respondWithStaffLeaveCreated :: (?modelContext :: ModelContext, ?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => StaffLeaveOrigin -> Staff -> Set.Set SurfaceResourceValue -> IO ResponseReceived
+respondWithStaffLeaveCreated StaffLeaveFromPage _ touchedResources =
+    respondWithLeaveRequestsContent touchedResources staffLeaveAddedMessage
+respondWithStaffLeaveCreated StaffLeaveFromStaffEdit staff touchedResources =
+    respondWithStaffLeaveActorInvalidation staff touchedResources staffLeaveAddedMessage
 
 invalidConfirmationMessage :: Text
 invalidConfirmationMessage = "This confirmation is no longer valid. Review the request again."
@@ -191,53 +262,32 @@ respondWithStaffLeaveActorInvalidation staff touchedResources successMessage = d
     respondHtmlProfiled (renderDialogOverlayClearOob <> renderToastOob ToastBottomCenter (successToast successMessage))
 
 leaveFallbackPath :: LeaveResponseContext -> Text
-leaveFallbackPath LeavePageResponseContext = pathTo EditProfileAction
 leaveFallbackPath LeaveSelfServiceResponseContext = pathTo EditProfileAction <> "?section=leave"
-leaveFallbackPath LeaveStaffResponseContext = pathTo RosterWeeksAction
 
 respondWithLeaveRequestValidationFailure :: (?modelContext :: ModelContext, ?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => LeaveResponseContext -> LeaveRequest -> IO ResponseReceived
-respondWithLeaveRequestValidationFailure responseContext leaveRequest = do
-    let (target, swap, body) = case responseContext of
-            LeavePageResponseContext -> (dialogOverlayMountId, "innerHTML", renderNewLeaveRequestDialog leaveRequest)
-            LeaveSelfServiceResponseContext -> (selfServiceLeaveFormFragmentId, "outerHTML", renderSelfServiceLeaveFormFragment Nothing leaveRequest <> renderDialogOverlayClearOob)
-            LeaveStaffResponseContext -> (staffLeaveRequestFormFragmentId, "outerHTML", renderStaffLeaveRequestFormFragment (Id leaveRequest.staffId) leaveRequest <> renderDialogOverlayClearOob)
-    setHeader ("HX-Retarget", cs ("#" <> target))
-    setHeader ("HX-Reswap", swap)
-    respondHtml body
+respondWithLeaveRequestValidationFailure LeaveSelfServiceResponseContext leaveRequest = do
+    setHeader ("HX-Retarget", cs ("#" <> selfServiceLeaveFormFragmentId))
+    setHeader ("HX-Reswap", "outerHTML")
+    respondHtml (renderSelfServiceLeaveFormFragment Nothing leaveRequest <> renderDialogOverlayClearOob)
 
 respondWithLeaveMutationSuccess :: (?modelContext :: ModelContext, ?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => LeaveResponseContext -> Set.Set SurfaceResourceValue -> Text -> IO ResponseReceived
-respondWithLeaveMutationSuccess responseContext touchedResources successMessage = case responseContext of
-    LeavePageResponseContext -> respondWithLeaveRequestsContent touchedResources successMessage
-    LeaveSelfServiceResponseContext -> do
-        maybeStaff <- fetchCurrentUserStaff
-        case maybeStaff of
-            Nothing -> respondWithLeaveContextError LeaveSelfServiceResponseContext "No staff record found. Contact an administrator."
-            Just staff -> do
-                let scope = SelfServiceLeaveScopeValue (unpackId currentVenueId) (unpackId staff.id)
-                setHeader ("HX-Reswap", "none")
-                setActorLiveResourcesRefreshIncluding
-                    [SelfServiceLeaveLive.selfServiceLeaveFormLiveFragment]
-                    (selfServiceLeaveSurfaceScope scope)
-                    touchedResources
-                    [selfServiceLeaveFormMountedFragment, selfServiceLeaveHistoryMountedFragment]
-                respondHtmlProfiled (renderDialogOverlayClearOob <> renderToastOob ToastBottomCenter (successToast successMessage))
-    LeaveStaffResponseContext -> do
-        maybeStaff <- fetchLeaveRequestTargetStaff LeaveStaffResponseContext
-        case maybeStaff of
-            Nothing -> respondWithLeaveContextError LeaveStaffResponseContext "No staff record found. Contact an administrator."
-            Just staff -> respondWithStaffLeaveActorInvalidation staff touchedResources successMessage
+respondWithLeaveMutationSuccess LeaveSelfServiceResponseContext touchedResources successMessage = do
+    maybeStaff <- fetchCurrentUserStaff
+    case maybeStaff of
+        Nothing -> respondWithLeaveContextError LeaveSelfServiceResponseContext "No staff record found. Contact an administrator."
+        Just staff -> do
+            let scope = SelfServiceLeaveScopeValue (unpackId currentVenueId) (unpackId staff.id)
+            setHeader ("HX-Reswap", "none")
+            setActorLiveResourcesRefreshIncluding
+                [SelfServiceLeaveLive.selfServiceLeaveFormLiveFragment]
+                (selfServiceLeaveSurfaceScope scope)
+                touchedResources
+                [selfServiceLeaveFormMountedFragment, selfServiceLeaveHistoryMountedFragment]
+            respondHtmlProfiled (renderDialogOverlayClearOob <> renderToastOob ToastBottomCenter (successToast successMessage))
 
 respondWithLeaveContextError :: (?modelContext :: ModelContext, ?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => LeaveResponseContext -> Text -> IO ResponseReceived
-respondWithLeaveContextError responseContext errorMessage = case responseContext of
-    LeavePageResponseContext -> do
-        setErrorMessage errorMessage
-        redirectToPath (leaveFallbackPath responseContext)
-    LeaveSelfServiceResponseContext -> do
-        leaveRequest <- buildDefaultLeaveRequest
-        respondHtmlProfiled $
-            renderSelfServiceLeaveFormFragment Nothing leaveRequest
-                <> renderToastOob ToastBottomCenter (errorToast errorMessage)
-    LeaveStaffResponseContext -> do
-        leaveRequest <- buildDefaultLeaveRequest
-        let formHtml = maybe mempty (`renderStaffLeaveRequestFormFragment` leaveRequest) (paramOrNothing @(Id Staff) "staffId")
-        respondHtmlProfiled (mconcat [formHtml, renderToastOob ToastBottomCenter (errorToast errorMessage)])
+respondWithLeaveContextError LeaveSelfServiceResponseContext errorMessage = do
+    leaveRequest <- buildDefaultLeaveRequest
+    respondHtmlProfiled $
+        renderSelfServiceLeaveFormFragment Nothing leaveRequest
+            <> renderToastOob ToastBottomCenter (errorToast errorMessage)

@@ -354,16 +354,16 @@ tests = describe "FrontendSurfaceRequestAdapter" do
                 registeredSurfaceAdapterRegistry.surfaceActionAdapterRegistrations of
                 Left diagnostics -> expectationFailure (cs (show diagnostics)) >> pure []
                 Right inventory -> pure inventory
-        length actionDeclarations `shouldBe` 90
+        length actionDeclarations `shouldBe` 93
         length actionInventory `shouldBe` length actionDeclarations
         let generatedActionOperations = mapMaybe (.checkedSurfaceRequestAdapterOperations) actionInventory
-        length generatedActionOperations `shouldBe` 85
+        length generatedActionOperations `shouldBe` 88
         length (filter (surfaceAdapterOperationIsGenerated . (.surfaceAdapterFieldsBuilderOperation)) generatedActionOperations)
-            `shouldBe` 85
+            `shouldBe` 88
         length (filter (surfaceAdapterOperationIsGenerated . (.surfaceAdapterRenderMetadataOperation)) generatedActionOperations)
-            `shouldBe` 85
+            `shouldBe` 88
         length (filter (surfaceAdapterOperationIsGenerated . (.surfaceAdapterRequestParserOperation)) generatedActionOperations)
-            `shouldBe` 54
+            `shouldBe` 57
         let actionIdentity registration =
                 let declaration = registration.checkedSurfaceRequestAdapter.resolvedAdapterDeclaration
                  in (declaration.checkedAdapterSurfaceName, declaration.checkedAdapterDeclarationName)
@@ -696,8 +696,8 @@ tests = describe "FrontendSurfaceRequestAdapter" do
             `shouldBe`
                 [ ("hx-post", "/staff/leave")
                 , ("data-bepis-surface-action", "create-staff-leave-request")
-                , ("hx-target", "#staff-leave-request-form-fragment")
-                , ("hx-swap", "outerHTML")
+                , ("hx-target", "#dialog-overlay-mount")
+                , ("hx-swap", "none")
                 , ("hx-push-url", "false")
                 ]
 
@@ -745,7 +745,7 @@ tests = describe "FrontendSurfaceRequestAdapter" do
                 surfaceFieldValue @SelfServiceLeave.StartDate fields `shouldBe` expectedStart
                 surfaceFieldValue @SelfServiceLeave.EndDate fields `shouldBe` expectedEnd
                 surfaceFieldValue @SelfServiceLeave.Notes fields `shouldBe` "Family event"
-        case parseSurfaceActionParamPairs @Profile.StaffSurface @Profile.CreateStaffLeaveRequest validLeaveParams of
+        case parseSurfaceActionParamPairs @Profile.StaffSurface @Profile.CreateStaffLeaveRequest validStaffLeaveParams of
             Left errors -> expectationFailure (cs (show errors))
             Right fields -> do
                 surfaceFieldValue @Profile.StartDate fields `shouldBe` expectedStart
@@ -757,7 +757,7 @@ tests = describe "FrontendSurfaceRequestAdapter" do
             MissingSurfaceRequestField
             (parseSurfaceActionParamPairs @SelfServiceLeave.SelfServiceLeaveSurface @SelfServiceLeave.CreateSelfServiceLeaveRequest [])
         assertRequestErrors
-            ["startDate", "endDate", "notes"]
+            ["staffId", "startDate", "endDate", "notes", "origin"]
             MissingSurfaceRequestField
             (parseSurfaceActionParamPairs @Profile.StaffSurface @Profile.CreateStaffLeaveRequest [])
         let malformedLeaveParams =
@@ -772,7 +772,7 @@ tests = describe "FrontendSurfaceRequestAdapter" do
         assertRequestErrors
             ["startDate", "endDate"]
             MalformedSurfaceRequestField
-            (parseSurfaceActionParamPairs @Profile.StaffSurface @Profile.CreateStaffLeaveRequest malformedLeaveParams)
+            (parseSurfaceActionParamPairs @Profile.StaffSurface @Profile.CreateStaffLeaveRequest malformedStaffLeaveParams)
 
 renderIntentFormText :: FrontendSurfaceIntentForm -> Text
 renderIntentFormText intentForm =
@@ -980,9 +980,11 @@ selfServiceLeaveRequestFields =
 staffLeaveRequestFields :: ActionFields ProfileAction.CreateStaffLeaveRequestActionOperation
 staffLeaveRequestFields =
     ProfileAction.createStaffLeaveRequestActionFields
+        UUID.nil
         (fromGregorian 2026 7 20)
         (fromGregorian 2026 7 22)
         "Family event"
+        Profile.LeaveStaffOriginStaffEdit
 
 validDetailsParams :: [(ByteString.ByteString, Maybe ByteString.ByteString)]
 validDetailsParams =
@@ -1068,3 +1070,18 @@ assertRequestErrors expectedNames expectedKind = \case
         map (.surfaceRequestFieldErrorName) errors `shouldBe` expectedNames
         map (.surfaceRequestFieldErrorKind) errors
             `shouldBe` replicate (length expectedNames) expectedKind
+
+validStaffLeaveParams :: [(ByteString.ByteString, Maybe ByteString.ByteString)]
+validStaffLeaveParams =
+    [ ("staffId", Just "00000000-0000-0000-0000-000000000001")
+    , ("origin", Just "page")
+    ] <> validLeaveParams
+
+malformedStaffLeaveParams :: [(ByteString.ByteString, Maybe ByteString.ByteString)]
+malformedStaffLeaveParams =
+    [ ("staffId", Just "00000000-0000-0000-0000-000000000001")
+    , ("origin", Just "page")
+    , ("startDate", Just "20/07/2026")
+    , ("endDate", Just "tomorrow")
+    , ("notes", Just "still valid text")
+    ]
