@@ -24,7 +24,7 @@ import System.Posix.Files (fileOwner, getFileStatus, setFileMode)
 import System.Posix.Process (getProcessGroupIDOf, getProcessID)
 import System.Posix.Signals
 import System.Posix.Types (ProcessID)
-import System.Posix.User (getEffectiveUserID, getLoginName)
+import System.Posix.User (getEffectiveUserID, getEffectiveUserName)
 import System.Process
 
 data Options = Options
@@ -100,7 +100,7 @@ run options = do
             <> filter ((`notElem` ["TEST_POSTGRES_MODE", "TEST_POSTGRES_PROFILE", "TEST_POSTGRES_REPO_ROOT"]) . fst) inherited
     socket <- managerEnsure canonicalWorkspace postgresEnvironment (postgresManager options)
         `onException` unless (keepFailureArtifacts options) (removePathForcibly runDirectory)
-    user <- getLoginName
+    user <- getEffectiveUserName
     let additions =
             [ ("MIGRATION_REHEARSAL_WORKSPACE", canonicalWorkspace)
             , ("MIGRATION_REHEARSAL_FROM_REF", predecessorRef options)
