@@ -918,6 +918,22 @@ export const horizontalScrollDragDomAttr = "data-bepis-horizontal-scroll-drag" a
 
 export const horizontalDragConfigDomAttr = "data-bepis-horizontal-drag-config" as const;
 
+export type HoverPreviewConfig = { openDelayMs: number };
+export function isHoverPreviewConfig(value: unknown): value is HoverPreviewConfig {
+    return isRecord(value) && hasExactKeys(value, ["openDelayMs"], ["openDelayMs"]) && (typeof value["openDelayMs"] === "number" && Number.isInteger(value["openDelayMs"]));
+}
+
+export function parseHoverPreviewConfig(value: unknown): HoverPreviewConfig {
+    if (isHoverPreviewConfig(value)) return value;
+    throw new Error("Invalid HoverPreviewConfig");
+}
+
+export const hoverPreviewTriggerDomAttr = "data-bepis-hover-preview-trigger" as const;
+
+export const hoverPreviewConfigDomAttr = "data-bepis-hover-preview-config" as const;
+
+export const hoverPreviewContentDomAttr = "data-bepis-hover-preview-content" as const;
+
 export type PasskeySetupPromptMode =
     "first-passkey"
   | "additional-device";

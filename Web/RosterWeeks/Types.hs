@@ -73,6 +73,7 @@ data RosterRenderIndexes = RosterRenderIndexes
     , rosterShiftTypeById        :: Map UUID ShiftType
     , rosterConflictsBySlotId    :: Map UUID [RosterConflict]
     , rosterTimingBySlotId       :: Map UUID (Either RosterShiftIntegrityError ValidatedRosterShiftTiming)
+    , rosterDayNoteById          :: Map UUID RosterDayNote
     }
 
 data RosterWeekOverviewDay = RosterWeekOverviewDay

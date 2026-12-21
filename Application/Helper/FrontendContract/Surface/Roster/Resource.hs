@@ -5,6 +5,7 @@ module Application.Helper.FrontendContract.Surface.Roster.Resource
     , matchRosterWeekBoundaryConfigResource
     , fitWeekPreferenceResource
     , rosterDayResource
+    , rosterDayNotesResource
     , rosterEndTimesConfigResource
     , rosterLayoutConfigResource
     , rosterNotificationStatusResource
@@ -20,6 +21,7 @@ module Application.Helper.FrontendContract.Surface.Roster.Resource
 
 import Application.Helper.FrontendContract.Surface.Resource (SurfaceResourceValue)
 import Application.Helper.FrontendContract.Surface.Roster.Generated.Resource (fitWeekPreferenceResource, rosterDayResource,
+                                                                              rosterDayNotesResource,
                                                                               rosterEndTimesConfigResource,
                                                                               rosterGroupStaffResource,
                                                                               rosterLayoutConfigResource,

@@ -46,6 +46,7 @@ import Web.Controller.Prelude
 import Web.RosterWeeks.AuthorizedScope
 import Web.RosterWeeks.Capabilities
 import Web.RosterWeeks.DateRange (RosterWindowLane, RosterWindowScope (..))
+import Web.RosterWeeks.DayNotes (fetchDayNotesForDays)
 import Web.RosterWeeks.DirectReadModel
 import Web.RosterWeeks.Filters
 import Web.RosterWeeks.StaffOptions
@@ -490,7 +491,7 @@ fetchRosterRenderDataForPlan renderPlan snapshot = do
         if maybe False (.windowIsPublished) rosterWeek || not (renderPlanNeedsConflicts renderPlan)
             then pure []
             else profileActionSpan "roster.direct.build_slot_conflicts" (buildSlotConflictsDirect venueConfig.lateToEarlyMinStartGapMinutes visibleSlots)
-    let renderIndexes = buildRosterRenderIndexes rosterDays visibleSlots staffMembers shiftTypes slotConflicts
+    renderIndexes <- attachRosterDayNotes rosterDays (buildRosterRenderIndexes rosterDays visibleSlots staffMembers shiftTypes slotConflicts)
     rosterWagePrediction <-
         if rosterPayDisplayMode /= RosterPayHidden && renderPlanNeedsWages renderPlan
             then do
@@ -610,6 +611,7 @@ buildRosterRenderIndexes rosterDays visibleSlots staffMembers shiftTypes slotCon
         , rosterShiftTypeById = Map.fromList [(coerce (get #id shiftType), shiftType) | shiftType <- shiftTypes]
         , rosterConflictsBySlotId = Map.fromList [(coerce slotId, conflicts) | (slotId, conflicts) <- slotConflicts]
         , rosterTimingBySlotId = Map.fromList [(unpackId slot.id, decodeRosterShiftTiming slot) | slot <- visibleSlots]
+        , rosterDayNoteById = Map.empty
         }
 
 renderVisibleRosterFragment :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => AuthorizedRosterSnapshot -> RosterProjectionFragment -> IO (Maybe Markup.Html)
@@ -676,6 +678,7 @@ renderVisibleRosterFragment snapshot fragment = do
                             then pure []
                             else profileActionSpan "roster.direct.build_slot_conflicts" (buildSlotConflictsForSlotsDirect venueConfig.lateToEarlyMinStartGapMinutes visibleSlots targetSlots)
                     let renderIndexes = buildRosterRenderIndexes rosterDays visibleSlots staffMembers facts.baseShiftTypes slotConflicts
+                    renderIndexes <- attachRosterDayNotes rosterDays renderIndexes
                     let wageSlots = maybe [] (`rosterWageSlotsForAudience` visibleSlots) rosterPayAudienceForCurrentUser
                     rosterWagePrediction <-
                         if rosterPayDisplayMode /= RosterPayHidden
@@ -820,3 +823,11 @@ renderRequestedDaySectionFragment isEditable weekStartDate calendarRevision orde
 fetchCurrentVenueRosterShiftTypes :: (?context :: ControllerContext, ?modelContext :: ModelContext) => IO [ShiftType]
 fetchCurrentVenueRosterShiftTypes =
     fetchVenueShiftTypes currentVenueId
+
+-- | Day notes are manager-only: other audiences never load or render them.
+attachRosterDayNotes :: (?context :: ControllerContext, ?modelContext :: ModelContext) => [RosterDay] -> RosterRenderIndexes -> IO RosterRenderIndexes
+attachRosterDayNotes rosterDays indexes
+    | canViewRosterDayNotes = do
+        notes <- fetchDayNotesForDays currentVenueId rosterDays
+        pure indexes { rosterDayNoteById = notes }
+    | otherwise = pure indexes

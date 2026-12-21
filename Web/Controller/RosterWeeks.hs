@@ -36,6 +36,7 @@ import Application.Helper.FrontendContract.Surface.Roster.Resource (rosterNotifi
 import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.Profiling
 import Application.Helper.RosterGroups
+import Application.Helper.FrontendContract.Surface.Resource (SurfaceResourceValue)
 import Application.Helper.SurfaceResource (LiveMutationResult (liveMutationTouchedResources, liveMutationValue))
 import Application.Helper.UserPreferences
 import Application.Helper.View (ConfirmationDialogConfig (..),
@@ -66,6 +67,7 @@ import Web.Controller.RosterWeeks.Validation
 import Web.Controller.Sessions (passkeySetupPromptSessionKey)
 import Web.RosterWeeks.AuthorizedScope
 import Web.RosterWeeks.Capabilities (buildRosterViewCapabilities)
+import Web.RosterWeeks.DayNotes
 import Web.RosterWeeks.DateRange (RosterDayRowRemovalPreview (laneRowRemovalOverflowCount),
                                   RosterWindow (rosterWindowLanes, rosterWindowProjectedDays),
                                   RosterWindowDay (persistedRosterDay),
@@ -111,6 +113,7 @@ import Web.RosterWeeks.Types
 import Web.RosterWeeks.VenueSettings (setVenueRosterLayoutMode)
 import Web.RosterWeeks.WageEstimates (rosterPayAudienceForCurrentUser)
 import Web.View.RosterWeeks.CopyConfirmation (renderCopyRosterWeekConfirmation)
+import Web.View.RosterWeeks.DayNoteDialog (renderRosterDayNoteDialog)
 import Web.View.RosterWeeks.NotificationDialog (renderRosterNotificationConfirmation)
 import Web.View.RosterWeeks.OccurrenceDialog
 import Web.View.RosterWeeks.Overview (renderWeekOverviewPanelFragment)
@@ -130,6 +133,50 @@ respondRosterBadRequest message =
 
 respondRosterNotificationBadRequest :: (?request :: Request, ?respond :: Respond) => Text -> IO value
 respondRosterNotificationBadRequest = respondRosterBadRequest
+
+noteResources :: RosterWindowScope -> Set.Set SurfaceResourceValue
+noteResources = Set.fromList . rosterDayNotesTouchedResources
+
+deleteOutcomeAsSave :: DayNoteDeleteOutcome -> DayNoteSaveOutcome
+deleteOutcomeAsSave DayNoteRemoved = DayNoteDeletedByEmptySave
+deleteOutcomeAsSave DayNoteDeleteConflict = DayNoteConflict
+
+-- | The window scope for a note request. The roster group must be one the
+-- current manager may view in this venue, the date must fall in that group's
+-- window for the current calendar revision, and the request must carry the
+-- current calendar revision like every other roster mutation.
+authorizedRosterDayNoteScope :: (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id RosterGroup -> Calendar.Day -> Int -> IO RosterWindowScope
+authorizedRosterDayNoteScope rosterGroupId operationalDate expectedCalendarRevision = do
+    authorizationContext <- loadRosterAuthorizationContext
+    let venueConfig = authorizationContext.authorizationVenueConfig
+    requireCurrentRosterCalendarRevision venueConfig expectedCalendarRevision
+    let scope = rosterWindowScopeForAnchor venueConfig rosterGroupId operationalDate
+    authorizedScope <- authorizeRosterScopeWithContext authorizationContext scope
+    pure (authorizedRosterWindowScope authorizedScope)
+
+respondToRosterDayNoteOutcome :: (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => RosterWindowScope -> Id RosterGroup -> Calendar.Day -> DayNoteSaveOutcome -> IO ResponseReceived
+respondToRosterDayNoteOutcome scope rosterGroupId operationalDate = \case
+    DayNoteSaved -> noteSucceeded
+    DayNoteDeletedByEmptySave -> noteSucceeded
+    DayNoteConflict -> do
+        maybeNote <- fetchDayNoteForDate currentVenueId rosterGroupId operationalDate
+        noteView <- mapM dayNoteViewFor maybeNote
+        respondHtmlProfiled [hsx|
+            <div id={dialogOverlayMountId} hx-swap-oob="innerHTML">{renderRosterDayNoteDialog rosterGroupId operationalDate scope.rosterWindowCalendarRevision noteView}</div>
+            {renderToastOob ToastBottomCenter (errorToast "This note was changed by someone else. The latest version is shown.")}
+        |]
+    DayNoteTooLong -> noteRejected "Notes can be at most 1000 characters."
+    DayNoteWindowMissing -> noteRejected "That day can't hold a note yet. Reload the roster and try again."
+  where
+    noteSucceeded = do
+        mountedProjections <- pure [RosterProjectionDayColumns, RosterProjectionDayRail]
+        respondWithRosterResourceInvalidation
+            scope
+            (noteResources scope)
+            mountedProjections
+            renderDialogOverlayClearOob
+    noteRejected message =
+        respondWithRosterToast message "app-toast-error"
 
 copyOccurrenceSelectionsFromValues :: Maybe Text -> Maybe Text -> Either Text ShiftCopyOccurrenceSelections
 copyOccurrenceSelectionsFromValues startValue endValue = do
@@ -362,6 +409,48 @@ instance Controller RosterWeeksController where
         audience <- Notification.fetchRosterNotificationAudience venue rosterGroup
         latestRun <- Notification.fetchLatestRosterNotificationRunSummaryForWindow currentVenueId rosterGroup.id windowStart windowEnd
         respondHtmlProfiled (renderRosterNotificationConfirmation venue rosterGroup windowStart windowEnd expectedCalendarRevision audience latestRun)
+
+    action currentAction@ShowRosterDayNoteAction = runBepis currentAction BepisFragmentAction do
+        ensureManagerModeAccess
+        noteFields <- case RosterAction.parseShowRosterDayNoteActionParams of
+            Left errors -> respondRosterBadRequest (rosterSurfaceRequestErrorMessage errors)
+            Right fields -> pure fields
+        let rosterGroupId = Id (surfaceFieldValue @Surface.RosterGroupId noteFields)
+        let operationalDate = surfaceFieldValue @Surface.RosterDayDate noteFields
+        let expectedCalendarRevision = surfaceFieldValue @Surface.RosterCalendarRevision noteFields
+        _ <- authorizedRosterDayNoteScope rosterGroupId operationalDate expectedCalendarRevision
+        maybeNote <- fetchDayNoteForDate currentVenueId rosterGroupId operationalDate
+        noteView <- mapM dayNoteViewFor maybeNote
+        respondHtmlProfiled (renderRosterDayNoteDialog rosterGroupId operationalDate expectedCalendarRevision noteView)
+
+    action currentAction@SaveRosterDayNoteAction = runBepis currentAction BepisMutationAction do
+        ensureManagerModeAccess
+        ensureVenueWritable
+        noteFields <- case RosterAction.parseSaveRosterDayNoteActionParams of
+            Left errors -> respondRosterBadRequest (rosterSurfaceRequestErrorMessage errors)
+            Right fields -> pure fields
+        let rosterGroupId = Id (surfaceFieldValue @Surface.RosterGroupId noteFields)
+        let operationalDate = surfaceFieldValue @Surface.RosterDayDate noteFields
+        let expectedCalendarRevision = surfaceFieldValue @Surface.RosterCalendarRevision noteFields
+        let expectedNoteRevision = surfaceFieldValue @Surface.NoteRevision noteFields
+        let body = surfaceFieldValue @Surface.NoteBody noteFields
+        scope <- authorizedRosterDayNoteScope rosterGroupId operationalDate expectedCalendarRevision
+        outcome <- saveRosterDayNoteMutation effectiveCurrentUser.id scope operationalDate expectedNoteRevision body
+        respondToRosterDayNoteOutcome scope rosterGroupId operationalDate outcome
+
+    action currentAction@DeleteRosterDayNoteAction = runBepis currentAction BepisMutationAction do
+        ensureManagerModeAccess
+        ensureVenueWritable
+        noteFields <- case RosterAction.parseDeleteRosterDayNoteActionParams of
+            Left errors -> respondRosterBadRequest (rosterSurfaceRequestErrorMessage errors)
+            Right fields -> pure fields
+        let rosterGroupId = Id (surfaceFieldValue @Surface.RosterGroupId noteFields)
+        let operationalDate = surfaceFieldValue @Surface.RosterDayDate noteFields
+        let expectedCalendarRevision = surfaceFieldValue @Surface.RosterCalendarRevision noteFields
+        let expectedNoteRevision = surfaceFieldValue @Surface.NoteRevision noteFields
+        scope <- authorizedRosterDayNoteScope rosterGroupId operationalDate expectedCalendarRevision
+        outcome <- deleteRosterDayNoteMutation effectiveCurrentUser.id scope operationalDate expectedNoteRevision
+        respondToRosterDayNoteOutcome scope rosterGroupId operationalDate (deleteOutcomeAsSave outcome)
 
     action currentAction@CreateRosterNotificationRunAction = runBepis currentAction BepisMutationAction do
         ensureManagerModeAccess

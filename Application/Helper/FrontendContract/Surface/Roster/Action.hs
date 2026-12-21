@@ -4,6 +4,15 @@ module Application.Helper.FrontendContract.Surface.Roster.Action
     , applyRosterTemplateApplicationAction
     , applyRosterTemplateApplicationActionFields
     , addRosterRowActionFields
+    , showRosterDayNoteAction
+    , showRosterDayNoteActionFields
+    , parseShowRosterDayNoteActionParams
+    , saveRosterDayNoteAction
+    , saveRosterDayNoteActionFields
+    , parseSaveRosterDayNoteActionParams
+    , deleteRosterDayNoteAction
+    , deleteRosterDayNoteActionFields
+    , parseDeleteRosterDayNoteActionParams
     , copyRosterWeekAction
     , copyRosterWeekActionFields
     , CreateRosterTemplateCaptureActionOperation
@@ -102,6 +111,15 @@ import Application.Helper.FrontendContract.Surface.Roster.Generated.Action (swit
                                                                             ToggleRosterWeekLiveStatusActionOperation,
                                                                             addRosterRowAction,
                                                                             addRosterRowActionFields,
+                                                                            showRosterDayNoteAction,
+                                                                            showRosterDayNoteActionFields,
+                                                                            parseShowRosterDayNoteActionParams,
+                                                                            saveRosterDayNoteAction,
+                                                                            saveRosterDayNoteActionFields,
+                                                                            parseSaveRosterDayNoteActionParams,
+                                                                            deleteRosterDayNoteAction,
+                                                                            deleteRosterDayNoteActionFields,
+                                                                            parseDeleteRosterDayNoteActionParams,
                                                                             applyRosterTemplateApplicationAction,
                                                                             applyRosterTemplateApplicationActionFields,
                                                                             copyRosterWeekAction,

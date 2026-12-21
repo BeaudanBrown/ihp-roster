@@ -179,3 +179,51 @@
     display: block;
     min-height: 1.7rem;
 }
+
+/* Manager-only day note control: beside the day name in the rail and column header. */
+.roster-day-rail-section .roster-day-heading {
+    position: relative;
+}
+
+.roster-day-rail-section .roster-day-note-control {
+    position: absolute;
+    top: 0;
+    right: 0;
+}
+
+.roster-day-column-header .roster-day-note-control {
+    display: inline-flex;
+    margin-left: 0.4rem;
+}
+
+.roster-day-note-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 0.4rem;
+    color: var(--app-muted, inherit);
+    text-decoration: none;
+    font-size: 0.85rem;
+    opacity: 0.7;
+}
+
+.roster-day-note-button:hover,
+.roster-day-note-button:focus-visible,
+.roster-day-note-button.has-note {
+    opacity: 1;
+    color: var(--app-accent);
+}
+
+.roster-day-note-dot {
+    position: absolute;
+    top: 0.1rem;
+    right: 0.1rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background-color: var(--app-accent);
+    box-shadow: 0 0 0 1px var(--roster-subhead, transparent);
+}

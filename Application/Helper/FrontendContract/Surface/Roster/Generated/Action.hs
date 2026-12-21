@@ -13,6 +13,7 @@ module Application.Helper.FrontendContract.Surface.Roster.Generated.Action
     , CreateRosterNotificationRunActionOperation
     , CreateRosterTemplateCaptureActionOperation
     , CreateRosterWeekSlotDefinitionActionOperation
+    , DeleteRosterDayNoteActionOperation
     , DeleteRosterTemplateActionOperation
     , DeleteRosterWeekSlotDefinitionActionOperation
     , NavigateRosterWeekActionOperation
@@ -22,7 +23,9 @@ module Application.Helper.FrontendContract.Surface.Roster.Generated.Action
     , PreviewRosterTemplateApplicationActionOperation
     , PreviewRosterTemplateCaptureActionOperation
     , RemoveRosterRowActionOperation
+    , SaveRosterDayNoteActionOperation
     , SetRosterFitWholeWeekActionOperation
+    , ShowRosterDayNoteActionOperation
     , ShowRosterNotificationConfirmationActionOperation
     , SortRosterWeekActionOperation
     , SwitchRosterGroupActionOperation
@@ -46,6 +49,8 @@ module Application.Helper.FrontendContract.Surface.Roster.Generated.Action
     , createRosterTemplateCaptureActionFields
     , createRosterWeekSlotDefinitionAction
     , createRosterWeekSlotDefinitionActionFields
+    , deleteRosterDayNoteAction
+    , deleteRosterDayNoteActionFields
     , deleteRosterTemplateAction
     , deleteRosterTemplateActionFields
     , deleteRosterWeekSlotDefinitionAction
@@ -63,10 +68,13 @@ module Application.Helper.FrontendContract.Surface.Roster.Generated.Action
     , parseCopyRosterWeekActionParams
     , parseCreateRosterNotificationRunActionParams
     , parseCreateRosterTemplateCaptureActionParams
+    , parseDeleteRosterDayNoteActionParams
     , parseOpenCopyRosterWeekConfirmationActionParams
     , parsePreviewRosterTemplateApplicationActionParams
     , parsePreviewRosterTemplateCaptureActionParams
+    , parseSaveRosterDayNoteActionParams
     , parseSetRosterFitWholeWeekActionParams
+    , parseShowRosterDayNoteActionParams
     , parseShowRosterNotificationConfirmationActionParams
     , parseToggleRosterAssignmentFiltersActionParams
     , parseToggleRosterManagerModeActionParams
@@ -81,8 +89,12 @@ module Application.Helper.FrontendContract.Surface.Roster.Generated.Action
     , previewRosterTemplateCaptureActionFields
     , removeRosterRowAction
     , removeRosterRowActionFields
+    , saveRosterDayNoteAction
+    , saveRosterDayNoteActionFields
     , setRosterFitWholeWeekAction
     , setRosterFitWholeWeekActionFields
+    , showRosterDayNoteAction
+    , showRosterDayNoteActionFields
     , showRosterNotificationConfirmationAction
     , showRosterNotificationConfirmationActionFields
     , sortRosterWeekAction
@@ -362,6 +374,47 @@ createRosterWeekSlotDefinitionAction :: ActionFields CreateRosterWeekSlotDefinit
 createRosterWeekSlotDefinitionAction =
     frontendSurfaceActionFromEvidence createRosterWeekSlotDefinitionActionEvidence
 
+data DeleteRosterDayNoteActionOperation
+
+type instance ActionSurface DeleteRosterDayNoteActionOperation = AdapterSurfaceMarker (AdapterFamilySurface Types2.RosterAdapterFamily)
+type instance ActionMarker DeleteRosterDayNoteActionOperation = Types1.DeleteRosterDayNote
+type instance ActionFieldSpecs DeleteRosterDayNoteActionOperation =
+    '[ 'Field Types1.RosterGroupId 'WireUUID
+     , 'Field Types1.RosterDayDate 'WireDay
+     , 'Field Types1.RosterCalendarRevision 'WireInt
+     , 'Field Types1.NoteRevision 'WireInt
+     ]
+
+deleteRosterDayNoteActionFields ::
+    UUID.UUID ->
+    Day ->
+    Int ->
+    Int ->
+    ActionFields DeleteRosterDayNoteActionOperation
+deleteRosterDayNoteActionFields rosterGroupId rosterDayDate rosterCalendarRevision noteRevision =
+    actionFields
+        (surfaceField @Types1.RosterGroupId rosterGroupId)
+        ( surfaceField @Types1.RosterDayDate rosterDayDate
+            &: surfaceField @Types1.RosterCalendarRevision rosterCalendarRevision
+            &: surfaceField @Types1.NoteRevision noteRevision
+            &: noSurfaceFields
+        )
+
+deleteRosterDayNoteActionEvidence :: ActionEvidence DeleteRosterDayNoteActionOperation
+deleteRosterDayNoteActionEvidence =
+    actionEvidence (SurfaceIR.HtmxActionIR "DeleteRosterDayNote" "delete-roster-day-note" [SurfaceIR.FieldIR "RosterGroupId" "rosterGroupId" (SurfaceIR.WireUuidIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterDayDate" "rosterDayDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterCalendarRevision" "rosterCalendarRevision" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "NoteRevision" "noteRevision" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionTargetIR (SurfaceIR.HtmxRawSyntaxIR "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Roster DOM token")), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "none" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR)])
+
+deleteRosterDayNoteAction :: ActionFields DeleteRosterDayNoteActionOperation -> FrontendSurfaceAction
+deleteRosterDayNoteAction =
+    frontendSurfaceActionFromEvidence deleteRosterDayNoteActionEvidence
+
+parseDeleteRosterDayNoteActionParams ::
+    (?request :: Request) =>
+    Either [SurfaceRequestFieldError] (ActionFields DeleteRosterDayNoteActionOperation)
+parseDeleteRosterDayNoteActionParams =
+    parseActionParams
+        @DeleteRosterDayNoteActionOperation
+
 data DeleteRosterTemplateActionOperation
 
 type instance ActionSurface DeleteRosterTemplateActionOperation = AdapterSurfaceMarker (AdapterFamilySurface Types2.RosterAdapterFamily)
@@ -618,6 +671,50 @@ removeRosterRowAction :: ActionFields RemoveRosterRowActionOperation -> Frontend
 removeRosterRowAction =
     frontendSurfaceActionFromEvidence removeRosterRowActionEvidence
 
+data SaveRosterDayNoteActionOperation
+
+type instance ActionSurface SaveRosterDayNoteActionOperation = AdapterSurfaceMarker (AdapterFamilySurface Types2.RosterAdapterFamily)
+type instance ActionMarker SaveRosterDayNoteActionOperation = Types1.SaveRosterDayNote
+type instance ActionFieldSpecs SaveRosterDayNoteActionOperation =
+    '[ 'Field Types1.RosterGroupId 'WireUUID
+     , 'Field Types1.RosterDayDate 'WireDay
+     , 'Field Types1.RosterCalendarRevision 'WireInt
+     , 'Field Types1.NoteRevision 'WireInt
+     , 'Field Types1.NoteBody 'WireText
+     ]
+
+saveRosterDayNoteActionFields ::
+    UUID.UUID ->
+    Day ->
+    Int ->
+    Int ->
+    Text ->
+    ActionFields SaveRosterDayNoteActionOperation
+saveRosterDayNoteActionFields rosterGroupId rosterDayDate rosterCalendarRevision noteRevision noteBody =
+    actionFields
+        (surfaceField @Types1.RosterGroupId rosterGroupId)
+        ( surfaceField @Types1.RosterDayDate rosterDayDate
+            &: surfaceField @Types1.RosterCalendarRevision rosterCalendarRevision
+            &: surfaceField @Types1.NoteRevision noteRevision
+            &: surfaceField @Types1.NoteBody noteBody
+            &: noSurfaceFields
+        )
+
+saveRosterDayNoteActionEvidence :: ActionEvidence SaveRosterDayNoteActionOperation
+saveRosterDayNoteActionEvidence =
+    actionEvidence (SurfaceIR.HtmxActionIR "SaveRosterDayNote" "save-roster-day-note" [SurfaceIR.FieldIR "RosterGroupId" "rosterGroupId" (SurfaceIR.WireUuidIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterDayDate" "rosterDayDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterCalendarRevision" "rosterCalendarRevision" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "NoteRevision" "noteRevision" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "NoteBody" "noteBody" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionTargetIR (SurfaceIR.HtmxRawSyntaxIR "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Roster DOM token")), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "none" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR)])
+
+saveRosterDayNoteAction :: ActionFields SaveRosterDayNoteActionOperation -> FrontendSurfaceAction
+saveRosterDayNoteAction =
+    frontendSurfaceActionFromEvidence saveRosterDayNoteActionEvidence
+
+parseSaveRosterDayNoteActionParams ::
+    (?request :: Request) =>
+    Either [SurfaceRequestFieldError] (ActionFields SaveRosterDayNoteActionOperation)
+parseSaveRosterDayNoteActionParams =
+    parseActionParams
+        @SaveRosterDayNoteActionOperation
+
 data SetRosterFitWholeWeekActionOperation
 
 type instance ActionSurface SetRosterFitWholeWeekActionOperation = AdapterSurfaceMarker (AdapterFamilySurface Types2.RosterAdapterFamily)
@@ -648,6 +745,44 @@ parseSetRosterFitWholeWeekActionParams ::
 parseSetRosterFitWholeWeekActionParams =
     parseActionParams
         @SetRosterFitWholeWeekActionOperation
+
+data ShowRosterDayNoteActionOperation
+
+type instance ActionSurface ShowRosterDayNoteActionOperation = AdapterSurfaceMarker (AdapterFamilySurface Types2.RosterAdapterFamily)
+type instance ActionMarker ShowRosterDayNoteActionOperation = Types1.ShowRosterDayNote
+type instance ActionFieldSpecs ShowRosterDayNoteActionOperation =
+    '[ 'Field Types1.RosterGroupId 'WireUUID
+     , 'Field Types1.RosterDayDate 'WireDay
+     , 'Field Types1.RosterCalendarRevision 'WireInt
+     ]
+
+showRosterDayNoteActionFields ::
+    UUID.UUID ->
+    Day ->
+    Int ->
+    ActionFields ShowRosterDayNoteActionOperation
+showRosterDayNoteActionFields rosterGroupId rosterDayDate rosterCalendarRevision =
+    actionFields
+        (surfaceField @Types1.RosterGroupId rosterGroupId)
+        ( surfaceField @Types1.RosterDayDate rosterDayDate
+            &: surfaceField @Types1.RosterCalendarRevision rosterCalendarRevision
+            &: noSurfaceFields
+        )
+
+showRosterDayNoteActionEvidence :: ActionEvidence ShowRosterDayNoteActionOperation
+showRosterDayNoteActionEvidence =
+    actionEvidence (SurfaceIR.HtmxActionIR "ShowRosterDayNote" "show-roster-day-note" [SurfaceIR.FieldIR "RosterGroupId" "rosterGroupId" (SurfaceIR.WireUuidIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterDayDate" "rosterDayDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterCalendarRevision" "rosterCalendarRevision" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxGetIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionTargetIR (SurfaceIR.HtmxRawSyntaxIR "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Roster DOM token")), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "innerHTML" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR)])
+
+showRosterDayNoteAction :: ActionFields ShowRosterDayNoteActionOperation -> FrontendSurfaceAction
+showRosterDayNoteAction =
+    frontendSurfaceActionFromEvidence showRosterDayNoteActionEvidence
+
+parseShowRosterDayNoteActionParams ::
+    (?request :: Request) =>
+    Either [SurfaceRequestFieldError] (ActionFields ShowRosterDayNoteActionOperation)
+parseShowRosterDayNoteActionParams =
+    parseActionParams
+        @ShowRosterDayNoteActionOperation
 
 data ShowRosterNotificationConfirmationActionOperation
 

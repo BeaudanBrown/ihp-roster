@@ -1115,6 +1115,24 @@ CREATE TABLE roster_days (
     FOREIGN KEY (roster_group_id) REFERENCES roster_groups (id) ON DELETE RESTRICT,
     CHECK (row_count >= 0)
 );
+CREATE TABLE roster_day_notes (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
+    venue_id UUID NOT NULL,
+    roster_day_id UUID NOT NULL,
+    body TEXT NOT NULL,
+    revision INT DEFAULT 1 NOT NULL,
+    created_by_user_id UUID NOT NULL,
+    updated_by_user_id UUID NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    UNIQUE(roster_day_id),
+    FOREIGN KEY (venue_id) REFERENCES venues (id) ON DELETE RESTRICT,
+    FOREIGN KEY (roster_day_id) REFERENCES roster_days (id) ON DELETE RESTRICT,
+    FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CHECK ((body = btrim(body)) AND (char_length(body) >= 1) AND (char_length(body) <= 1000)),
+    CHECK (revision >= 1)
+);
 CREATE TABLE roster_lanes (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
     roster_day_id UUID NOT NULL,
@@ -2436,6 +2454,7 @@ CREATE UNIQUE INDEX idx_roster_template_shifts_cell ON roster_template_shifts (r
 CREATE INDEX idx_roster_template_shifts_staff ON roster_template_shifts (staff_id) WHERE staff_id IS NOT NULL;
 CREATE INDEX idx_roster_template_shifts_shift_type ON roster_template_shifts (shift_type_id);
 CREATE INDEX idx_roster_days_venue_date ON roster_days (venue_id, operational_date);
+CREATE INDEX idx_roster_day_notes_venue ON roster_day_notes (venue_id);
 CREATE INDEX idx_roster_lanes_day_sort ON roster_lanes (roster_day_id, sort_order);
 CREATE INDEX idx_roster_slots_day ON roster_slots (roster_day_id) WHERE deleted_at IS NULL;
 CREATE INDEX idx_roster_slots_lane ON roster_slots (roster_lane_id) WHERE deleted_at IS NULL;
@@ -3011,6 +3030,23 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION enforce_roster_day_note_venue_integrity()
+RETURNS TRIGGER
+AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM roster_days rd
+        WHERE rd.id = NEW.roster_day_id
+            AND rd.venue_id = NEW.venue_id
+    ) THEN
+        RAISE EXCEPTION 'roster day note must stay within its roster day venue';
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
 CREATE OR REPLACE FUNCTION enforce_staff_document_venue_integrity()
 RETURNS TRIGGER
 AS $$
@@ -3253,6 +3289,7 @@ CREATE TRIGGER invalidate_roster_template_completion_from_shifts AFTER INSERT OR
 CREATE TRIGGER certify_roster_template_completion BEFORE INSERT OR UPDATE ON roster_template_completions FOR EACH ROW EXECUTE FUNCTION certify_roster_template_completion();
 CREATE TRIGGER advance_roster_calendar_revision BEFORE UPDATE ON venue_config FOR EACH ROW EXECUTE FUNCTION advance_roster_calendar_revision();
 CREATE TRIGGER validate_roster_day_scope BEFORE INSERT OR UPDATE ON roster_days FOR EACH ROW EXECUTE FUNCTION validate_roster_day_scope();
+CREATE TRIGGER enforce_roster_day_note_venue_integrity BEFORE INSERT OR UPDATE ON roster_day_notes FOR EACH ROW EXECUTE FUNCTION enforce_roster_day_note_venue_integrity();
 CREATE TRIGGER enforce_slot_name_venue_integrity BEFORE INSERT OR UPDATE ON slot_names FOR EACH ROW EXECUTE FUNCTION enforce_slot_name_venue_integrity();
 CREATE TRIGGER validate_roster_slot_integrity BEFORE INSERT OR UPDATE ON roster_slots FOR EACH ROW EXECUTE FUNCTION validate_roster_slot_integrity();
 CREATE TRIGGER enforce_venue_invitation_staff_venue_integrity BEFORE INSERT OR UPDATE ON venue_invitations FOR EACH ROW EXECUTE FUNCTION enforce_venue_invitation_staff_venue_integrity();

@@ -11,6 +11,7 @@ import "./app-dialog-overlays";
 import "./app-toasts";
 import "./app-time-picker";
 import "./app-horizontal-scroll";
+import "./app-hover-preview";
 import "./app-roster";
 import "./app-xero";
 import "./app-toggle-buttons";

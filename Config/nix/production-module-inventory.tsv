@@ -115,6 +115,8 @@ Application/Helper/FrontendContract/Error.hs	production	runtime	Main	Reachable f
 Application/Helper/FrontendContract/FilterSelection.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/HorizontalScroll.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/HorizontalScroll/Runtime.hs	production	runtime	Main	Reachable from Main
+Application/Helper/FrontendContract/HoverPreview.hs	production	runtime	Main	Reachable from Main
+Application/Helper/FrontendContract/HoverPreview/Runtime.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/Htmx.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/IR.hs	production	runtime	Main	Reachable from Main
 Application/Helper/FrontendContract/Interaction.hs	production	runtime	Main	Reachable from Main
@@ -323,6 +325,7 @@ Application/Helper/View/Awards.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Chrome.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/FilterSelection.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Format.hs	production	runtime	Main	Reachable from Main
+Application/Helper/View/HoverPreview.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Leave.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Oob.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Overlay.hs	production	runtime	Main	Reachable from Main
@@ -575,6 +578,7 @@ Web/RosterWeeks/AuthorizedScope.hs	production	runtime	Main	Reachable from Main
 Web/RosterWeeks/AvailabilityInputs.hs	production	runtime	Main	Reachable from Main
 Web/RosterWeeks/Capabilities.hs	production	runtime	Main	Reachable from Main
 Web/RosterWeeks/DateRange.hs	production	runtime	Main	Reachable from Main
+Web/RosterWeeks/DayNotes.hs	production	runtime	Main	Reachable from Main
 Web/RosterWeeks/DirectReadModel.hs	production	runtime	Main	Reachable from Main
 Web/RosterWeeks/Dom.hs	production	runtime	Main	Reachable from Main
 Web/RosterWeeks/DropWorkflow.hs	production	runtime	Main	Reachable from Main
@@ -659,6 +663,7 @@ Web/View/RosterTemplates/ApplicationConfirmation.hs	production	runtime	Main	Reac
 Web/View/RosterTemplates/CaptureConfirmation.hs	production	runtime	Main	Reachable from Main
 Web/View/RosterTemplates/DeleteConfirmation.hs	production	runtime	Main	Reachable from Main
 Web/View/RosterWeeks/CopyConfirmation.hs	production	runtime	Main	Reachable from Main
+Web/View/RosterWeeks/DayNoteDialog.hs	production	runtime	Main	Reachable from Main
 Web/View/RosterWeeks/Grid.hs	production	runtime	Main	Reachable from Main
 Web/View/RosterWeeks/Grid/Cells.hs	production	runtime	Main	Reachable from Main
 Web/View/RosterWeeks/Header.hs	production	runtime	Main	Reachable from Main

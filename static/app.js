@@ -387,6 +387,15 @@
   var horizontalSnapConfigDomAttr = "data-bepis-horizontal-snap-config";
   var horizontalScrollDragDomAttr = "data-bepis-horizontal-scroll-drag";
   var horizontalDragConfigDomAttr = "data-bepis-horizontal-drag-config";
+  function isHoverPreviewConfig(value) {
+    return isRecord(value) && hasExactKeys(value, ["openDelayMs"], ["openDelayMs"]) && (typeof value["openDelayMs"] === "number" && Number.isInteger(value["openDelayMs"]));
+  }
+  function parseHoverPreviewConfig(value) {
+    if (isHoverPreviewConfig(value)) return value;
+    throw new Error("Invalid HoverPreviewConfig");
+  }
+  var hoverPreviewTriggerDomAttr = "data-bepis-hover-preview-trigger";
+  var hoverPreviewConfigDomAttr = "data-bepis-hover-preview-config";
   function isPasskeySetupPromptMode(value) {
     return typeof value === "string" && ["first-passkey", "additional-device"].includes(value);
   }
@@ -7030,6 +7039,143 @@
   }
   enableHorizontalScroll();
 
+  // frontend/ts/hover-preview/configuration.ts
+  var maximumOpenDelayMs = 5e3;
+  function parseHoverPreviewConfiguration(raw) {
+    const config = parseHoverPreviewConfig(JSON.parse(raw));
+    if (config.openDelayMs < 0 || config.openDelayMs > maximumOpenDelayMs) {
+      throw new Error("hover preview openDelayMs is out of range");
+    }
+    return config;
+  }
+  function pointerTypeOpensPreview(pointerType) {
+    return pointerType === "mouse" || pointerType === "pen";
+  }
+
+  // frontend/ts/hover-preview/placement.ts
+  var gapPx = 6;
+  var marginPx = 8;
+  function placePreview(trigger, size, viewport) {
+    const maxLeft = Math.max(marginPx, viewport.width - size.width - marginPx);
+    const left = Math.min(Math.max(trigger.left, marginPx), maxLeft);
+    const below = trigger.bottom + gapPx;
+    const fitsBelow = below + size.height + marginPx <= viewport.height;
+    const above = trigger.top - gapPx - size.height;
+    const top = fitsBelow || above < marginPx ? below : above;
+    return { left, top };
+  }
+
+  // frontend/ts/app-hover-preview.ts
+  var triggerSelector = `[${hoverPreviewTriggerDomAttr}]`;
+  var openPreview = null;
+  var pendingTimer = null;
+  var pendingTrigger = null;
+  function triggerFrom(target) {
+    if (!(target instanceof Element)) return null;
+    const trigger = target.closest(triggerSelector);
+    return trigger instanceof HTMLElement ? trigger : null;
+  }
+  function contentFor(trigger) {
+    const contentId = trigger.getAttribute(hoverPreviewTriggerDomAttr);
+    if (contentId === null || contentId === "") return null;
+    return document.getElementById(contentId);
+  }
+  function cancelPending() {
+    if (pendingTimer !== null) window.clearTimeout(pendingTimer);
+    pendingTimer = null;
+    pendingTrigger = null;
+  }
+  function closePreview() {
+    cancelPending();
+    if (openPreview === null) return;
+    const { content } = openPreview;
+    openPreview = null;
+    if (content.isConnected && typeof content.hidePopover === "function") {
+      try {
+        content.hidePopover();
+      } catch {
+      }
+    }
+  }
+  function showPreview(trigger) {
+    const content = contentFor(trigger);
+    if (content === null || !trigger.isConnected || typeof content.showPopover !== "function") return;
+    if (openPreview?.trigger === trigger) return;
+    closePreview();
+    content.style.position = "fixed";
+    content.style.inset = "auto";
+    content.style.margin = "0";
+    content.showPopover();
+    const rect = trigger.getBoundingClientRect();
+    const size = content.getBoundingClientRect();
+    const position = placePreview(rect, { width: size.width, height: size.height }, {
+      width: window.innerWidth,
+      height: window.innerHeight
+    });
+    content.style.left = `${position.left}px`;
+    content.style.top = `${position.top}px`;
+    openPreview = { trigger, content };
+  }
+  function schedule(trigger) {
+    if (openPreview?.trigger === trigger || pendingTrigger === trigger) return;
+    cancelPending();
+    const raw = trigger.getAttribute(hoverPreviewConfigDomAttr);
+    if (raw === null) return;
+    let delay;
+    try {
+      delay = parseHoverPreviewConfiguration(raw).openDelayMs;
+    } catch (error) {
+      console.error?.("Invalid generated hover-preview configuration", error);
+      return;
+    }
+    pendingTrigger = trigger;
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null;
+      pendingTrigger = null;
+      showPreview(trigger);
+    }, delay);
+  }
+  function onPointerOver(event) {
+    if (!pointerTypeOpensPreview(event.pointerType)) return;
+    const trigger = triggerFrom(event.target);
+    if (trigger !== null) schedule(trigger);
+  }
+  function onPointerOut(event) {
+    const trigger = triggerFrom(event.target);
+    if (trigger === null) return;
+    const next = event.relatedTarget;
+    if (next instanceof Node && trigger.contains(next)) return;
+    if (openPreview?.trigger === trigger || pendingTrigger === trigger) closePreview();
+  }
+  function onFocusIn(event) {
+    const trigger = triggerFrom(event.target);
+    if (trigger === null || !trigger.matches(":focus-visible")) return;
+    cancelPending();
+    showPreview(trigger);
+  }
+  function onFocusOut(event) {
+    const trigger = triggerFrom(event.target);
+    if (trigger !== null && (openPreview?.trigger === trigger || pendingTrigger === trigger)) closePreview();
+  }
+  function onKeyDown(event) {
+    if (event.key === "Escape") closePreview();
+  }
+  function installHoverPreview() {
+    if (typeof document === "undefined") return;
+    document.addEventListener("pointerover", onPointerOver);
+    document.addEventListener("pointerout", onPointerOut);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("click", closePreview, true);
+    document.addEventListener("scroll", closePreview, true);
+    document.addEventListener("htmx:beforeSwap", closePreview);
+    document.addEventListener("htmx:afterSwap", closePreview);
+    window.addEventListener("blur", closePreview);
+  }
+  installHoverPreview();
+  onAppPageReady(closePreview);
+
   // frontend/ts/roster/column-edit.ts
   var editorSelector = `[${rosterColumnEditorDomAttr}]`;
   var startSelector = `[${rosterColumnEditStartDomAttr}]`;
@@ -7466,7 +7612,7 @@
     }
     return `${characters.slice(0, lowerBound).join("")}${ellipsis}`;
   }
-  var triggerSelector = `[${rosterImageExportTriggerDomAttr}]`;
+  var triggerSelector2 = `[${rosterImageExportTriggerDomAttr}]`;
   var projectionSelector = `[${rosterImageExportProjectionDomAttr}]`;
   var rowSelector = `[${rosterImageExportRowDomAttr}]`;
   var cellSelector = `[${rosterImageExportCellDomAttr}]`;
@@ -7781,7 +7927,7 @@
     if (typeof window === "undefined") return;
     document.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
-      const button = event.target.closest(triggerSelector);
+      const button = event.target.closest(triggerSelector2);
       if (!(button instanceof HTMLButtonElement)) return;
       event.preventDefault();
       const validated = readImageExport(button, report);

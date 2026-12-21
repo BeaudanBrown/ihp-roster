@@ -1,0 +1,25 @@
+/* Server-rendered hover/focus preview content; the browser adapter only positions it. */
+
+[data-bepis-hover-preview-content] {
+    max-width: min(24rem, calc(100vw - 1rem));
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--app-border-strong);
+    border-radius: 0.5rem;
+    background-color: var(--app-surface-raised);
+    color: inherit;
+    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.35);
+    font-size: 0.875rem;
+    line-height: 1.35;
+    pointer-events: none;
+}
+
+.hover-preview-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    line-clamp: 8;
+    overflow: hidden;
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

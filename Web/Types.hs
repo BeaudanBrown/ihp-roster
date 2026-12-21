@@ -352,6 +352,9 @@ data RosterWeeksController
     | RemoveRosterWeekSlotDefinitionAction { rosterWeekSlotDefinitionId :: !(Id RosterLane) }
     | SortRosterWeekAction
     | ToggleRosterDayClosedAction { rosterDayId :: !(Id RosterDay) }
+    | ShowRosterDayNoteAction
+    | SaveRosterDayNoteAction
+    | DeleteRosterDayNoteAction
     | AddRosterRowAction { rosterDayId :: !(Id RosterDay) }
     | RemoveRosterRowAction { rosterDayId :: !(Id RosterDay) }
     | UpdateRosterLayoutPreferenceAction

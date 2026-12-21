@@ -7,6 +7,11 @@ module Web.RosterWeeks.Dom
     , rosterEmailButtonId
     , rosterNotificationLatestRunHeadingId
     , rosterNotificationSendFormId
+    , rosterDayNoteBodyInputId
+    , rosterDayNoteDeleteFormId
+    , rosterDayNoteFormId
+    , rosterDayNoteButtonId
+    , rosterDayNotePreviewId
     , rosterLayoutFragmentId
     , rosterDayTimelineContentFragmentId
     , rosterGridFrameFragmentId
@@ -43,6 +48,7 @@ module Web.RosterWeeks.Dom
 
 import qualified Application.Helper.FrontendContract.Surface.Roster as Surface
 import Application.Helper.FrontendContract.Surface.Values
+import Data.Time.Calendar (Day)
 import Generated.Types
 import IHP.ModelSupport (unpackId)
 import IHP.Prelude
@@ -142,3 +148,12 @@ rosterRowDomIdText rosterDayId rowIndex =
             &: surfaceField @Surface.RowIndex rowIndex
             &: noSurfaceFields
         )
+
+rosterDayNoteBodyInputId, rosterDayNoteDeleteFormId, rosterDayNoteFormId :: Text
+rosterDayNoteBodyInputId = "roster-day-note-body"
+rosterDayNoteDeleteFormId = "roster-day-note-delete-form"
+rosterDayNoteFormId = "roster-day-note-form"
+
+rosterDayNoteButtonId, rosterDayNotePreviewId :: Day -> Text
+rosterDayNoteButtonId date = "roster-day-note-button-" <> tshow date
+rosterDayNotePreviewId date = "roster-day-note-preview-" <> tshow date

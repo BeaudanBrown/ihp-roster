@@ -5,6 +5,7 @@
 module Application.Helper.FrontendContract.Surface.Roster.Generated.Resource
     ( fitWeekPreferenceResource
     , matchFitWeekPreferenceResource
+    , matchRosterDayNotesResource
     , matchRosterDayResource
     , matchRosterEndTimesConfigResource
     , matchRosterGroupStaffResource
@@ -17,6 +18,7 @@ module Application.Helper.FrontendContract.Surface.Roster.Generated.Resource
     , matchRosterWeekResource
     , matchRosterWeekStructureResource
     , matchTimePickerConfigResource
+    , rosterDayNotesResource
     , rosterDayResource
     , rosterEndTimesConfigResource
     , rosterGroupStaffResource
@@ -59,6 +61,27 @@ matchFitWeekPreferenceResource =
     matchFrontendSurfaceResource
         @(AdapterFamilySurface Types2.RosterPersonalAdapterFamily)
         @Types1.FitWeekPreference
+
+rosterDayNotesResource ::
+    UUID.UUID ->
+    Day ->
+    Day ->
+    SurfaceResourceValue
+rosterDayNotesResource rosterGroupId windowStartDate windowEndDate =
+    frontendSurfaceResource
+        @(AdapterFamilySurface Types2.RosterAdapterFamily)
+        @Types1.RosterDayNotes
+        ( surfaceField @Types1.RosterGroupId rosterGroupId
+            &: surfaceField @Types1.WindowStartDate windowStartDate
+            &: surfaceField @Types1.WindowEndDate windowEndDate
+            &: noSurfaceFields
+        )
+
+matchRosterDayNotesResource :: SurfaceResourceValue -> Maybe (UUID.UUID, (Day, (Day, ())))
+matchRosterDayNotesResource =
+    matchFrontendSurfaceResource
+        @(AdapterFamilySurface Types2.RosterAdapterFamily)
+        @Types1.RosterDayNotes
 
 rosterDayResource ::
     UUID.UUID ->

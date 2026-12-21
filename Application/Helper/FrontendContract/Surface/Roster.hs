@@ -39,6 +39,7 @@ module Application.Helper.FrontendContract.Surface.Roster
     , RosterTemplateLibraryFragment
     , RosterSlotsStructure
     , RosterSlotsContent
+    , RosterDayNotes
     , RosterWeekBoundaryConfig
     , TimePickerConfig
     , TemplateId
@@ -196,6 +197,12 @@ module Application.Helper.FrontendContract.Surface.Roster
     , CreateRosterWeekSlotDefinition
     , DeleteRosterWeekSlotDefinition
     , ToggleRosterDayClosed
+    , ShowRosterDayNote
+    , SaveRosterDayNote
+    , DeleteRosterDayNote
+    , RosterDayDate
+    , NoteBody
+    , NoteRevision
     , AddRosterRow
     , RemoveRosterRow
     , ToggleRosterStaffScope
@@ -273,6 +280,7 @@ data RosterTemplateLibrary
 data TemplateId
 data RosterSlotsStructure
 data RosterSlotsContent
+data RosterDayNotes
 data VenueId
 data RosterGroupId
 data AnchorDate
@@ -487,6 +495,12 @@ data CopyRosterWeek
 data CreateRosterWeekSlotDefinition
 data DeleteRosterWeekSlotDefinition
 data ToggleRosterDayClosed
+data ShowRosterDayNote
+data SaveRosterDayNote
+data DeleteRosterDayNote
+data RosterDayDate
+data NoteBody
+data NoteRevision
 data AddRosterRow
 data RemoveRosterRow
 data ToggleRosterStaffScope
@@ -525,6 +539,7 @@ type RosterNotificationStatusResource = Resource RosterNotificationStatus '[ Fie
 type RosterSlotsStructureResource = Resource RosterSlotsStructure '[ Field RosterGroupId 'WireUUID, Field WindowStartDate 'WireDay, Field WindowEndDate 'WireDay ]
 type RosterSlotsContentResource = Resource RosterSlotsContent '[ Field RosterGroupId 'WireUUID, Field WindowStartDate 'WireDay, Field WindowEndDate 'WireDay ]
 type RosterTemplateLibraryResource = Resource RosterTemplateLibrary '[ Field RosterGroupId 'WireUUID ]
+type RosterDayNotesResource = Resource RosterDayNotes '[ Field RosterGroupId 'WireUUID, Field WindowStartDate 'WireDay, Field WindowEndDate 'WireDay ]
 type RosterDayResource = Resource RosterDay '[ Field RosterDayId 'WireUUID ]
 type RosterEndTimesConfigResource = Resource RosterEndTimesConfig '[ Field VenueId 'WireUUID ]
 type RosterLayoutConfigResource = Resource RosterLayoutConfig '[ Field VenueId 'WireUUID ]
@@ -587,8 +602,8 @@ type RosterFragmentBundle =
          , 'Contains RosterSlotsGrid
          , 'Contains RosterDaySection
          ]
-     , Fragment RosterDayColumns '[] '[ 'MountTarget RosterDayColumns '[], 'Eager, 'Live, 'DependsOn RosterWeekResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterEndTimesConfigResource '[ 'FromScope VenueId ], 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ] ]
-     , Fragment RosterDayRail '[] '[ 'MountTarget RosterDayRail '[], 'Eager, 'Live, 'DependsOn RosterWeekResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterEndTimesConfigResource '[ 'FromScope VenueId ], 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ] ]
+     , Fragment RosterDayColumns '[] '[ 'MountTarget RosterDayColumns '[], 'Eager, 'Live, 'DependsOn RosterDayNotesResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterWeekResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterEndTimesConfigResource '[ 'FromScope VenueId ], 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ] ]
+     , Fragment RosterDayRail '[] '[ 'MountTarget RosterDayRail '[], 'Eager, 'Live, 'DependsOn RosterDayNotesResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterWeekResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterEndTimesConfigResource '[ 'FromScope VenueId ], 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ] ]
      , Fragment RosterWageRail '[] '[ 'MountTarget RosterWageRail '[], 'Eager, 'Live, 'DependsOn RosterWeekResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterEndTimesConfigResource '[ 'FromScope VenueId ], 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ] ]
      , Fragment RosterSlotsGrid '[] '[ 'MountTarget RosterSlotsGrid '[], 'Eager, 'Live, 'DependsOn RosterSlotsStructureResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterSlotsContentResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterGroupStaffResource '[ 'FromScope RosterGroupId ], 'DependsOn RosterEndTimesConfigResource '[ 'FromScope VenueId ], 'DependsOn RosterWeekBoundaryConfigResource '[ 'FromScope VenueId ] ]
      , Fragment RosterStaffPanel '[] '[ 'MountTarget RosterStaffPanelFragment '[], 'Eager, 'Live, 'DependsOn RosterWeekResource '[ 'FromScope RosterGroupId, 'FromScope WindowStartDate, 'FromScope WindowEndDate ], 'DependsOn RosterGroupStaffResource '[ 'FromScope RosterGroupId ] ]
@@ -781,6 +796,39 @@ type RosterActionBundle =
          , 'HtmxSwap 'HtmxNoSwap
          , 'HtmxPushUrl 'HtmxPushUrlFalse
          , 'HtmxSync ('HtmxSyncOn ('HtmxId RosterWeekShell) 'HtmxSyncReplace)
+         ]
+     , Action ShowRosterDayNote
+        '[ Field RosterGroupId 'WireUUID
+         , Field RosterDayDate 'WireDay
+         , Field RosterCalendarRevision 'WireInt
+         ]
+        '[ 'HtmxMethod 'HtmxGet
+         , 'HtmxTarget ('HtmxRawSelector "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Roster DOM token")
+         , 'HtmxSwap 'HtmxInnerHTML
+         , 'HtmxPushUrl 'HtmxPushUrlFalse
+         ]
+     , Action SaveRosterDayNote
+        '[ Field RosterGroupId 'WireUUID
+         , Field RosterDayDate 'WireDay
+         , Field RosterCalendarRevision 'WireInt
+         , Field NoteRevision 'WireInt
+         , Field NoteBody 'WireText
+         ]
+        '[ 'HtmxMethod 'HtmxPost
+         , 'HtmxTarget ('HtmxRawSelector "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Roster DOM token")
+         , 'HtmxSwap 'HtmxNoSwap
+         , 'HtmxPushUrl 'HtmxPushUrlFalse
+         ]
+     , Action DeleteRosterDayNote
+        '[ Field RosterGroupId 'WireUUID
+         , Field RosterDayDate 'WireDay
+         , Field RosterCalendarRevision 'WireInt
+         , Field NoteRevision 'WireInt
+         ]
+        '[ 'HtmxMethod 'HtmxPost
+         , 'HtmxTarget ('HtmxRawSelector "#dialog-overlay-mount" "the generated global Overlay dialog lane is not a Roster DOM token")
+         , 'HtmxSwap 'HtmxNoSwap
+         , 'HtmxPushUrl 'HtmxPushUrlFalse
          ]
      , Action AddRosterRow
         '[ Field RosterCalendarRevision 'WireInt ]

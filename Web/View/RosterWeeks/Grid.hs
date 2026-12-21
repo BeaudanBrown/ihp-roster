@@ -46,11 +46,13 @@ import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceActio
                                                             FrontendSurfaceInteractionShellConfig (FrontendSurfaceInteractionShellConfig, interactionShellHtmxSync, interactionShellIntentForms),
                                                             defaultFrontendSurfaceActionRoute,
                                                             renderFrontendSurfaceActionForm,
+                                                            renderFrontendSurfaceActionLink,
                                                             renderFrontendSurfaceInteractionShell)
 import Application.Helper.FrontendContract.Surface.Values (surfaceFieldNameFrom, surfaceBrowserRoleValue)
 import Application.Helper.Profiling (profileHtmlComponent,
                                      profileHtmlComponentWithCounters)
 import Application.Helper.RosterWagePrediction
+import Application.Helper.View.HoverPreview (hoverPreviewTriggerAttrs, renderHoverPreviewContent)
 import Application.Helper.UserPreferences (rosterLayoutModeIsDayColumns,
                                            rosterLayoutModeValue)
 import Application.VenueTime.Model (BoundaryModelError (BoundaryShiftShapeInvalid),
@@ -65,6 +67,7 @@ import Web.RosterWeeks.DateRange (RosterWindowLane (rosterWindowLaneByDate),
                                   RosterWindowScope (rosterWindowCalendarRevision, rosterWindowEnd, rosterWindowRosterGroupId, rosterWindowStart, rosterWindowVenueId),
                                   laneForOperationalDate,
                                   rosterWindowLaneRepresentative)
+import Web.RosterWeeks.Capabilities (canViewRosterDayNotes)
 import Web.RosterWeeks.Dom
 import Web.RosterWeeks.FrontendSurface (RosterWeekScopeValue (RosterWeekScopeValue, rosterWeekCalendarRevision, rosterWeekGroupId, rosterWeekTimelineDate, rosterWeekVenueId, rosterWeekWindowEnd, rosterWeekWindowStart),
                                         rosterDayColumnDropzoneRef,
@@ -646,6 +649,7 @@ renderRosterDayRailSection RosterDayRenderModel { dayIsEditable, dayWeekStartDat
                     <div class="roster-day-heading">
                         {renderPrimaryDayLabel (Map.lookup date dayPublicHolidays) date}
                         {renderTimelineLink rosterDay}
+                        {renderRosterDayNoteControl dayCalendarRevision dayRenderIndexes rosterDay}
                     </div>
                 </div>
                 <div class="roster-day-label-row roster-day-label-row-controls">
@@ -746,6 +750,7 @@ renderRosterDayColumnWithSwap maybeSwapOob dayModel@RosterDayRenderModel { dayIs
                     <div class="roster-day-heading">
                         {renderPrimaryDayLabel (Map.lookup date dayPublicHolidays) date}
                         {renderTimelineLink rosterDay}
+                        {renderRosterDayNoteControl dayModel.dayCalendarRevision dayRenderIndexes rosterDay}
                     </div>
                     <div class="roster-day-column-wage-slot">
                         {when (dayModel.dayRosterPayDisplayMode == RosterPayDaily) (renderDayColumnWageEstimate dayRosterWagePrediction date)}
@@ -1009,3 +1014,41 @@ renderRosterDayActionForm calendarRevisionFieldName calendarRevision action acti
             <input type="hidden" name={calendarRevisionFieldName} value={tshow calendarRevision} />
             {body}
         |]
+
+-- | Manager-only day note control, placed beside the day name in the row rail
+-- and the day-column header. The trigger is an HTMX action link that opens the
+-- shared dialog; when a note exists it also owns the hover/focus preview.
+renderRosterDayNoteControl :: (?context :: ControllerContext) => Int -> RosterRenderIndexes -> RosterDay -> Html
+renderRosterDayNoteControl calendarRevision indexes rosterDay
+    | not canViewRosterDayNotes = mempty
+    | otherwise = [hsx|
+        <span class="roster-day-note-control">
+            {noteLink}
+            {forEach maybeNote (renderHoverPreviewContent (rosterDayNotePreviewId date) . (.body))}
+        </span>
+    |]
+  where
+    date = rosterDay.operationalDate
+    maybeNote = Map.lookup (unpackId rosterDay.id) indexes.rosterDayNoteById
+    hasNote = isJust maybeNote
+    iconClass :: Text
+    iconClass = if hasNote then "bi bi-sticky-fill" else "bi bi-sticky"
+    buttonLabel :: Text
+    buttonLabel = if hasNote then "Edit day note" else "Add day note"
+    fields = RosterAction.showRosterDayNoteActionFields rosterDay.rosterGroupId date calendarRevision
+    actionUrl = pathTo ShowRosterDayNoteAction
+    dotHtml = when hasNote [hsx|<span class="roster-day-note-dot" aria-hidden="true"></span>|]
+    linkBody = [hsx|<i class={iconClass} aria-hidden="true"></i>{dotHtml}|]
+    noteLink =
+        renderFrontendSurfaceActionLink
+            (RosterAction.showRosterDayNoteAction fields)
+            ((defaultFrontendSurfaceActionRoute actionUrl)
+                { actionRouteStandardUrl = Just actionUrl
+                , actionRouteExtraAttrs =
+                    [ ("id", rosterDayNoteButtonId date)
+                    , ("class", classes [("roster-day-note-button", True), ("has-note", hasNote)])
+                    , ("role", "button")
+                    , ("aria-label", buttonLabel)
+                    ] <> (if hasNote then hoverPreviewTriggerAttrs (rosterDayNotePreviewId date) else [("title", buttonLabel)])
+                })
+            linkBody

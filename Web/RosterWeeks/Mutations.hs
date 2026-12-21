@@ -18,6 +18,8 @@ module Web.RosterWeeks.Mutations
     , rosterWeekTouchedResources
     , saveRosterSlotMutation
     , toggleRosterDayClosedMutation
+    , saveRosterDayNoteMutation
+    , deleteRosterDayNoteMutation
     , toggleRosterWeekLiveStatusMutation
     , updateRosterSlotMutation
     , deleteRosterSlotMutation
@@ -48,6 +50,7 @@ import Web.RosterWeeks.DateRange (RosterWindow (..), RosterWindowDay (..),
                                   removeRosterDayRowByLanes,
                                   removeRosterWindowLane, repackRosterWindow,
                                   rosterWindowIsPublished)
+import Web.RosterWeeks.DayNotes
 import Web.RosterWeeks.Service
 import Web.SurfaceInvalidation (withDurableLiveMutation, withDurableLiveMutationOutcome)
 
@@ -507,3 +510,26 @@ rosterSlotHasGeneratedTimesheet rosterSlot =
         |> filterWhere (#sourceRosterSlotId, Just (unpackId rosterSlot.id))
         |> filterWhere (#deletedAt, Nothing)
         |> fetchExists
+
+-- | Note saves and deletes are durable roster mutations that publish only the
+-- roster day-notes resource: never Timesheet resources, publication state, or
+-- the calendar revision. Conflicts and rejections commit nothing and publish
+-- nothing.
+saveRosterDayNoteMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id User -> RosterWindowScope -> Day -> Int -> Text -> IO DayNoteSaveOutcome
+saveRosterDayNoteMutation actorId scope operationalDate expectedRevision body =
+    fst <$> withDurableLiveMutationOutcome publicationFor do
+        outcome <- saveRosterDayNote actorId scope operationalDate expectedRevision body
+        pure (outcome, ())
+  where
+    publicationFor (DayNoteSaved, _)             = Just ("roster.day.note", Set.fromList (rosterDayNotesTouchedResources scope))
+    publicationFor (DayNoteDeletedByEmptySave, _) = Just ("roster.day.note", Set.fromList (rosterDayNotesTouchedResources scope))
+    publicationFor _                             = Nothing
+
+deleteRosterDayNoteMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id User -> RosterWindowScope -> Day -> Int -> IO DayNoteDeleteOutcome
+deleteRosterDayNoteMutation actorId scope operationalDate expectedRevision =
+    fst <$> withDurableLiveMutationOutcome publicationFor do
+        outcome <- deleteRosterDayNote actorId scope operationalDate expectedRevision
+        pure (outcome, ())
+  where
+    publicationFor (DayNoteRemoved, _)        = Just ("roster.day.note", Set.fromList (rosterDayNotesTouchedResources scope))
+    publicationFor (DayNoteDeleteConflict, _) = Nothing

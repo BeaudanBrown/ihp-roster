@@ -1,5 +1,6 @@
 module Web.RosterWeeks.Capabilities
     ( buildRosterViewCapabilities
+    , canViewRosterDayNotes
     ) where
 
 import Application.Helper.ControllerContext (hasManagementMode)
@@ -24,3 +25,8 @@ buildRosterViewCapabilities maybeRosterWeek =
             , canViewWageEstimates = isJust rosterPayAudienceForCurrentUser
             , canManageRosterWarnings = managerAudience
             }
+
+-- | Day notes are visible to Manager audiences (Manager, Venue Admin, Owner and
+-- founder support) with Manager mode on; every other audience sees nothing.
+canViewRosterDayNotes :: (?context :: ControllerContext) => Bool
+canViewRosterDayNotes = hasManagementMode && currentUserMatchesAudience ManagerAudience
