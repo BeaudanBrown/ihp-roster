@@ -169,7 +169,7 @@ respondToRosterDayNoteOutcome scope rosterGroupId operationalDate = \case
     DayNoteWindowMissing -> noteRejected "That day can't hold a note yet. Reload the roster and try again."
   where
     noteSucceeded = do
-        mountedProjections <- pure [RosterProjectionDayColumns, RosterProjectionDayRail]
+        let mountedProjections = [RosterProjectionDayColumns, RosterProjectionDayRail]
         respondWithRosterResourceInvalidation
             scope
             (noteResources scope)
