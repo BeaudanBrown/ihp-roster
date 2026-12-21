@@ -266,7 +266,7 @@ storedAccessToken margin now xeroConfig connection =
                     (const (Left "the stored access token could not be decrypted"))
                     Right
                     (decryptXeroToken xeroConfig.tokenEncryptionKey encryptedAccessToken)
-        _ -> Left "the stored access token is missing or near expiry; open the Xero page for this venue, then retry"
+        _ -> Left "the stored access token is missing or near expiry; open Staff mappings for this venue, then retry within 25 minutes"
 
 authorizeLiveProbe :: XeroConnection -> IO ()
 authorizeLiveProbe connection = do
@@ -851,10 +851,20 @@ providerMessages body =
   where
     collect = \case
         Aeson.Object object ->
-            mapMaybe (\key -> textField key object) ["Message", "Detail", "Title"]
+            mapMaybe (\key -> textField key object) ["Message", "Detail", "Title", "message", "detail", "title"]
+                <> invalidFieldMessages object
                 <> concatMap collect (KeyMap.elems object)
         Aeson.Array values -> concatMap collect (Vector.toList values)
         _ -> []
+
+-- | Payroll AU v2 problems list the rejected fields as name and reason.
+invalidFieldMessages :: Aeson.Object -> [Text]
+invalidFieldMessages object =
+    [ fieldName <> ": " <> reason
+    | Aeson.Object field <- arrayField "invalidFields" object
+    , Just fieldName <- [textField "name" field]
+    , Just reason <- [textField "reason" field <|> textField "message" field]
+    ]
 
 employeeReadRequest :: Text -> Text -> Text -> XeroHttpRequest
 employeeReadRequest accessToken tenantId employeeId =
@@ -1082,11 +1092,11 @@ runTimesheetStatusSteps accessToken tenantId target = do
                 ]
             }
     periodDays = fromIntegral (diffDays target.timesheetTargetEnd target.timesheetTargetStart) + 1
+    -- Created with Payroll AU v1, the application's default protocol: v2
+    -- creation stays gated off until it has demo-company evidence.
     stepCreate = do
         key <- newProbeKey
-        case buildCreateTimesheetDraftRequest accessToken tenantId key (draftFor initialHours) of
-            Left message -> pure (StatusStep "Create draft" Nothing (Just message) Nothing)
-            Right request -> record "Create draft" request
+        record "Create draft" (buildCreateTimesheetDraftV1Request accessToken tenantId key (draftFor initialHours))
     replace name timesheetId hours = do
         key <- newProbeKey
         record name (buildReplaceTimesheetDraftRequest accessToken tenantId key timesheetId (draftFor hours))
@@ -1231,11 +1241,16 @@ renderTimesheetStatusSummary steps cleanedUp =
            , "  RevertToDraft returned the timesheet to Draft: " <> yesNo findings.findRevertToDraft
            , "  replace while Draft took effect: " <> yesNo findings.findReplaceWhileDraft
            , "  Approve again worked: " <> yesNo findings.findApproveAgain
-           , "Cleanup: " <> if cleanedUp then "probe timesheet deleted" else "NOT CONFIRMED - remove the draft timesheet in Xero"
+           , "Cleanup: " <> cleanupLabel
            , "Conclusion: " <> timesheetConclusionLabel (timesheetStatusConclusion findings)
            ]
   where
     findings = timesheetStatusFindings steps
+    created = any (isJust . (>>= stateTimesheetId) . (.stepAfter)) steps
+    cleanupLabel
+        | not created = "no timesheet was created, nothing to clean up"
+        | cleanedUp = "probe timesheet deleted"
+        | otherwise = "NOT CONFIRMED - remove the draft timesheet in Xero"
     yesNo = maybe "not run" (\value -> if value then "yes" else "no")
     renderStep step =
         "  " <> step.stepName <> ": "

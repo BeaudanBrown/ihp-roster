@@ -21,7 +21,9 @@ Against the Xero AU Demo Company only:
    that run's calendar with an ordinary earnings rate and no timesheet for the
    period. Employees whose last name is `Leavetest` (the staging leave test's)
    are skipped unless `--employee-id` names one.
-3. **Runs the steps** on one throwaway timesheet, sending 1, 2 and 3 hours so
+3. **Runs the steps** on one throwaway timesheet, created with Payroll AU v1
+   like the application (v2 creation is gated off), approved and reverted
+   through the v2 endpoints, sending 1, 2 and 3 hours so
    each step's effect is visible in the hours Xero reports afterwards:
    create draft, Approve, replace lines while Approved, RevertToDraft, replace
    lines while Draft, Approve again.
@@ -43,8 +45,10 @@ Against the Xero AU Demo Company only:
 
 1. Bump the staging app pin in `bepis-dotfiles` to a commit containing the
    probe and switch rozzy.
-2. Connect the Demo Company on a staging venue and open its Xero page, so the
-   stored access token is fresh (a token lasts 30 minutes).
+2. Connect the Demo Company on a staging venue and open **Staff mappings**,
+   which starts a sync that refreshes the stored access token. The probe never
+   refreshes it, and a token lasts 30 minutes, so run it within about 25
+   minutes. (Opening the Xero page alone does not refresh it.)
 3. In Xero, make sure the Demo Company has a **draft pay run** and at least one
    spare employee on that calendar with no timesheet for its period.
 4. Run and read:
