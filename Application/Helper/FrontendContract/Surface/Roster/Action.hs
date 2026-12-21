@@ -10,9 +10,9 @@ module Application.Helper.FrontendContract.Surface.Roster.Action
     , saveRosterDayNoteAction
     , saveRosterDayNoteActionFields
     , parseSaveRosterDayNoteActionParams
-    , deleteRosterDayNoteAction
-    , deleteRosterDayNoteActionFields
-    , parseDeleteRosterDayNoteActionParams
+    , removeRosterDayNoteAction
+    , removeRosterDayNoteActionFields
+    , parseRemoveRosterDayNoteActionParams
     , copyRosterWeekAction
     , copyRosterWeekActionFields
     , CreateRosterTemplateCaptureActionOperation
@@ -117,9 +117,9 @@ import Application.Helper.FrontendContract.Surface.Roster.Generated.Action (swit
                                                                             saveRosterDayNoteAction,
                                                                             saveRosterDayNoteActionFields,
                                                                             parseSaveRosterDayNoteActionParams,
-                                                                            deleteRosterDayNoteAction,
-                                                                            deleteRosterDayNoteActionFields,
-                                                                            parseDeleteRosterDayNoteActionParams,
+                                                                            removeRosterDayNoteAction,
+                                                                            removeRosterDayNoteActionFields,
+                                                                            parseRemoveRosterDayNoteActionParams,
                                                                             applyRosterTemplateApplicationAction,
                                                                             applyRosterTemplateApplicationActionFields,
                                                                             copyRosterWeekAction,

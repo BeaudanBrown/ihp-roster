@@ -50,9 +50,9 @@ renderRosterDayNoteDialog rosterGroupId operationalDate calendarRevision maybeNo
     storedRevision = maybe 0 (.dayNoteRevision) maybeNote
     currentBody = maybe "" (.dayNoteBody) maybeNote
     saveFields = RosterAction.saveRosterDayNoteActionFields (unpackId rosterGroupId) operationalDate calendarRevision storedRevision currentBody
-    deleteFields = RosterAction.deleteRosterDayNoteActionFields (unpackId rosterGroupId) operationalDate calendarRevision storedRevision
+    deleteFields = RosterAction.removeRosterDayNoteActionFields (unpackId rosterGroupId) operationalDate calendarRevision storedRevision
     saveUrl = pathTo SaveRosterDayNoteAction
-    deleteUrl = pathTo DeleteRosterDayNoteAction
+    deleteUrl = pathTo RemoveRosterDayNoteAction
     body = [hsx|
         {renderFrontendSurfaceActionForm
             (RosterAction.saveRosterDayNoteAction saveFields)
@@ -91,7 +91,7 @@ renderRosterDayNoteDialog rosterGroupId operationalDate calendarRevision maybeNo
                 }
             ]
     deleteForm = renderFrontendSurfaceActionForm
-        (RosterAction.deleteRosterDayNoteAction deleteFields)
+        (RosterAction.removeRosterDayNoteAction deleteFields)
         ((defaultFrontendSurfaceActionRoute deleteUrl)
             { actionRouteStandardUrl = Just deleteUrl
             , actionRouteExtraAttrs = [("id", rosterDayNoteDeleteFormId)]

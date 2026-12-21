@@ -199,7 +199,7 @@ module Application.Helper.FrontendContract.Surface.Roster
     , ToggleRosterDayClosed
     , ShowRosterDayNote
     , SaveRosterDayNote
-    , DeleteRosterDayNote
+    , RemoveRosterDayNote
     , RosterDayDate
     , NoteBody
     , NoteRevision
@@ -497,7 +497,7 @@ data DeleteRosterWeekSlotDefinition
 data ToggleRosterDayClosed
 data ShowRosterDayNote
 data SaveRosterDayNote
-data DeleteRosterDayNote
+data RemoveRosterDayNote
 data RosterDayDate
 data NoteBody
 data NoteRevision
@@ -819,7 +819,7 @@ type RosterActionBundle =
          , 'HtmxSwap 'HtmxNoSwap
          , 'HtmxPushUrl 'HtmxPushUrlFalse
          ]
-     , Action DeleteRosterDayNote
+     , Action RemoveRosterDayNote
         '[ Field RosterGroupId 'WireUUID
          , Field RosterDayDate 'WireDay
          , Field RosterCalendarRevision 'WireInt

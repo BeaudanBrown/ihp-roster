@@ -73,7 +73,7 @@ tests = aroundAll withDatabaseTestContext do
                 fmap (.body) edited `shouldBe` Just "Deliveries at 8am"
                 fmap (.revision) edited `shouldBe` Just 2
 
-                deleteRosterDayNote f.fixtureManager.id f.fixtureScope f.fixtureDate 2 >>= (`shouldBe` DayNoteRemoved)
+                removeRosterDayNote f.fixtureManager.id f.fixtureScope f.fixtureDate 2 >>= (`shouldBe` DayNoteRemoved)
                 noteCount >>= (`shouldBe` 0)
 
         it "treats a blank save as a delete and a blank first save as a no-op" $ withContext do
@@ -94,7 +94,7 @@ tests = aroundAll withDatabaseTestContext do
                 save 0 "Racing create" >>= (`shouldBe` DayNoteConflict)
                 save 1 "Second" >>= (`shouldBe` DayNoteSaved)
                 save 1 "Stale edit" >>= (`shouldBe` DayNoteConflict)
-                deleteRosterDayNote f.fixtureManager.id f.fixtureScope f.fixtureDate 1 >>= (`shouldBe` DayNoteDeleteConflict)
+                removeRosterDayNote f.fixtureManager.id f.fixtureScope f.fixtureDate 1 >>= (`shouldBe` DayNoteDeleteConflict)
                 note <- fetchDayNoteForDate f.fixtureVenue.id f.fixtureGroup.id f.fixtureDate
                 fmap (.body) note `shouldBe` Just "Second"
                 fmap (.revision) note `shouldBe` Just 2
@@ -153,7 +153,7 @@ tests = aroundAll withDatabaseTestContext do
 
                 _ <- withUserAndCurrentVenue f.fixtureManager f.fixtureVenue.id do
                     withRequestHeaders [("HX-Request", "true")] do
-                        callActionWithParams DeleteRosterDayNoteAction (noteParams f 1)
+                        callActionWithParams RemoveRosterDayNoteAction (noteParams f 1)
                 noteCount >>= (`shouldBe` 0)
 
         it "rejects malformed requests and a stale calendar revision" $ withContext do

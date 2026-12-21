@@ -19,7 +19,7 @@ module Web.RosterWeeks.Mutations
     , saveRosterSlotMutation
     , toggleRosterDayClosedMutation
     , saveRosterDayNoteMutation
-    , deleteRosterDayNoteMutation
+    , removeRosterDayNoteMutation
     , toggleRosterWeekLiveStatusMutation
     , updateRosterSlotMutation
     , deleteRosterSlotMutation
@@ -525,10 +525,10 @@ saveRosterDayNoteMutation actorId scope operationalDate expectedRevision body =
     publicationFor (DayNoteDeletedByEmptySave, _) = Just ("roster.day.note", Set.fromList (rosterDayNotesTouchedResources scope))
     publicationFor _                             = Nothing
 
-deleteRosterDayNoteMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id User -> RosterWindowScope -> Day -> Int -> IO DayNoteDeleteOutcome
-deleteRosterDayNoteMutation actorId scope operationalDate expectedRevision =
+removeRosterDayNoteMutation :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id User -> RosterWindowScope -> Day -> Int -> IO DayNoteDeleteOutcome
+removeRosterDayNoteMutation actorId scope operationalDate expectedRevision =
     fst <$> withDurableLiveMutationOutcome publicationFor do
-        outcome <- deleteRosterDayNote actorId scope operationalDate expectedRevision
+        outcome <- removeRosterDayNote actorId scope operationalDate expectedRevision
         pure (outcome, ())
   where
     publicationFor (DayNoteRemoved, _)        = Just ("roster.day.note", Set.fromList (rosterDayNotesTouchedResources scope))

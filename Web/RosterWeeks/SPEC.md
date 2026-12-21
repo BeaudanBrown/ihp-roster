@@ -202,6 +202,24 @@ visibility do not alter URLs or business projections. Roster-group selection use
 typed HTMX navigation, updating the canonical URL and mounted scope together;
 the shared same-feature shelf lifecycle retains an open Settings shelf.
 
+## Day Notes
+
+- A manager may attach one plain-text note (1..1000 characters, trimmed) to a
+  roster day. Notes live in `roster_day_notes`, keyed one-to-one to a persisted
+  `roster_days` row, and carry a `revision` plus created/updated-by users.
+- Notes are manager-only (`canViewRosterDayNotes`): never shown to staff, never
+  copied, templated, exported, or emailed. Authorization reuses the roster
+  scope checks plus the current calendar revision.
+- Notes are editable on Draft, Published, and closed days, so they do not use
+  the Draft-only shift mutation gate. A first note on a missing day
+  materializes the window like any first roster edit; inside a window that
+  already holds non-Draft days it is reported unavailable instead.
+- Saves are optimistic: a stale `noteRevision` (0 = no note yet) returns the
+  latest note with a conflict toast and changes nothing. An empty body deletes.
+- Mutations publish only the roster day-notes resource, which the day-columns
+  and day-rail fragments depend on; never Timesheet resources or the calendar
+  revision. Owner code is `DayNotes.hs`; the dialog is `DayNoteDialog.hs`.
+
 ## Live Updates
 
 - Server-rendered fragment HTML is authoritative. Actor writes return HTMX/OOB

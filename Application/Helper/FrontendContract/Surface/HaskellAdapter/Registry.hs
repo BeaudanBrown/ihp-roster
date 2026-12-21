@@ -147,7 +147,7 @@ registeredSurfaceActionAdapterRegistrations =
     , surfaceOperationLocalActionAdapter @RosterAdapterFamily @Roster.CopyRosterWeek allRequestAdapterOperations
     , surfaceOperationLocalActionAdapter @RosterAdapterFamily @Roster.ShowRosterDayNote allRequestAdapterOperations
     , surfaceOperationLocalActionAdapter @RosterAdapterFamily @Roster.SaveRosterDayNote allRequestAdapterOperations
-    , surfaceOperationLocalActionAdapter @RosterAdapterFamily @Roster.DeleteRosterDayNote allRequestAdapterOperations
+    , surfaceOperationLocalActionAdapter @RosterAdapterFamily @Roster.RemoveRosterDayNote allRequestAdapterOperations
     , surfaceOperationLocalActionAdapter @RosterAdapterFamily @Roster.CreateRosterWeekSlotDefinition
         (requestAdapterOperationsWithoutParser "The zero-field slot creation endpoint consumes route context and has no Surface request parser")
     , surfaceOperationLocalActionAdapter @RosterAdapterFamily @Roster.DeleteRosterWeekSlotDefinition

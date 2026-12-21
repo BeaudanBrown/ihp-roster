@@ -47,6 +47,10 @@ or roster views.
 
 ## Gotchas
 
+- Day notes are manager-only and owned by `DayNotes.hs` (persistence, revision
+  conflicts, resource set) and `DayNoteDialog.hs`. Do not surface note bodies to
+  staff views, exports, notifications, copy, or templates; mutate only through
+  `saveRosterDayNote`/`removeRosterDayNote` so the venue lock and revision check apply.
 - `fill` ignores missing params. Required roster fields need explicit
   controller checks or validation branches.
 - User-controlled ids must be parsed with total helpers and re-queried in the

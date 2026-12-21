@@ -438,10 +438,10 @@ instance Controller RosterWeeksController where
         outcome <- saveRosterDayNoteMutation effectiveCurrentUser.id scope operationalDate expectedNoteRevision body
         respondToRosterDayNoteOutcome scope rosterGroupId operationalDate outcome
 
-    action currentAction@DeleteRosterDayNoteAction = runBepis currentAction BepisMutationAction do
+    action currentAction@RemoveRosterDayNoteAction = runBepis currentAction BepisMutationAction do
         ensureManagerModeAccess
         ensureVenueWritable
-        noteFields <- case RosterAction.parseDeleteRosterDayNoteActionParams of
+        noteFields <- case RosterAction.parseRemoveRosterDayNoteActionParams of
             Left errors -> respondRosterBadRequest (rosterSurfaceRequestErrorMessage errors)
             Right fields -> pure fields
         let rosterGroupId = Id (surfaceFieldValue @Surface.RosterGroupId noteFields)
@@ -449,7 +449,7 @@ instance Controller RosterWeeksController where
         let expectedCalendarRevision = surfaceFieldValue @Surface.RosterCalendarRevision noteFields
         let expectedNoteRevision = surfaceFieldValue @Surface.NoteRevision noteFields
         scope <- authorizedRosterDayNoteScope rosterGroupId operationalDate expectedCalendarRevision
-        outcome <- deleteRosterDayNoteMutation effectiveCurrentUser.id scope operationalDate expectedNoteRevision
+        outcome <- removeRosterDayNoteMutation effectiveCurrentUser.id scope operationalDate expectedNoteRevision
         respondToRosterDayNoteOutcome scope rosterGroupId operationalDate (deleteOutcomeAsSave outcome)
 
     action currentAction@CreateRosterNotificationRunAction = runBepis currentAction BepisMutationAction do

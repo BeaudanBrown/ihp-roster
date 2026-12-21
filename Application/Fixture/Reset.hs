@@ -66,6 +66,7 @@ applicationTableNames =
     , "roster_template_columns"
     , "roster_template_shifts"
     , "roster_days"
+    , "roster_day_notes"
     , "roster_lanes"
     , "roster_slots"
     , "roster_notification_runs"

@@ -14,7 +14,7 @@ module Web.RosterWeeks.DayNotes
     , normalizeDayNoteBody
     , rosterDayNotesTouchedResources
     , saveRosterDayNote
-    , deleteRosterDayNote
+    , removeRosterDayNote
     ) where
 
 import Application.Helper.FrontendContract.Surface.Roster.Resource (rosterDayNotesResource)
@@ -145,14 +145,14 @@ saveRosterDayNote actorId scope operationalDate expectedRevision rawBody
   where
     body = normalizeDayNoteBody rawBody
 
-deleteRosterDayNote ::
+removeRosterDayNote ::
     (?modelContext :: ModelContext) =>
     Id User ->
     RosterWindowScope ->
     Day ->
     Int ->
     IO DayNoteDeleteOutcome
-deleteRosterDayNote _actorId scope operationalDate expectedRevision = withNoteLock scope do
+removeRosterDayNote _actorId scope operationalDate expectedRevision = withNoteLock scope do
     existing <- fetchDayNoteForDate scope.rosterWindowVenueId scope.rosterWindowRosterGroupId operationalDate
     case existing of
         Just note

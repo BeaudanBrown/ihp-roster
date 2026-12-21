@@ -354,7 +354,7 @@ data RosterWeeksController
     | ToggleRosterDayClosedAction { rosterDayId :: !(Id RosterDay) }
     | ShowRosterDayNoteAction
     | SaveRosterDayNoteAction
-    | DeleteRosterDayNoteAction
+    | RemoveRosterDayNoteAction
     | AddRosterRowAction { rosterDayId :: !(Id RosterDay) }
     | RemoveRosterRowAction { rosterDayId :: !(Id RosterDay) }
     | UpdateRosterLayoutPreferenceAction
