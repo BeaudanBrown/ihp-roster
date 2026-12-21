@@ -69,6 +69,14 @@ inline styles, focus, and page scroll position rather than clearing another
 owner's state. Dialog bodies scroll natively with contained overscroll; do not
 suppress touch gestures globally or disable pinch zoom.
 
+Anchored popups that a vendor attaches outside their control (calendars, menus,
+autocomplete lists) render in the generated picker lane
+(`PickerOverlayMount`), passed as the vendor's container option. Page
+isolation never makes that lane inert, so a popup opened from the top overlay
+stays interactive without per-dialog wiring. Any other element added to the
+body while an overlay is active is isolated and logged as an unregistered
+overlay element.
+
 HTMX-mounted workflow dialogs declare one native `autofocus` target. Keyboard
 forms select the first eligible invalid control in visual order, otherwise their
 starting control; other workflow dialogs focus their shell. Hidden, disabled,

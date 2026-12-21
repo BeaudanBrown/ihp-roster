@@ -61,6 +61,7 @@ defaultLayout inner = [hsx|
             </main>
         </div>
         <div id={dialogOverlayMountId}></div>
+        <div id={pickerOverlayMountId}></div>
         {renderFlashOverlayToasts}
         {renderQuarterHourTimePickerModal}
     </body>

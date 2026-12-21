@@ -206,6 +206,7 @@
   }
   var dialogOverlayMountDomId = "dialog-overlay-mount";
   var toastOverlayMountDomId = "toast-overlay-mount";
+  var pickerOverlayMountDomId = "picker-overlay-mount";
   var dialogDismissedEvent = "bepis:dialog-dismissed";
   var dialogMountDomAttr = "data-bepis-dialog-mount";
   var dialogBackdropDomAttr = "data-bepis-dialog-backdrop";
@@ -1263,6 +1264,121 @@
   }
   enableAppScrollbars();
 
+  // frontend/ts/shared/page-overlay.ts
+  function overlayIsolationTargets(boundary, allowed, lanes, childrenOf, contains) {
+    const exempt = [...allowed, ...lanes];
+    const blocked = [];
+    const visit = (parent) => {
+      for (const child of childrenOf(parent)) {
+        if (exempt.includes(child)) continue;
+        if (exempt.some((element) => contains(child, element))) visit(child);
+        else blocked.push(child);
+      }
+    };
+    visit(boundary);
+    return blocked;
+  }
+  function describeOverlayElement(element) {
+    const id = element.id ? `#${element.id}` : "";
+    const classes = typeof element.className === "string" && element.className.trim() !== "" ? `.${element.className.trim().split(/\s+/).join(".")}` : "";
+    return `<${element.tagName.toLowerCase()}${id}${classes}>`;
+  }
+  function defaultDiagnosticReporter(diagnostic11) {
+    console.warn?.("Page overlay isolation", diagnostic11);
+  }
+  var reportDiagnostic = defaultDiagnosticReporter;
+  var layers = /* @__PURE__ */ new Map();
+  var previousInert = /* @__PURE__ */ new Map();
+  var scrollPosition = null;
+  var observer = null;
+  function pageOverlayPickerLane() {
+    return pickerLane();
+  }
+  function pickerLane() {
+    const lane = document.getElementById(pickerOverlayMountDomId);
+    return lane instanceof HTMLElement ? lane : null;
+  }
+  function reportUnregisteredBodyChildren(records) {
+    const active = activeLayer();
+    if (active === void 0 || document.body === null) return;
+    const lane = pickerLane();
+    const allowed = [active.element, ...active.companions ?? []];
+    for (const record of records) {
+      if (record.target !== document.body) continue;
+      for (const node of Array.from(record.addedNodes)) {
+        if (!(node instanceof HTMLElement) || !node.isConnected) continue;
+        if (node === lane || allowed.some((element) => node === element || node.contains(element))) continue;
+        reportDiagnostic({
+          code: "unregistered-overlay-element",
+          message: `Element added to <body> while an overlay is active is isolated; render anchored popups in #${pickerOverlayMountDomId}`,
+          element: describeOverlayElement(node)
+        });
+      }
+    }
+  }
+  function activeLayer() {
+    return [...layers.values()].sort((a, b) => b.priority - a.priority)[0];
+  }
+  function reconcilePageOverlays() {
+    if (document.body === null) return;
+    for (const [owner, layer] of layers) {
+      if (!layer.element.isConnected || !layer.boundary.isConnected) layers.delete(owner);
+    }
+    const active = activeLayer();
+    const blocked = /* @__PURE__ */ new Set();
+    if (active !== void 0) {
+      const allowed = [active.element, ...active.companions ?? []].filter((element) => element.isConnected);
+      const lane = pickerLane();
+      const targets = overlayIsolationTargets(
+        active.boundary,
+        allowed,
+        lane === null ? [] : [lane],
+        (node) => Array.from(node.children).filter((child) => child instanceof HTMLElement),
+        (ancestor, node) => ancestor.contains(node)
+      );
+      for (const element of targets) {
+        blocked.add(element);
+      }
+    }
+    for (const [element, wasInert] of previousInert) {
+      if (!blocked.has(element)) {
+        element.inert = wasInert;
+        previousInert.delete(element);
+      }
+    }
+    for (const element of blocked) {
+      if (!previousInert.has(element)) previousInert.set(element, element.inert);
+      element.inert = true;
+    }
+    if (active !== void 0 && scrollPosition === null) {
+      scrollPosition = { left: window.scrollX, top: window.scrollY };
+      document.documentElement.classList.add("app-page-scroll-locked");
+      observer = new MutationObserver((records) => {
+        reportUnregisteredBodyChildren(records);
+        reconcilePageOverlays();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    } else if (active === void 0 && scrollPosition !== null) {
+      const position = scrollPosition;
+      scrollPosition = null;
+      observer?.disconnect();
+      observer = null;
+      document.documentElement.classList.remove("app-page-scroll-locked");
+      window.scrollTo({ ...position, behavior: "instant" });
+    }
+  }
+  function setPageOverlay(owner, layer) {
+    if (layer === null) layers.delete(owner);
+    else layers.set(owner, layer);
+    reconcilePageOverlays();
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", () => {
+      layers.clear();
+      reconcilePageOverlays();
+    });
+  }
+
   // frontend/ts/app-date-pickers.ts
   var initializedKey = "appDatePickerInitialized";
   function datePickerConfigFor(inputType) {
@@ -1285,7 +1401,8 @@
       inputEl.dataset[initializedKey] = "true";
       return;
     }
-    window.flatpickr(inputEl, datePickerConfigFor(inputEl.type));
+    const lane = pageOverlayPickerLane();
+    window.flatpickr(inputEl, lane === null ? datePickerConfigFor(inputEl.type) : { ...datePickerConfigFor(inputEl.type), appendTo: lane });
     inputEl.dataset[initializedKey] = "true";
   }
   function initWithin(root) {
@@ -1523,7 +1640,7 @@
   function roleSelector(attribute) {
     return `[${attribute}]`;
   }
-  function defaultDiagnosticReporter(diagnostic11) {
+  function defaultDiagnosticReporter2(diagnostic11) {
     console.error?.("Invalid generated passkey configuration", diagnostic11);
   }
   function diagnostic(element, code, message) {
@@ -1676,7 +1793,7 @@
     }
     return { root, config, dismissal: dismissals[0] };
   }
-  function initializePasskeyRoot(root, report = defaultDiagnosticReporter) {
+  function initializePasskeyRoot(root, report = defaultDiagnosticReporter2) {
     if (initializedPasskeyFlows.has(root)) return;
     initializedPasskeyFlows.add(root);
     const config = parseFlowForRoot(root, report);
@@ -3650,13 +3767,13 @@
   }
 
   // frontend/ts/complete-set-sort/runtime.ts
-  function defaultDiagnosticReporter2(diagnostic11) {
+  function defaultDiagnosticReporter3(diagnostic11) {
     console.error?.("Invalid generated complete-set sort boundary", diagnostic11);
   }
   function diagnostic2(element, code, message) {
     return { code, elementId: element.id || null, message };
   }
-  function createCompleteSetSortController(report = defaultDiagnosticReporter2) {
+  function createCompleteSetSortController(report = defaultDiagnosticReporter3) {
     const statesByRoot = /* @__PURE__ */ new WeakMap();
     function stateFor3(root, definition) {
       let rootStates = statesByRoot.get(root);
@@ -4673,67 +4790,8 @@
     return typeof maybe.getAttribute === "function" && typeof maybe.closest === "function" && typeof maybe.querySelectorAll === "function";
   }
 
-  // frontend/ts/shared/page-overlay.ts
-  var layers = /* @__PURE__ */ new Map();
-  var previousInert = /* @__PURE__ */ new Map();
-  var scrollPosition = null;
-  var observer = null;
-  function reconcilePageOverlays() {
-    if (document.body === null) return;
-    for (const [owner, layer] of layers) {
-      if (!layer.element.isConnected || !layer.boundary.isConnected) layers.delete(owner);
-    }
-    const active = [...layers.values()].sort((a, b) => b.priority - a.priority)[0];
-    const blocked = /* @__PURE__ */ new Set();
-    if (active !== void 0) {
-      const allowed = [active.element, ...active.companions ?? []].filter((element) => element.isConnected);
-      const visit = (parent) => {
-        for (const child of parent.children) {
-          if (!(child instanceof HTMLElement) || allowed.includes(child)) continue;
-          if (allowed.some((element) => child.contains(element))) visit(child);
-          else blocked.add(child);
-        }
-      };
-      visit(active.boundary);
-    }
-    for (const [element, wasInert] of previousInert) {
-      if (!blocked.has(element)) {
-        element.inert = wasInert;
-        previousInert.delete(element);
-      }
-    }
-    for (const element of blocked) {
-      if (!previousInert.has(element)) previousInert.set(element, element.inert);
-      element.inert = true;
-    }
-    if (active !== void 0 && scrollPosition === null) {
-      scrollPosition = { left: window.scrollX, top: window.scrollY };
-      document.documentElement.classList.add("app-page-scroll-locked");
-      observer = new MutationObserver(reconcilePageOverlays);
-      observer.observe(document.body, { childList: true, subtree: true });
-    } else if (active === void 0 && scrollPosition !== null) {
-      const position = scrollPosition;
-      scrollPosition = null;
-      observer?.disconnect();
-      observer = null;
-      document.documentElement.classList.remove("app-page-scroll-locked");
-      window.scrollTo({ ...position, behavior: "instant" });
-    }
-  }
-  function setPageOverlay(owner, layer) {
-    if (layer === null) layers.delete(owner);
-    else layers.set(owner, layer);
-    reconcilePageOverlays();
-  }
-  if (typeof window !== "undefined") {
-    window.addEventListener("pagehide", () => {
-      layers.clear();
-      reconcilePageOverlays();
-    });
-  }
-
   // frontend/ts/side-panel/runtime.ts
-  function defaultDiagnosticReporter3(diagnostic11) {
+  function defaultDiagnosticReporter4(diagnostic11) {
     console.error?.("Invalid generated Surface side-panel boundary", diagnostic11);
   }
   function diagnostic3(element, code, message) {
@@ -4820,7 +4878,7 @@
       classList?.toggle("bi-fullscreen-exit", expanded);
     }
   }
-  function createSidePanelController(report = defaultDiagnosticReporter3) {
+  function createSidePanelController(report = defaultDiagnosticReporter4) {
     function validatedToggles(resolved) {
       const toggles = ownedElements3(resolved, resolved.definition.toggleRoleAttribute);
       const validated = toggles.map((toggle2) => validateToggle(resolved, toggle2, report));
@@ -4936,10 +4994,10 @@
       return rootsWithin(document).flatMap((candidate) => {
         if (!(candidate instanceof HTMLElement)) return [];
         const resolved = resolveRoot(candidate);
-        if (!resolved || !stateFor(resolved, defaultDiagnosticReporter3)) return [];
+        if (!resolved || !stateFor(resolved, defaultDiagnosticReporter4)) return [];
         const definition = resolved.definition;
         if (!definition.isShelfState(candidate.getAttribute(definition.shelfStateAttribute))) {
-          defaultDiagnosticReporter3(diagnostic3(candidate, "invalid-shelf-state", "Shelf state is not declared by the Surface contract"));
+          defaultDiagnosticReporter4(diagnostic3(candidate, "invalid-shelf-state", "Shelf state is not declared by the Surface contract"));
           return [];
         }
         const panels = ownedElements3(resolved, definition.panelRoleAttribute);
@@ -4949,7 +5007,7 @@
         const content = contents[0];
         const bar = bars[0];
         if (panels.length !== 1 || contents.length !== 1 || bars.length !== 1 || !(panel instanceof HTMLElement) || !(content instanceof HTMLElement) || !(bar instanceof HTMLButtonElement) || content.getAttribute(definition.shelfRoleAttribute) !== "true" || bar.getAttribute(definition.shelfToggleRoleAttribute) !== "true" || !panel.contains(content) || !panel.contains(bar)) {
-          defaultDiagnosticReporter3(diagnostic3(candidate, "invalid-shelf-role", "SidePanel must own one shelf content region and one toggle inside its panel"));
+          defaultDiagnosticReporter4(diagnostic3(candidate, "invalid-shelf-role", "SidePanel must own one shelf content region and one toggle inside its panel"));
           return [];
         }
         return [{ resolved, root: candidate, panel, content, bar }];
@@ -5199,13 +5257,13 @@
     }
     window.bootstrap?.Tab?.getOrCreateInstance(element).show();
   }
-  function defaultDiagnosticReporter4(diagnostic11) {
+  function defaultDiagnosticReporter5(diagnostic11) {
     console.error?.("Invalid generated Surface tab-set boundary", diagnostic11);
   }
   function diagnostic4(element, code, message) {
     return { code, elementId: element.id || null, message };
   }
-  function createSurfaceTabSetController(showTab = defaultShowTab, report = defaultDiagnosticReporter4) {
+  function createSurfaceTabSetController(showTab = defaultShowTab, report = defaultDiagnosticReporter5) {
     const activeKeysByMount = /* @__PURE__ */ new WeakMap();
     function rememberedKey(mount2, definition) {
       return activeKeysByMount.get(mount2)?.get(definition.name) ?? definition.defaultKey;
@@ -6142,7 +6200,7 @@
   var activeField = null;
   var pickerBackdrop = null;
   var backdropsBeforeShow = /* @__PURE__ */ new Set();
-  function defaultDiagnosticReporter5(diagnostic11) {
+  function defaultDiagnosticReporter6(diagnostic11) {
     console.error?.("Invalid generated time picker configuration", diagnostic11);
   }
   function reportError(report, code, fieldName, error) {
@@ -6400,7 +6458,7 @@
     if (root instanceof HTMLElement && root.hasAttribute(timePickerFieldDomAttr)) fields.unshift(root);
     return fields;
   }
-  function initializeTimePickerFields(target, report = defaultDiagnosticReporter5) {
+  function initializeTimePickerFields(target, report = defaultDiagnosticReporter6) {
     const fields = timePickerFieldsWithin(target);
     if (fields.length === 0) return;
     const modal = readModalControl(report);
@@ -6417,7 +6475,7 @@
     document.addEventListener("keydown", (event) => {
       const modalElement = getModalElement();
       if (modalElement === null || !modalElement.classList.contains("show")) return;
-      const modal = readModalControl(defaultDiagnosticReporter5);
+      const modal = readModalControl(defaultDiagnosticReporter6);
       if (modal === null) return;
       if (event.key === "Escape") {
         event.preventDefault();
@@ -6451,7 +6509,7 @@
         config = parseTimePickerConfiguration(rawConfig);
         if (config.stepMinutes !== 1) throw new Error("Native time input requires a one-minute step");
       } catch (error) {
-        reportError(defaultDiagnosticReporter5, "invalid-field-config", nativeInput.name || null, error);
+        reportError(defaultDiagnosticReporter6, "invalid-field-config", nativeInput.name || null, error);
         return;
       }
       event.preventDefault();
@@ -6468,9 +6526,9 @@
     document.addEventListener("keydown", (event) => {
       const trigger = closestHTMLElement(event.target, `[${timePickerTriggerDomAttr}]`);
       if (!(trigger instanceof HTMLButtonElement) || trigger.disabled) return;
-      const modal = readModalControl(defaultDiagnosticReporter5);
+      const modal = readModalControl(defaultDiagnosticReporter6);
       if (modal === null) return;
-      const field = fieldFromTarget(trigger, modal, defaultDiagnosticReporter5);
+      const field = fieldFromTarget(trigger, modal, defaultDiagnosticReporter6);
       if (field === null || !field.keyboardEnabled || field.input.disabled) return;
       const direction = event.key === "ArrowUp" || event.key === "ArrowRight" ? 1 : event.key === "ArrowDown" || event.key === "ArrowLeft" ? -1 : null;
       if (direction !== null) {
@@ -6487,9 +6545,9 @@
     document.addEventListener("click", (event) => {
       const trigger = closestHTMLElement(event.target, `[${timePickerTriggerDomAttr}]`);
       if (!(trigger instanceof HTMLButtonElement) || trigger.disabled) return;
-      const modal = readModalControl(defaultDiagnosticReporter5);
+      const modal = readModalControl(defaultDiagnosticReporter6);
       if (modal === null) return;
-      const field = fieldFromTarget(trigger, modal, defaultDiagnosticReporter5);
+      const field = fieldFromTarget(trigger, modal, defaultDiagnosticReporter6);
       const bootstrapModal = getBootstrapModal(modal.modal);
       if (field === null || field.input.disabled || bootstrapModal === null) return;
       activeField = field;
@@ -6501,23 +6559,23 @@
     document.addEventListener("click", (event) => {
       const stepDown = closestHTMLElement(event.target, `[${timePickerStepDownDomAttr}]`);
       if (!(stepDown instanceof HTMLButtonElement) || stepDown.disabled) return;
-      const modal = readModalControl(defaultDiagnosticReporter5);
+      const modal = readModalControl(defaultDiagnosticReporter6);
       if (modal === null) return;
-      const field = fieldFromTarget(stepDown, modal, defaultDiagnosticReporter5);
+      const field = fieldFromTarget(stepDown, modal, defaultDiagnosticReporter6);
       if (field !== null) stepFieldValue(field, -1, false);
     });
     document.addEventListener("click", (event) => {
       const stepUp = closestHTMLElement(event.target, `[${timePickerStepUpDomAttr}]`);
       if (!(stepUp instanceof HTMLButtonElement) || stepUp.disabled) return;
-      const modal = readModalControl(defaultDiagnosticReporter5);
+      const modal = readModalControl(defaultDiagnosticReporter6);
       if (modal === null) return;
-      const field = fieldFromTarget(stepUp, modal, defaultDiagnosticReporter5);
+      const field = fieldFromTarget(stepUp, modal, defaultDiagnosticReporter6);
       if (field !== null) stepFieldValue(field, 1, false);
     });
     document.addEventListener("click", (event) => {
       const optionElement = closestHTMLElement(event.target, `[${timePickerOptionDomAttr}]`);
       if (!(optionElement instanceof HTMLButtonElement) || activeField === null) return;
-      const modal = readModalControl(defaultDiagnosticReporter5);
+      const modal = readModalControl(defaultDiagnosticReporter6);
       if (modal === null) return;
       const renderedOption = modal.optionByElement.get(optionElement);
       if (renderedOption === void 0 || !modal.grid.contains(optionElement)) return;
@@ -6529,7 +6587,7 @@
           throw new Error("Time picker option payload changed after initialization");
         }
       } catch (error) {
-        reportError(defaultDiagnosticReporter5, "invalid-option", activeField.input.name, error);
+        reportError(defaultDiagnosticReporter6, "invalid-option", activeField.input.name, error);
         return;
       }
       applyTimeValue(activeField, renderedOption.config.value, renderedOption.config.label);
@@ -6540,7 +6598,7 @@
     document.addEventListener("click", (event) => {
       const clear = closestHTMLElement(event.target, `[${timePickerClearDomAttr}]`);
       if (!(clear instanceof HTMLButtonElement) || activeField === null) return;
-      const modal = readModalControl(defaultDiagnosticReporter5);
+      const modal = readModalControl(defaultDiagnosticReporter6);
       if (modal === null || clear !== modal.clear) return;
       applyTimeValue(activeField, "", activeField.config.emptyLabel);
       highlightSelectedOption(modal, "");
@@ -6639,7 +6697,7 @@
   var snapTolerancePx = 1;
   var dragThresholdPx = 6;
   var clickSuppressionMs = 250;
-  function defaultDiagnosticReporter6(diagnostic11) {
+  function defaultDiagnosticReporter7(diagnostic11) {
     console.error?.("Invalid generated horizontal-scroll configuration", diagnostic11);
   }
   function readConfig(element, attribute, parse) {
@@ -6928,7 +6986,7 @@
     if (root instanceof HTMLElement && root.matches(capabilitySelector)) elements.unshift(root);
     return elements;
   }
-  function initializeHorizontalScroll(target, report = defaultDiagnosticReporter6) {
+  function initializeHorizontalScroll(target, report = defaultDiagnosticReporter7) {
     for (const element of capabilityElementsWithin(target)) controlFor(element, report);
   }
   function disposeHorizontalScroll(target) {
@@ -6977,7 +7035,7 @@
   var startSelector = `[${rosterColumnEditStartDomAttr}]`;
   var doneSelector = `[${rosterColumnEditDoneDomAttr}]`;
   var finishDelayMs = 350;
-  function defaultDiagnosticReporter7(diagnostic11) {
+  function defaultDiagnosticReporter8(diagnostic11) {
     console.error?.("Invalid generated roster column-edit boundary", diagnostic11);
   }
   function defaultScheduler() {
@@ -7004,7 +7062,7 @@
     }
     return state;
   }
-  function createRosterColumnEditController(report = defaultDiagnosticReporter7, scheduler = defaultScheduler()) {
+  function createRosterColumnEditController(report = defaultDiagnosticReporter8, scheduler = defaultScheduler()) {
     const pendingFinishTimers = /* @__PURE__ */ new Map();
     function clearPendingFinish(editor) {
       const timerId = pendingFinishTimers.get(editor);
@@ -7413,7 +7471,7 @@
   var rowSelector = `[${rosterImageExportRowDomAttr}]`;
   var cellSelector = `[${rosterImageExportCellDomAttr}]`;
   var surfaceSelector = `[${surfaceDomAttr}]`;
-  function defaultDiagnosticReporter8(diagnostic11) {
+  function defaultDiagnosticReporter9(diagnostic11) {
     console.error?.("Invalid generated roster image-export boundary", diagnostic11);
   }
   function diagnostic6(element, code, message) {
@@ -7719,7 +7777,7 @@
       window.alert(config.imageExportFailureMessage);
     }
   }
-  function enableRosterImageExport(report = defaultDiagnosticReporter8) {
+  function enableRosterImageExport(report = defaultDiagnosticReporter9) {
     if (typeof window === "undefined") return;
     document.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
@@ -7746,7 +7804,7 @@
   function roleSelector2(attribute) {
     return `[${attribute}]`;
   }
-  function defaultDiagnosticReporter9(diagnostic11) {
+  function defaultDiagnosticReporter10(diagnostic11) {
     console.error?.("Invalid generated roster week-overview boundary", diagnostic11);
   }
   function diagnostic7(element, code, message) {
@@ -7845,7 +7903,7 @@
       details
     };
   }
-  function updateRosterWeekOverviewSelection(panel, selectedDay, report = defaultDiagnosticReporter9) {
+  function updateRosterWeekOverviewSelection(panel, selectedDay, report = defaultDiagnosticReporter10) {
     if (selectedDay.closest(panelSelector) !== panel) {
       report(diagnostic7(selectedDay, "day-outside-panel", "Week-overview day is not owned by this panel"));
       return false;
@@ -7890,7 +7948,7 @@
     const panel = control.closest(panelSelector);
     return panel instanceof HTMLElement ? panel : null;
   }
-  function enableRosterWeekOverview(report = defaultDiagnosticReporter9) {
+  function enableRosterWeekOverview(report = defaultDiagnosticReporter10) {
     if (typeof window === "undefined") return;
     document.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
@@ -8169,7 +8227,7 @@
   function roleSelector3(attribute) {
     return `[${attribute}]`;
   }
-  function defaultDiagnosticReporter10(diagnostic11) {
+  function defaultDiagnosticReporter11(diagnostic11) {
     console.error?.("Invalid generated Xero candidate filter configuration", diagnostic11);
   }
   function diagnostic8(element, code, message) {
@@ -8260,7 +8318,7 @@
       emptyState: emptyStates[0] ?? null
     };
   }
-  function updateXeroCandidateFilter(input, report = defaultDiagnosticReporter10) {
+  function updateXeroCandidateFilter(input, report = defaultDiagnosticReporter11) {
     const control = readXeroCandidateFilterControl(input, report);
     if (control === null) return;
     const query = normalizeCandidateFilterQuery(input.value || "");
@@ -8328,7 +8386,7 @@
   function presentationStateForChecked(checked) {
     return checked ? "checked" : "unchecked";
   }
-  function defaultDiagnosticReporter11(diagnostic11) {
+  function defaultDiagnosticReporter12(diagnostic11) {
     console.error?.("Invalid generated toggle configuration", diagnostic11);
   }
   function diagnostic9(input, code, message) {
@@ -8442,14 +8500,14 @@
     }
     return inputs;
   }
-  function initializeToggleButtons(target, report = defaultDiagnosticReporter11) {
+  function initializeToggleButtons(target, report = defaultDiagnosticReporter12) {
     for (const input of toggleInputsWithin(target)) {
       initializeToggle(input, report);
     }
   }
   function handleToggleChange(event) {
     if (!(event.target instanceof HTMLInputElement) || !event.target.hasAttribute(toggleInputDomAttr)) return;
-    const control = initializeToggle(event.target, defaultDiagnosticReporter11);
+    const control = initializeToggle(event.target, defaultDiagnosticReporter12);
     if (control === null) return;
     synchronizeToggle(control);
     if (control.config.submissionPolicy === "immediate") {
@@ -8687,7 +8745,7 @@
 
   // frontend/ts/app-preferences.ts
   var initializedControls2 = /* @__PURE__ */ new WeakMap();
-  function defaultDiagnosticReporter12(diagnostic11) {
+  function defaultDiagnosticReporter13(diagnostic11) {
     console.error?.("Invalid generated ordered-range configuration", diagnostic11);
   }
   function diagnostic10(root, code, message) {
@@ -8839,7 +8897,7 @@
     }
     return roots;
   }
-  function initializeOrderedRanges(target, report = defaultDiagnosticReporter12) {
+  function initializeOrderedRanges(target, report = defaultDiagnosticReporter13) {
     for (const root of orderedRangeRootsWithin(target)) {
       initializeOrderedRange(root, report);
     }

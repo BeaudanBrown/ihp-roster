@@ -16,6 +16,7 @@ export async function openProfileLeaveSection(page: Page) {
     await expect(page.locator('#self-service-leave-history-fragment')).toBeVisible();
 }
 
+// Setup only: bypasses pointer interaction, so it cannot prove the calendar is usable.
 export async function setFlatpickrDate(page: Page, selector: string, value: string) {
     await page.locator(selector).evaluate((input, nextValue) => {
         const flatpickr = (input as HTMLInputElement & {

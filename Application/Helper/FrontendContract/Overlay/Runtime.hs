@@ -33,6 +33,7 @@ import IHP.Prelude
 data OverlayDom = OverlayDom
     { overlayDialogMountId               :: !Text
     , overlayToastMountId                :: !Text
+    , overlayPickerMountId               :: !Text
     , overlayDialogDismissedEventName    :: !Text
     , overlayDialogMountAttribute        :: !Text
     , overlayDialogConfirmationAttribute :: !Text
@@ -58,6 +59,7 @@ canonicalOverlayDom :: OverlayDom
 canonicalOverlayDom = OverlayDom
     { overlayDialogMountId = domIdValue @Contract.DialogOverlayMount
     , overlayToastMountId = domIdValue @Contract.ToastOverlayMount
+    , overlayPickerMountId = domIdValue @Contract.PickerOverlayMount
     , overlayDialogDismissedEventName = eventNameValue @Contract.DialogDismissed
     , overlayDialogMountAttribute = domAttrValue @Contract.DialogMount
     , overlayDialogConfirmationAttribute = domAttrValue @Contract.DialogConfirmation

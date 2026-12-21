@@ -1,5 +1,6 @@
 import { type DomRoot } from "./shared/dom";
 import { detailRoot, onAppPageReady } from "./shared/lifecycle";
+import { pageOverlayPickerLane } from "./shared/page-overlay";
 
 // Keep the date/datetime picker enhancement app-local so it survives after helpers.js is removed.
 type FlatpickrConfig = {
@@ -36,7 +37,12 @@ function initInput(inputEl: HTMLInputElement): void {
         return;
     }
 
-    window.flatpickr(inputEl, datePickerConfigFor(inputEl.type));
+    // The calendar is an anchored popup: render it in the shared picker lane so
+    // page isolation keeps it interactive above dialogs and shelves.
+    const lane = pageOverlayPickerLane();
+    window.flatpickr(inputEl, lane === null
+        ? datePickerConfigFor(inputEl.type)
+        : { ...datePickerConfigFor(inputEl.type), appendTo: lane });
     inputEl.dataset[initializedKey] = "true";
 }
 

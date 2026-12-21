@@ -19,6 +19,7 @@ module Application.Helper.FrontendContract.Overlay
     , AutoHideMs
     , DialogOverlayMount
     , ToastOverlayMount
+    , PickerOverlayMount
     , DialogMount
     , DialogConfirmation
     , DialogBackdrop
@@ -38,7 +39,7 @@ module Application.Helper.FrontendContract.Overlay
 
 import Application.Helper.FrontendContract.DSL
 
--- | Shared workflow-dialog and toast lane vocabulary. Request actions remain
+-- | Shared workflow-dialog, anchored-picker, and toast lane vocabulary. Request actions remain
 -- owned by AppShell or a mounted Surface; this contract owns only the generic
 -- overlay adapter's browser boundary.
 data Overlay
@@ -61,6 +62,9 @@ data AutoHideMs
 
 data DialogOverlayMount
 data ToastOverlayMount
+-- | Host for anchored popups (calendars, menus) that vendors attach outside
+-- the triggering control. Page isolation never makes this lane inert.
+data PickerOverlayMount
 
 data DialogMount
 data DialogConfirmation
@@ -99,6 +103,7 @@ type OverlayContract =
              ])
          , DomId DialogOverlayMount
          , DomId ToastOverlayMount
+         , DomId PickerOverlayMount
          , Event DialogDismissed '[]
          , DomAttr DialogMount
          , DomAttr DialogConfirmation

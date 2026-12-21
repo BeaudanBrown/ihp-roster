@@ -65,6 +65,10 @@ Shared session state belongs only to `session.ts`; live recovery belongs only to
 `runtime.ts`. Import modules directly—never add an index, compatibility facade,
 or cross-domain helper collection.
 
+Picker helpers such as `setFlatpickrDate` set values programmatically and cannot
+prove a popup is clickable. When a change can affect overlay layering, select
+at least one value through real clicks on the opened popup.
+
 Wait for the destination shell as well as the URL. Assert concrete outcomes,
 not sleeps: never use `page.waitForTimeout` to settle normal flows. Prefer stable
 IDs/data attributes and behavior over Bootstrap classes, broad body text, or

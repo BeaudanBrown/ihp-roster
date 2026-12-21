@@ -433,6 +433,7 @@ tests = describe "Frontend contract generator foundation" do
     it "resolves canonical Haskell value accessors from registered FrontendContract IR" do
         lookupDomIdValue @Overlay.DialogOverlayMount `shouldBe` Right canonicalOverlayDom.overlayDialogMountId
         lookupDomIdValue @Overlay.ToastOverlayMount `shouldBe` Right canonicalOverlayDom.overlayToastMountId
+        lookupDomIdValue @Overlay.PickerOverlayMount `shouldBe` Right canonicalOverlayDom.overlayPickerMountId
         lookupEventNameValue @Overlay.DialogDismissed `shouldBe` Right canonicalOverlayDom.overlayDialogDismissedEventName
         lookupDomAttrValue @Overlay.DialogMount `shouldBe` Right canonicalOverlayDom.overlayDialogMountAttribute
         lookupDomIdValue @TimePicker.TimePickerModal `shouldBe` Right canonicalTimePickerDom.timePickerModalId

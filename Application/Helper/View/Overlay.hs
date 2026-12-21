@@ -16,6 +16,7 @@ module Application.Helper.View.Overlay
     , defaultOverlayButtons
     , dialogOverlayCloseButton
     , dialogOverlayMountId
+    , pickerOverlayMountId
     , dialogOverlaySubmitButton
     , renderConfirmationDialog
     , renderDialogOverlay
@@ -40,6 +41,11 @@ import Web.Routes ()
 
 dialogOverlayMountId :: Text
 dialogOverlayMountId = canonicalOverlayDom.overlayDialogMountId
+
+-- | Anchored popups render here so page isolation can keep them usable above
+-- whichever overlay currently owns interaction.
+pickerOverlayMountId :: Text
+pickerOverlayMountId = canonicalOverlayDom.overlayPickerMountId
 
 data OverlayFormMode
     = HtmxOverlayForm

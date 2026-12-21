@@ -526,6 +526,8 @@ export const dialogOverlayMountDomId = "dialog-overlay-mount" as const;
 
 export const toastOverlayMountDomId = "toast-overlay-mount" as const;
 
+export const pickerOverlayMountDomId = "picker-overlay-mount" as const;
+
 export const dialogDismissedEvent = "bepis:dialog-dismissed" as const;
 
 export const dialogMountDomAttr = "data-bepis-dialog-mount" as const;
