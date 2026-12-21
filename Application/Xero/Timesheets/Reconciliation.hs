@@ -81,9 +81,12 @@ decisionForProviderStatus draftDecision timesheetId (Just status)
     | isKnownNonDraftStatus status = BlockXeroNonDraft timesheetId status
     | otherwise = BlockUnknownXeroStatus timesheetId (Just status)
 
+-- | Payroll AU v1 reports APPROVED, PROCESSED, REJECTED and REQUESTED. The
+-- v2 timesheet reads the application already uses report Draft, Approved and
+-- Completed; Completed is v2's name for a timesheet in a posted pay run.
 isKnownNonDraftStatus :: Text -> Bool
 isKnownNonDraftStatus status =
-    any (`statusEquals` status) ["APPROVED", "PROCESSED", "REJECTED", "REQUESTED"]
+    any (`statusEquals` status) ["APPROVED", "PROCESSED", "REJECTED", "REQUESTED", "COMPLETED"]
 
 statusEquals :: Text -> Text -> Bool
 statusEquals expected actual = Text.toCaseFold expected == Text.toCaseFold actual

@@ -53,6 +53,13 @@ tests =
             reconcileXeroTimesheet Nothing [remote "draft-id" (Just " DRAFT ")]
                 `shouldBe` BlockUnknownXeroStatus "draft-id" (Just " DRAFT ")
 
+        it "blocks Payroll AU v2 Approved and Completed timesheets as known non-drafts" do
+            forM_ ["Approved", "Completed", "COMPLETED", "completed"] \status ->
+                reconcileXeroTimesheet Nothing [remote "v2-id" (Just status)]
+                    `shouldBe` BlockXeroNonDraft "v2-id" status
+            reconcileXeroTimesheet Nothing [remote "same-id" (Just "Draft"), remote "same-id" (Just "Completed")]
+                `shouldBe` BlockXeroNonDraft "same-id" "Completed"
+
         it "preserves unknown provider status text exactly" do
             let providerStatus = "Awaiting Employer Review v2"
             reconcileXeroTimesheet Nothing [remote "unknown-id" (Just providerStatus)]
