@@ -4,7 +4,7 @@ import { dialogOverlayMountDomId, fragmentDomAttr, pageReadyEvent, regionAfterSw
 import { defaultE2ERosterGroupId } from './support/roster';
 import { gotoWhenReady } from './support/runtime';
 import { loginAs } from './support/session';
-import { openNewLeaveRequestDialog, openProfileLeaveSection, setFlatpickrDate } from './support/profile';
+import { openStaffLeaveRequestDialog, openProfileLeaveSection, setFlatpickrDate } from './support/profile';
 import { chooseBlankTimesheet, openTimesheetSettings, resetTimesheetDisplayPreferences } from './support/timesheets';
 import { querySql, runSql } from './support/database';
 
@@ -111,7 +111,7 @@ test.describe('HTMX submit regressions', () => {
         await login(page);
         await gotoWhenReady(page, '/LeaveRequests', '#leave-requests-shell');
 
-        await openNewLeaveRequestDialog(page);
+        await openStaffLeaveRequestDialog(page);
 
         for (const selector of ['#startDate', '#endDate']) {
             await expect.poll(async () => {
@@ -208,14 +208,17 @@ test.describe('HTMX submit regressions', () => {
         await login(page);
         await gotoWhenReady(page, '/LeaveRequests', '#leave-requests-shell');
 
-        await openNewLeaveRequestDialog(page);
-        await setFlatpickrDate(page, '#startDate', '2026-03-21');
-        await setFlatpickrDate(page, '#endDate', '2026-03-22');
+        await openStaffLeaveRequestDialog(page);
+        // Far-future dates keep the approved period out of the archive.
+        await setFlatpickrDate(page, '#startDate', '2099-03-21');
+        await setFlatpickrDate(page, '#endDate', '2099-03-22');
         await page.fill('#notes', note);
+        await page.getByLabel('Staff member').selectOption({ index: 1 });
         await page.getByRole('button', { name: 'Save' }).click();
 
         await expect(page.locator(`#${dialogOverlayMountDomId}`)).toBeEmpty();
-        await expect(page.locator('#leave-requests-content')).toContainText(note);
+        await page.getByRole('tab', { name: /Approved/ }).click();
+        await expect(page.locator('#leave-requests-content')).toContainText(note, { timeout: E2E_TIMEOUT.liveUpdate });
         await expect(page.locator('#leave-requests-content article').filter({ hasText: note })).toHaveCount(1);
     });
 

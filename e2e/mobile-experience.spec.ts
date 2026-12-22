@@ -5,7 +5,7 @@ import { expectContainerToManageHorizontalOverflow, expectDialogToFitViewport, e
 import { ensureRosterLayout, openRoster } from './support/roster';
 import { gotoWhenReady } from './support/runtime';
 import { loginAs } from './support/session';
-import { openNewLeaveRequestDialog } from './support/profile';
+import { openStaffLeaveRequestDialog } from './support/profile';
 import { loginAsPrivilegedUserWithSeededPasskeySession, webauthnBaseURL } from './support/passkeys';
 import { chooseBlankTimesheet, openTimesheetSettings, resetTimesheetDisplayPreferences } from './support/timesheets';
 
@@ -228,7 +228,7 @@ test.describe('Mobile experience smoke', () => {
         await expect(page.getByRole('tab', { name: 'Pending', exact: true })).toBeVisible();
         await expectNoHorizontalViewportOverflow(page);
 
-        await openNewLeaveRequestDialog(page);
+        await openStaffLeaveRequestDialog(page);
         await expectDialogToFitViewport(page, `#${dialogOverlayMountDomId} .modal-dialog, #${dialogOverlayMountDomId} [role="dialog"]`);
     });
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openStaffLeaveRequestDialog } from './support/profile';
 import { dialogDismissedEvent, dialogOverlayMountDomId, dialogPointerDismissBlurDomAttr, timePickerTriggerDomAttr } from '../frontend/ts/generated/contracts';
 import { E2E_TIMEOUT } from './timeouts';
 import { gotoWhenReady } from './support/runtime';
@@ -169,15 +170,10 @@ test.describe('No automatic focus', () => {
     });
 
     test('leave dialog does not focus controls when opened', async ({ page }) => {
-        await loginAs(page, 'e2e-worker@example.com', 'test-password-123');
-        await gotoWhenReady(page, '/EditProfile', '#profile-content-fragment');
+        await loginAs(page, 'e2e-test@example.com', 'test-password-123');
+        await gotoWhenReady(page, '/LeaveRequests', '#leave-requests-shell');
 
-        await page.evaluate((dialogTarget) => {
-            const htmx = (window as Window & { htmx?: { ajax: (method: string, url: string, options: { target: string; swap: string }) => unknown } }).htmx;
-            if (!htmx) throw new Error('Expected htmx runtime');
-            htmx.ajax('GET', '/NewLeaveRequest', { target: dialogTarget, swap: 'innerHTML' });
-        }, `#${dialogOverlayMountDomId}`);
-        await expect(page.locator('#leave-request-form')).toBeVisible();
+        await openStaffLeaveRequestDialog(page);
         await expectNoFocusedControl(page, `#${dialogOverlayMountDomId}`);
     });
 
