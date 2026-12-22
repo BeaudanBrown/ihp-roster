@@ -12,7 +12,6 @@ import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceActio
 import Application.Helper.FrontendContract.Surface.Values (surfaceFieldNameFrom)
 import Application.Helper.View.Overlay
 import Application.VenueTime.Model (storedInstantLocalTime)
-import qualified Data.Text as Text
 import Web.RosterWeeks.DayNotes (DayNoteView (..), dayNoteMaxLength)
 import Web.RosterWeeks.Dom (rosterDayNoteBodyInputId,
                             rosterDayNoteDeleteFormId,

@@ -48,7 +48,6 @@ module Web.RosterWeeks.Dom
 
 import qualified Application.Helper.FrontendContract.Surface.Roster as Surface
 import Application.Helper.FrontendContract.Surface.Values
-import Data.Time.Calendar (Day)
 import Generated.Types
 import IHP.ModelSupport (unpackId)
 import IHP.Prelude
