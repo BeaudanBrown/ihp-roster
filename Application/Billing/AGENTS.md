@@ -61,9 +61,6 @@ Read this before editing `Application/Billing/` or billing controllers.
   correlation before updating mirrors; never call a provider create/update
   endpoint or alter venue writability. Manual, return, and sweep entry points
   must enqueue the shared `billing_reconciliation` job behavior.
-- When changing visible billing status, Checkout/Portal flows, pending/webhook
-  language, dormant manual read-only behavior, or owner/support access behavior,
-  update the `billing` topic in `Application.Helper.View.PageHelp`.
 
 ## Configuration
 

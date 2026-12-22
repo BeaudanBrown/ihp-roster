@@ -20,7 +20,6 @@ unavailability views.
   placement and optional history selection.
 - Use unavailability language in user-facing copy unless working directly on
   backend schema names.
-- When changing visible request creation, date semantics, status lifecycle, manager review, or roster-invalidation behavior, update the `leave` topic in `Application.Helper.View.PageHelp`.
 - Manager creation for staff has its own route (`CreateStaffLeaveRequestAction`)
   and typed action; `CreateLeaveRequestAction` is self-service only. Keep
   `submitRequestedStaffLeave`'s order: manager role, writable venue, target

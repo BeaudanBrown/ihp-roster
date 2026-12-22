@@ -757,14 +757,6 @@ tests = aroundAll withDatabaseTestContext do
                     lookup HTTP.hLocation (Wai.responseHeaders workerRosterGroupResponse)
                         `shouldBe` Just "http://localhost/RosterWeeks?rosterGroupId=11111111-1111-1111-1111-111111111111"
 
-                    workerHelpResponse <- callActionWithParams
-                        SwitchSupportImpersonationAction
-                        [ ("userId", cs (inputValue worker.id))
-                        , ("next", "/ShowPageHelp?topic=roster")
-                        ]
-                    lookup HTTP.hLocation (Wai.responseHeaders workerHelpResponse)
-                        `shouldBe` Just "http://localhost/ShowPageHelp?topic=roster"
-
                     workerNewLeaveResponse <- callActionWithParams
                         SwitchSupportImpersonationAction
                         [ ("userId", cs (inputValue worker.id))
@@ -780,14 +772,6 @@ tests = aroundAll withDatabaseTestContext do
                         ]
                     lookup HTTP.hLocation (Wai.responseHeaders workerFeedbackResponse)
                         `shouldBe` Just "http://localhost/NewFeedback"
-
-                    unknownHelpResponse <- callActionWithParams
-                        SwitchSupportImpersonationAction
-                        [ ("userId", cs (inputValue worker.id))
-                        , ("next", "/ShowPageHelp?topic=unknown")
-                        ]
-                    lookup HTTP.hLocation (Wai.responseHeaders unknownHelpResponse)
-                        `shouldBe` Just "http://localhost/RosterWeeks"
 
                     exitResponse <- callActionWithParams
                         ExitSupportImpersonationAction

@@ -20,7 +20,6 @@ instance View IndexView where
         { appPageTitle = "Feedback"
         , appPageDescription = Nothing
         , appPageActions = renderAddFeedback
-        , appPageHelpTopic = Just (PageHelpTopicId "feedback")
         , appPageWidthClass = ""
         , appPageBody = renderAppPanel $ defaultAppPanelConfig [hsx|
             <p>Share your thoughts about what features should be added to Bepis next!</p>

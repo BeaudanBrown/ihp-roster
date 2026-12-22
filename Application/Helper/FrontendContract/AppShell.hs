@@ -9,7 +9,6 @@ module Application.Helper.FrontendContract.AppShell
     , PartialNavigate
     , PartialNavigationHtmxAttrs
     , OpenFeedbackDialog
-    , OpenPageHelpDialog
     , OpenPayrollWorkbookConfigurationDialog
     , ConfirmTimesheetExportDownload
     , ConfirmTimesheetExportSelection
@@ -179,7 +178,6 @@ data PartialNavigate
 data PartialNavigationHtmxAttrs
 
 data OpenFeedbackDialog
-data OpenPageHelpDialog
 data OpenPayrollWorkbookConfigurationDialog
 data ConfirmTimesheetExportDownload
 data ConfirmTimesheetExportSelection
@@ -349,9 +347,6 @@ type AppShellContract =
              , AppShellHtmxSwap "innerHTML"
              , AppShellHtmxPushUrl 'AppShellPushUrlFalse
              ]
-         , AppShellAction OpenPageHelpDialog
-            '[]
-            DialogLauncherOptions
          , AppShellAction OpenRecipientGroupDialog '[] DialogLauncherOptions
          , AppShellAction OpenRecipientGroupDeleteDialog '[] DialogLauncherOptions
          , AppShellAction SaveRecipientGroup

@@ -6,7 +6,6 @@ module Application.Helper.View
     , module Application.Helper.View.Leave
     , module Application.Helper.View.Oob
     , module Application.Helper.View.Overlay
-    , module Application.Helper.View.PageHelp
     , module Application.Helper.View.Passkey
     , module Application.Helper.View.SidePanel
     , module Application.Helper.View.Staff
@@ -28,7 +27,6 @@ import Application.Helper.View.Format
 import Application.Helper.View.Leave
 import Application.Helper.View.Oob
 import Application.Helper.View.Overlay
-import Application.Helper.View.PageHelp
 import Application.Helper.View.Passkey
 import Application.Helper.View.SidePanel
 import Application.Helper.View.Staff
