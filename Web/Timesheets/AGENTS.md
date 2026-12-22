@@ -28,7 +28,6 @@ Read this before editing timesheet controllers, views, or helpers.
   accessible selection link; do not add a separate action button, approval controls, a status badge,
   or parallel card HTML, typography, shape bars, or interaction behavior.
 - Use IHP form helpers plus explicit server-side checks for required fields.
-- When changing visible timesheet entry, week navigation, approval, provenance, or role-specific review behavior, update the `timesheets` topic in `Application.Helper.View.PageHelp`.
 
 ## Gotchas
 
