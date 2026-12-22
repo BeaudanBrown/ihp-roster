@@ -1,9 +1,50 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-nix eval --impure --json --file Config/nix/tests/billing-stripe-module.nix >/dev/null
-nix eval --impure --json --file Config/nix/tests/wage-cutover-module.nix >/dev/null
-nix eval --impure --json --file Config/nix/tests/fwc-mapd-refresh-module.nix >/dev/null
-nix eval --impure --json --file Config/nix/tests/public-holiday-import-module.nix >/dev/null
-nix eval --impure --json --file Config/nix/tests/live-invalidation-outbox-pruning-module.nix >/dev/null
-bash "${BEPIS_SCRIPTS_ROOT:?}/verification/observability-production-check"
+# Independent read-only evaluations. Run them together, report every failure,
+# and keep each one's output whole.
+logs="$(mktemp -d)"
+names=()
+pids=()
+cleanup() {
+    if ((${#pids[@]})); then
+        kill "${pids[@]}" 2>/dev/null || true
+        wait "${pids[@]}" 2>/dev/null || true
+    fi
+    rm -rf "$logs"
+}
+trap cleanup EXIT
+
+start() {
+    local name="$1"
+    shift
+    "$@" >"$logs/$name.out" 2>"$logs/$name.err" &
+    names+=("$name")
+    pids+=("$!")
+}
+
+for module in \
+    billing-stripe-module \
+    wage-cutover-module \
+    fwc-mapd-refresh-module \
+    public-holiday-import-module \
+    live-invalidation-outbox-pruning-module
+do
+    start "$module" nix eval --impure --json --file "Config/nix/tests/$module.nix"
+done
+start observability-production-check bash "${BEPIS_SCRIPTS_ROOT:?}/verification/observability-production-check"
+
+failed=0
+for index in "${!pids[@]}"; do
+    if wait "${pids[$index]}"; then
+        continue
+    fi
+    failed=1
+    echo "deployment-module-check: ${names[$index]} failed" >&2
+    cat "$logs/${names[$index]}.err" >&2
+done
+pids=()
+if ((failed)); then
+    exit 1
+fi
+echo "deployment-module-check: ok (${#names[@]} evaluations)"

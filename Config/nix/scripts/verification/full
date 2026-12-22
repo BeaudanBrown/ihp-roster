@@ -1,6 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Nix builds these packages on a remote builder while this machine compiles, so
+# start both first. Their gates below wait for the result and still run in full;
+# finish_package_build fails the run if the build failed.
+package_logs="$(mktemp -d)"
+declare -A package_builds=()
+stop_package_builds() {
+    if ((${#package_builds[@]})); then
+        kill "${package_builds[@]}" 2>/dev/null || true
+        wait "${package_builds[@]}" 2>/dev/null || true
+    fi
+    rm -rf "$package_logs"
+}
+trap stop_package_builds EXIT
+
+start_package_build() {
+    nix build --no-link ".#$1" --accept-flake-config >"$package_logs/$1" 2>&1 &
+    package_builds["$1"]="$!"
+}
+
+finish_package_build() {
+    local pid="${package_builds[$1]}"
+    unset "package_builds[$1]"
+    if ! wait "$pid"; then
+        echo "verify-full: background build of $1 failed" >&2
+        cat "$package_logs/$1" >&2
+        return 1
+    fi
+}
+
+echo "verify-full: start background package builds"
+start_package_build frontend-contract-tools
+start_package_build optimized-prod-server
+
+# Cheap checks come first so their failures do not wait for a compile.
 echo "verify-full: working-tree devenv script freshness"
 devenv-script-freshness-check
 
@@ -25,14 +59,30 @@ bash ./bin/wage-authority-check
 echo "verify-full: date-native Roster runtime authority"
 bash ./bin/date-native-roster-authority-check
 
-echo "verify-full: date-native Roster read-only readiness integration"
-date-native-roster-readiness-test
-
 echo "verify-full: documentation links, anchors, archive inventory, and scoped retired terms"
 documentation-repository-check
 
 echo "verify-full: GHCi configuration bootstrap"
 ghci-config-test
+
+echo "verify-full: CSS ownership and stale-selector checks"
+bash ./bin/style-audit
+
+echo "verify-full: controller, layout, enum, and workflow wiring"
+repository-wiring-check
+
+echo "verify-full: focused frontend request dependencies"
+frontend-request-closure-check
+
+echo "verify-full: email transport and fixture reset coverage"
+email-transport-check
+node scripts/verification/fixture-reset-manifest.mjs
+
+echo "verify-full: billing contracts"
+billing-contract-check
+
+echo "verify-full: date-native Roster read-only readiness integration"
+date-native-roster-readiness-test
 
 echo "verify-full: typecheck"
 typecheck
@@ -55,6 +105,7 @@ export FRONTEND_CONTRACT_USE_PACKAGE=1
 echo "verify-full: isolated frontend-contract tooling package"
 # Retain the resolved tooling root for the later single production-closure
 # traversal, which proves tooling isolation without a second package build.
+finish_package_build frontend-contract-tools
 source "$(command -v frontend-contract-package-check)"
 
 echo "verify-full: curated FrontendContract warnings"
@@ -64,24 +115,9 @@ echo "verify-full: generated frontend, TypeScript, and browser unit checks"
 frontend-runtime-check
 frontend-surface-compile-fail-check
 
-echo "verify-full: CSS ownership and stale-selector checks"
-bash ./bin/style-audit
-
-echo "verify-full: controller, layout, enum, and workflow wiring"
-repository-wiring-check
-
-echo "verify-full: focused frontend request dependencies"
-frontend-request-closure-check
-
-echo "verify-full: email transport and fixture reset coverage"
-email-transport-check
-node scripts/verification/fixture-reset-manifest.mjs
-
 echo "verify-full: optimized production package, artifacts, and isolation"
+finish_package_build optimized-prod-server
 production-package-smoke
-
-echo "verify-full: billing contracts"
-billing-contract-check
 
 echo "verify-full: deployment modules"
 deployment-module-check
