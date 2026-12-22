@@ -21,13 +21,13 @@ start_package_build() {
 }
 
 finish_package_build() {
-    local pid="${package_builds[$1]}"
-    unset "package_builds[$1]"
-    if ! wait "$pid"; then
+    # Keep the build registered while waiting so cancellation still stops it.
+    if ! wait "${package_builds[$1]}"; then
         echo "verify-full: background build of $1 failed" >&2
         cat "$package_logs/$1" >&2
         return 1
     fi
+    unset "package_builds[$1]"
 }
 
 echo "verify-full: start background package builds"
