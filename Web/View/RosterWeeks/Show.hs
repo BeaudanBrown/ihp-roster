@@ -36,7 +36,6 @@ renderNoRosterGroupShell NoRosterGroupView { .. } =
             { appPageTitle = "Roster"
             , appPageDescription = Nothing
             , appPageActions = mempty
-            , appPageHelpTopic = Just (PageHelpTopicId "roster")
             , appPageWidthClass = ""
             , appPageBody =
                 renderPasskeySetupPrompt noRosterGroupPasskeyStrongAuthenticationRequired noRosterGroupPasskeySetupPrompt
@@ -57,7 +56,6 @@ renderRosterWeekShell ShowView { rosterPageGridModel, .. } =
             { appPageTitle = "Roster"
             , appPageDescription = Nothing
             , appPageActions = mempty
-            , appPageHelpTopic = Just (PageHelpTopicId "roster")
             , appPageWidthClass = ""
             , appPageBody =
                 mconcat

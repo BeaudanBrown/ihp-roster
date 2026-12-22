@@ -63,7 +63,6 @@ instance View BillingView where
             { appPageTitle = billingPageTitle viewModel.billingViewer
             , appPageDescription = billingPageDescription viewModel
             , appPageActions = mempty
-            , appPageHelpTopic = Just (PageHelpTopicId "billing")
             , appPageWidthClass = ""
             , appPageBody = [hsx|
                 <div id="billing-live-surface" class="app-page-stack">
@@ -101,7 +100,6 @@ renderBillingResultPage title message =
         { appPageTitle = title
         , appPageDescription = Nothing
         , appPageActions = [hsx|<a class="btn btn-outline-secondary" href={BillingAction}>Back to Billing</a>|]
-        , appPageHelpTopic = Just (PageHelpTopicId "billing")
         , appPageWidthClass = "app-form-width"
         , appPageBody =
             simpleAppPanel title Nothing [hsx|
