@@ -353,7 +353,7 @@ withPrivilegedStrongAuthentication enabled =
         (Just (if enabled then "true" else "false"))
 
 resetDatabase :: (?modelContext :: ModelContext) => IO ()
-resetDatabase = ResetMetrics.measureReset FixtureReset.resetDatabase
+resetDatabase = ResetMetrics.measureReset FixtureReset.resetPopulatedTables
 
 withCleanDb :: (?modelContext :: ModelContext) => IO a -> IO a
 withCleanDb action = do

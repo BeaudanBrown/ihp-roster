@@ -146,15 +146,26 @@ The duration-based grouping experiment did not establish a browser speedup:
 seventh comparison pair required a retry. Later diagnostic runs did not
 establish acceptance. See [#605's comparison and fallback](https://github.com/BeaudanBrown/ihp-roster/issues/605#issuecomment-5843300208).
 
-Hspec retains whole-suite grouping and source order. Advisory runtime weights
+Hspec uses up to 10 shards, limited by CPU count (`TEST_DB_SHARDS_MAX`). It
+retains whole-suite grouping and source order. Advisory runtime weights
 use inclusive native example-callback observations, not reset-only sums; suite
 context startup/teardown remains separate. Runtime and memory acceptance uses
 complete real executions, never the scheduler's predicted load.
 
 ## Reset Isolation Eligibility
 
-Keep the closed `Application.Fixture.Reset` manifest and its
-`TRUNCATE ... RESTART IDENTITY CASCADE` contract. Suite metadata saying committed
+Keep the closed `Application.Fixture.Reset` manifest. It has two resets:
+
+- `resetDatabase` keeps the `TRUNCATE ... RESTART IDENTITY CASCADE` contract for
+  development seeding.
+- `resetPopulatedTables` is the per-example Hspec reset. It takes the same
+  exclusive locks, then deletes only from manifest tables that hold rows, with
+  triggers and foreign keys off for that transaction. It needs a superuser and
+  must stay confined to disposable Hspec databases.
+
+Both leave every manifest table empty. No manifest table owns a sequence, so
+`RESTART IDENTITY` has nothing to restart; if one is added, the Hspec reset must
+restart it too. Suite metadata saying committed
 visibility is unnecessary does not prove rollback eligibility. `withCleanDb`
 accepts an already-bound `IO` action: wrapping that value in a transaction can
 leave writes on its original pool. The normal venue fixture starts its own

@@ -1,6 +1,7 @@
 module Application.Fixture.Reset
     ( applicationTableNames
     , resetDatabase
+    , resetPopulatedTables
     ) where
 
 import qualified Data.Text as Text
@@ -130,3 +131,30 @@ resetDatabase =
         "TRUNCATE TABLE "
             <> Text.intercalate ", " applicationTableNames
             <> " RESTART IDENTITY CASCADE"
+
+-- | Per-example reset for disposable Hspec databases. It leaves the same empty
+-- manifest as 'resetDatabase', but most examples touch few tables and TRUNCATE
+-- pays for all of them.
+--
+-- The up-front lock matches TRUNCATE: a transaction leaked by an earlier example
+-- must finish before rows are inspected, or its later commit would survive.
+-- Replica mode is transaction-local. It skips delete guards and foreign keys,
+-- which is only sound because every populated manifest table is emptied; it also
+-- requires a superuser, so it must never become a development or deployed path.
+resetPopulatedTables :: (?modelContext :: ModelContext) => IO ()
+resetPopulatedTables =
+    unsafeSqlExecDiscardResult
+        (PGTypes.Query (TextEncoding.encodeUtf8 resetStatement))
+        ()
+  where
+    resetStatement =
+        "DO $$ DECLARE table_name text; populated boolean; BEGIN LOCK TABLE "
+            <> Text.intercalate ", " applicationTableNames
+            <> " IN ACCESS EXCLUSIVE MODE; "
+            <> "PERFORM set_config('session_replication_role', 'replica', true); "
+            <> "FOREACH table_name IN ARRAY ARRAY['"
+            <> Text.intercalate "', '" applicationTableNames
+            <> "'] LOOP "
+            <> "EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I)', table_name) INTO populated; "
+            <> "IF populated THEN EXECUTE format('DELETE FROM %I', table_name); END IF; "
+            <> "END LOOP; END $$"

@@ -16,7 +16,7 @@ bin/tooling-run runtime process observe PID OWNER LABEL WORKSPACE
 bin/tooling-run epic orient --json
 bin/tooling-run epic manage preflight --epic 564 --json
 bin/tooling-run artifacts snapshot --root "$PWD" --inventory-command COMMAND
-bin/tooling-run runners hspec-plan --lane pure --feedback routine --shards 1 --max-shards 6 --database app_test --run-id check
+bin/tooling-run runners hspec-plan --lane pure --feedback routine --shards 1 --max-shards 10 --database app_test --run-id check
 bash ./bin/in-env bash -c 'PATH="$BEPIS_TOOLING_BUILD_PATH" cabal test --project-file=tooling.project --builddir=tooling/dist-newstyle all'
 bash ./bin/in-env tooling-foundation-test
 ```
