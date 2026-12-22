@@ -46,7 +46,6 @@ instance AutoRoute FeedbackController where
         "ArchiveFeedbackAction" -> [POST]
         "RestoreFeedbackAction" -> [POST]
         _ -> [GET, HEAD]
-instance AutoRoute HelpController
 instance AutoRoute SupportController
 instance AutoRoute StaffController
 instance AutoRoute RosterTemplatesController

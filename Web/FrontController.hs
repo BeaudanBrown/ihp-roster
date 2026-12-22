@@ -20,7 +20,6 @@ import Web.Controller.E2ETest () -- Mounted controller instance.
 import Web.Controller.Exports () -- Mounted controller instance.
 import Web.Controller.RecipientGroups () -- Mounted controller instance.
 import Web.Controller.Feedback () -- Mounted controller instance.
-import Web.Controller.Help () -- Mounted controller instance.
 import Web.Controller.LeaveRequests () -- Mounted controller instance.
 import Web.Controller.LiveUpdates () -- Mounted controller instance.
 import Web.Controller.Passkeys () -- Mounted controller instance.
@@ -59,7 +58,6 @@ instance FrontController WebApplication where
         , parseRoute @E2ETestController
         , parseRoute @AdminController
         , parseRoute @FeedbackController
-        , parseRoute @HelpController
         , parseRoute @SupportController
         , parseRoute @StaffController
         , parseRoute @RosterTemplatesController

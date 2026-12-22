@@ -273,10 +273,6 @@ data FeedbackController
     | RestoreFeedbackAction { feedbackItemId :: !(Id UserFeedbackItem) }
     deriving (Eq, Show, Data)
 
-data HelpController
-    = ShowPageHelpAction { topic :: !Text }
-    deriving (Eq, Show, Data)
-
 data SupportController
     = SupportAction
     | ShowFwcMapdAwardRatesSectionAction

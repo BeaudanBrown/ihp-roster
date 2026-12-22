@@ -16,7 +16,6 @@ import Application.Helper.VenueInvitation (accountInvitationConflictMessage,
                                            activeVenueInvitationsForEmail,
                                            registeredInvitationAccountExists)
 import Application.Helper.VenueOnboardingInvitation (venueOnboardingInvitationLifetime)
-import Application.Helper.View (PageHelpTopicId (..), lookupPageHelpTopic)
 import Application.InvitationDelivery.Enqueue (enqueueVenueOnboardingInvitationEmail)
 import Application.LeaveAccrual.Backlog (BacklogReport (..), renderBacklogCsv)
 import Application.LeaveAccrual.BacklogRun (backlogRunErrorMessage,
@@ -572,9 +571,6 @@ supportReturnAuthority candidate
     | returnPathIs "/EditProfile" && queryAllows ["section"] = Just SupportReturnProfile
     | returnPathIs "/Feedback" && queryAllows [] = Just SupportReturnProfile
     | returnPathIs "/NewFeedback" && queryAllows [] = Just SupportReturnProfile
-    | returnPathIs "/ShowPageHelp"
-        && queryAllows ["topic"]
-        && maybe False (isJust . lookupPageHelpTopic . PageHelpTopicId) (returnQueryValue candidate "topic") = Just SupportReturnProfile
     | returnPathIs "/Timesheets" && queryAllows [] = Just SupportReturnStaff
     | returnPathIs "/ShowTimesheetWindow"
         && queryAllows ["anchorDate", "staffFilterId", "rosterGroupFilterId"]

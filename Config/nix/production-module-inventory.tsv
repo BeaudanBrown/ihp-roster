@@ -329,7 +329,6 @@ Application/Helper/View/HoverPreview.hs	production	runtime	Main	Reachable from M
 Application/Helper/View/Leave.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Oob.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Overlay.hs	production	runtime	Main	Reachable from Main
-Application/Helper/View/PageHelp.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Passkey.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/SidePanel.hs	production	runtime	Main	Reachable from Main
 Application/Helper/View/Staff.hs	production	runtime	Main	Reachable from Main
@@ -518,7 +517,6 @@ Web/Controller/Billing.hs	production	runtime	Main	Reachable from Main
 Web/Controller/E2ETest.hs	production	runtime	Main	Reachable from Main
 Web/Controller/Exports.hs	production	runtime	Main	Reachable from Main
 Web/Controller/Feedback.hs	production	runtime	Main	Reachable from Main
-Web/Controller/Help.hs	production	runtime	Main	Reachable from Main
 Web/Controller/LeaveRequests.hs	production	runtime	Main	Reachable from Main
 Web/Controller/LiveUpdates.hs	production	runtime	Main	Reachable from Main
 Web/Controller/Passkeys.hs	production	runtime	Main	Reachable from Main
@@ -647,7 +645,6 @@ Web/View/Feedback/Edit.hs	production	runtime	Main	Reachable from Main
 Web/View/Feedback/Index.hs	production	runtime	Main	Reachable from Main
 Web/View/Feedback/Management.hs	production	runtime	Main	Reachable from Main
 Web/View/Feedback/New.hs	production	runtime	Main	Reachable from Main
-Web/View/Help/Show.hs	production	runtime	Main	Reachable from Main
 Web/View/Layout.hs	production	runtime	Main	Reachable from Main
 Web/View/LeaveRequests/Index.hs	production	runtime	Main	Reachable from Main
 Web/View/LeaveRequests/New.hs	production	runtime	Main	Reachable from Main
