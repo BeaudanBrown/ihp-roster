@@ -32,7 +32,6 @@ import Web.LeaveRequests.Mutations (LeaveReviewDecision (..),
                                     LeavePolicyConflicts (..), LeaveReviewResult (..),
                                     createApprovedLeaveRequest,
                                     reviewLeaveRequest, submitLeaveRequest)
-import Web.LeaveRequests.SelfService (selfServiceLeaveFormFragmentId)
 
 -- Response context is not authority: controllers invoke the existing access
 -- policies before target lookup and parsing. Profile and Roster share one case.

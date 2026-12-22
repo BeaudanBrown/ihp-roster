@@ -159,7 +159,7 @@
 }
 
 /* Manager launcher for adding unavailable time, left of the section tabs. */
-.app-side-panel-header-tabs > .leave-add-time-button {
+.leave-add-time-button[type="button"] {
     flex: 0 0 auto;
     border-radius: 999px;
     border: 1px solid var(--app-success-action-border);
@@ -167,8 +167,8 @@
     color: var(--app-success-action-text);
 }
 
-.app-side-panel-header-tabs > .leave-add-time-button:hover,
-.app-side-panel-header-tabs > .leave-add-time-button:focus-visible {
+.leave-add-time-button[type="button"]:hover,
+.leave-add-time-button[type="button"]:focus-visible {
     background: linear-gradient(180deg, var(--app-success-action-hover-start), var(--app-success-action-hover-end));
     color: var(--app-success-action-text);
 }
