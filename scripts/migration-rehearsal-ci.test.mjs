@@ -40,7 +40,7 @@ function fixture(t) {
 }
 
 test("protected branches and tested candidate are selected structurally", () => {
-  for (const event of ["push", "pull_request"]) assert.deepEqual(workflow.on[event].branches, ["roster", "staging", "master"]);
+  for (const event of ["push", "pull_request"]) assert.deepEqual(workflow.on[event].branches, ["develop", "staging", "prod", "roster", "master"]);
   assert.equal(workflow.on.workflow_dispatch.inputs.migration_predecessor.required, "true");
   assert.equal(steps.find((step) => step.uses === "actions/checkout@v4").with.ref, "${{ github.sha }}");
 });

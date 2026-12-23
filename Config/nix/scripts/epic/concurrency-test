@@ -161,7 +161,7 @@ run_primary() {
 ports_available() {
     local offset="$1"
     local slot base port
-    for slot in 2 4; do
+    for slot in 1 3; do
         for base in 8000 1025 8025; do
             port=$((base + offset + slot))
             if [ "$base" -eq 8000 ]; then port=$((base + offset + 3 * slot)); fi
@@ -184,10 +184,10 @@ first_provision="$(run_primary env BEPIS_WORKSPACE_PORT_OFFSET="$port_offset" "$
 second_provision="$(run_primary env BEPIS_WORKSPACE_PORT_OFFSET="$port_offset" "$provision_command" --epic 902 --base "$target_branch" --name concurrency-two --json)"
 [ "$(jq -r '.path' <<<"$first_provision")" = "$epic_one" ] || fail "first stable worktree path mismatch"
 [ "$(jq -r '.path' <<<"$second_provision")" = "$epic_two" ] || fail "second stable worktree path mismatch"
-[ "$(jq -r '.slot' <<<"$first_provision")" = 2 ] || fail "first worktree slot mismatch"
-[ "$(jq -r '.slot' <<<"$second_provision")" = 4 ] || fail "second worktree slot mismatch"
+[ "$(jq -r '.slot' <<<"$first_provision")" = 1 ] || fail "first worktree slot mismatch"
+[ "$(jq -r '.slot' <<<"$second_provision")" = 3 ] || fail "second worktree slot mismatch"
 reprovision="$(run_primary env BEPIS_WORKSPACE_PORT_OFFSET="$port_offset" "$provision_command" --epic 901 --base "$target_branch" --name concurrency-one --json)"
-[ "$(jq -r '.path, .slot' <<<"$reprovision")" = "$(printf '%s\n2' "$epic_one")" ] \
+[ "$(jq -r '.path, .slot' <<<"$reprovision")" = "$(printf '%s\n1' "$epic_one")" ] \
     || fail "idempotent reprovisioning changed identity"
 [ "$(run_primary "$registry_command" inspect --all --json | jq 'length')" = 2 ] \
     || fail "idempotent reprovisioning duplicated registry state"
@@ -243,7 +243,7 @@ symlink_output="$(run_for "$epic_one" "$dev_ensure_postgres_command" 2>&1)"
 symlink_status=$?
 set -e
 [ "$symlink_status" -eq 73 ] || fail "workspace PostgreSQL accepted symlinked data path"
-[[ "$symlink_output" == *"refusing symlink state root"* ]] || fail "workspace PostgreSQL did not diagnose symlinked data path"
+[[ "$symlink_output" == *"refusing symlinked state path component"* ]] || fail "workspace PostgreSQL did not diagnose symlinked data path"
 [ -z "$(find "$symlink_target" -mindepth 1 -print -quit)" ] || fail "workspace PostgreSQL mutated symlink target"
 rm "$one_dev_root"
 
