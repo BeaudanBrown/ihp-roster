@@ -118,7 +118,7 @@ defaultLegalDocumentBody businessName supportEmail = \case
     PrivacyDocument ->
         Text.unlines
             [ businessName <> " privacy policy"
-            , "Last updated: 8 May 2026"
+            , "Last updated: 24 December 2026"
             , ""
             , businessName <> " (ACN 697 629 208) collects and handles personal information to provide rostering, timesheet, leave, unavailability, export, onboarding, billing, security, and support services."
             , ""
@@ -127,6 +127,8 @@ defaultLegalDocumentBody businessName supportEmail = \case
             , "Payment method details are handled by Stripe-hosted billing pages. " <> businessName <> " does not collect or store card or bank account details in the app."
             , ""
             , businessName <> " may disclose information to the relevant customer business and its authorised users, service providers that help operate the platform, Stripe for hosted payment and subscription billing services, Xero when a customer enables Xero integrations, professional advisers, and where required or authorised by law."
+            , ""
+            , "If you choose to connect Google Calendar, " <> businessName <> " creates a separate \"Bepis shifts\" calendar in your Google account and sends Google your shift type, venue, roster group, shift times and a link to Bepis. Google may process this information outside Australia. We store an encrypted access credential and the identifiers of the calendar and events we create. We cannot see your other calendars or events, and we use this access only to keep your shifts up to date. Disconnecting in your Bepis profile deletes the calendar where Google allows it, and removes the credential from our live systems. Backup copies expire on our normal schedule."
             , ""
             , "The service may import public or licensed reference data such as Fair Work Commission Modern Awards Pay Database material and Victorian public holiday information. These reference-data imports are used to support service features and are not used as customer-data processors unless a future integration sends personal information to them."
             , ""

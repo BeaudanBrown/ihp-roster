@@ -25,6 +25,8 @@ instance View WelcomeView where
                     <div class="mt-4 d-flex flex-column gap-2">
                         <a href={InstallAppAction} {...pwaInstallLinkAttrs}>Install Bepis</a>
                         <a href={PublicBillingSupportAction} class="link-secondary">Billing and support information</a>
+                        <a href={LegalPrivacyAction} class="link-secondary">Privacy Policy</a>
+                        <a href={LegalTermsAction} class="link-secondary">Customer Terms</a>
                     </div>
                 </div>
             </div>

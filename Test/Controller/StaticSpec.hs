@@ -34,6 +34,8 @@ tests = aroundAll withDatabaseTestContext do
             response `responseBodyShouldNotContain` "/BeginPasskeyAuthentication"
             response `responseBodyShouldNotContain` "/FinishPasskeyAuthentication"
             response `responseBodyShouldContain` "Billing and support information"
+            response `responseBodyShouldContain` "href=\"/LegalPrivacy\""
+            response `responseBodyShouldContain` "href=\"/LegalTerms\""
             response `responseBodyShouldContain` "src=\"/static/app.js"
             response `responseBodyShouldNotContain` "src=\"/static/app-bootstrap.js"
 
@@ -95,6 +97,8 @@ tests = aroundAll withDatabaseTestContext do
             privacy `responseBodyShouldContain` "Bepis PTY LTD privacy policy"
             privacy `responseBodyShouldContain` "Payment method details are handled by Stripe-hosted billing pages"
             privacy `responseBodyShouldContain` "Xero when a customer enables Xero integrations"
+            privacy `responseBodyShouldContain` "If you choose to connect Google Calendar"
+            privacy `responseBodyShouldContain` "We cannot see your other calendars or events"
             privacy `responseBodyShouldContain` "destroy, de-identify, or put it beyond use"
 
             refunds <- callAction LegalRefundsDisputesAction

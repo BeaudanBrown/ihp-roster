@@ -28,6 +28,7 @@ for module in \
     wage-cutover-module \
     fwc-mapd-refresh-module \
     public-holiday-import-module \
+    google-calendar-module \
     live-invalidation-outbox-pruning-module
 do
     start "$module" nix eval --impure --json --file "Config/nix/tests/$module.nix"

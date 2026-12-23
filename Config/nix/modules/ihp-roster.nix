@@ -344,6 +344,7 @@ let
   runtimeEnvironmentFiles = optional (cfg.environmentFile != null) cfg.environmentFile;
   xeroEnvironmentFiles = runtimeEnvironmentFiles ++ optional (cfg.xero.environmentFile != null) cfg.xero.environmentFile;
   appWorkerEnvironmentFiles = xeroEnvironmentFiles;
+  googleCalendarEnvironmentFiles = optional (cfg.googleCalendar.environmentFile != null) cfg.googleCalendar.environmentFile;
   stripeCredentialConfig = optionalAttrs stripeCfg.enable {
     LoadCredential = [
       "stripe-secret-key:${toString stripeCfg.secretKeyFile}"
@@ -1017,6 +1018,17 @@ in
       };
     };
 
+    googleCalendar.environmentFile = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      description = ''
+        Optional dotenv-style Google Calendar environment file layered onto the
+        app and worker. Expected keys are GOOGLE_CALENDAR_CLIENT_ID,
+        GOOGLE_CALENDAR_CLIENT_SECRET, GOOGLE_CALENDAR_REDIRECT_URI, and
+        GOOGLE_CALENDAR_TOKEN_ENCRYPTION_KEY. Without it the feature is hidden.
+      '';
+    };
+
     xero = {
       environmentFile = mkOption {
         type = types.nullOr types.path;
@@ -1312,10 +1324,10 @@ in
       };
 
       systemd.services.app.serviceConfig = serviceUserConfig // stripeCredentialConfig // {
-        EnvironmentFile = appWorkerEnvironmentFiles ++ [ (stripeAuthoritativeEnvironmentFile "app") ];
+        EnvironmentFile = appWorkerEnvironmentFiles ++ googleCalendarEnvironmentFiles ++ [ (stripeAuthoritativeEnvironmentFile "app") ];
       };
       systemd.services.worker.serviceConfig = serviceUserConfig // stripeCredentialConfig // {
-        EnvironmentFile = appWorkerEnvironmentFiles ++ [ (stripeAuthoritativeEnvironmentFile "worker") ];
+        EnvironmentFile = appWorkerEnvironmentFiles ++ googleCalendarEnvironmentFiles ++ [ (stripeAuthoritativeEnvironmentFile "worker") ];
       };
       systemd.services.worker.enable = mkForce hasJobRunner;
       systemd.services.app-keygen.postStart = mkIf hasServiceUser ''
