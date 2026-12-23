@@ -110,7 +110,7 @@ commands, commit, environment, and outcomes.
 Start with bounded checks and current repository guidance. Typical commands are:
 
 ```bash
-bash ./bin/in-env verify-fast
+bash ./bin/in-env verify-changed
 bash ./bin/in-env ./bin/doc-drift-check
 ```
 

@@ -140,7 +140,7 @@ in
         hspec-pure = script ../scripts/haskell/hspec-pure;
         hspec-db = script ../scripts/haskell/hspec-db;
         hspec-coverage = script ../scripts/haskell/hspec-coverage;
-        verify-fast = script ../scripts/verification/fast;
+        verify-changed = script ../scripts/verification/verify-changed;
         verify-full = script ../scripts/verification/full;
         tooling-foundation-test = script ../scripts/verification/tooling-foundation-test;
         runner-lifecycle-test = script ../scripts/verification/runner-lifecycle-test;

@@ -111,66 +111,45 @@ Hspec, and Playwright rules belong to their local docs.
 
 ## Verification
 
-`weeder-check` compiles the complete application Haskell source inventory to fresh HIE
-and rejects candidates against `Config/nix/weeder-baseline.tsv`. Keep runtime
-roots category-narrow and reason-bearing; never blanket-root handwritten
-application modules or retain stale baseline entries.
+Run commands through `bash ./bin/in-env <command>` unless already inside the
+devenv shell.
 
-Use the repo wrapper unless you are already inside the devenv shell. Do not
-start multiple outer `bin/in-env` entries concurrently: their direnv/devenv
-materialization can race on generated `.devenv` files. A single `bin/in-env`
-entry may run independent checks concurrently only when they are read-only and
-use isolated outputs. Current safe candidates include `lint`,
-`typed-contract-authority-check`, and `documentation-repository-check`. Keep `typecheck`,
-Hspec, frontend composite checks, E2E, generators, formatters, database checks,
-and `verify-*` composites serial unless their owning script provides internal
-sharding or explicitly isolated build/runtime directories. Prefer that built-in
-parallelism (`hspec-test` and `e2e` already shard) over competing top-level
-commands. When uncertain, run serially. Use cheap/focused checks before expensive
-full gates, and validate worktree identity before starting any runtime-dependent
-E2E check. Stop and report infrastructure failures separately from code failures
-instead of broadening an integration task into runtime repair.
+- **While editing Haskell:** `typecheck` (app, scripts and tests, with the warning
+  policy as errors), then `hspec-test --match "<describe text>"`.
+- **Before every commit:** `verify-changed`. It checks everything that differs from
+  `origin/staging`, using the rules in `Config/nix/verify-changed.tsv`, and stops
+  at the first failure. Fix that, rerun the command it prints, then rerun
+  `verify-changed`. `--list` shows the selection without running it.
+- **Before merging finished work into `staging`:** `verify-full`, the only gate
+  that runs the complete browser suite. Also run `verify-tooling` when
+  `verify-changed` says so. Changes to Markdown alone need only `verify-changed`.
+- **If `staging` moved meanwhile:** bring it in and run `verify-changed` on the
+  result. Rerun `verify-full` only after merge conflicts or when both sides
+  changed the same files.
 
-Keep each intermediate commit mechanically sound. Inspect language-server
-diagnostics, then use the cheapest affected authority:
+When `verify-changed` says no rule matches a path, add a row naming the checks
+that path needs. Use `-` only when no check applies, with a comment saying why.
+When a check starts reading new files, update its rows: nothing else notices.
 
-- Independent tooling: affected Cabal suite/CLI fixture; `tooling-foundation-test`
-  for launcher, package-source, or dependency changes. No application typecheck.
-- Application Haskell: `typecheck`, then focused Hspec for changed behavior.
-- Frontend: relevant TypeScript/unit checks; focused E2E for browser behavior.
-- Schema/migrations: `regen-types`, typecheck, and real migration/schema checks;
-  preserve customer data in the same commit.
-- Nix/packaging: affected evaluation and package/source-boundary checks.
+`verify-changed` does not run browser tests except spec files you edited. For page,
+style or frontend changes, choose affected specs yourself: `e2e e2e/<name>.spec.ts`.
+Schema and migration work also needs the checks in `Application/Migration/README.md`.
 
-`verify-fast` is additive application feedback: cheap policies, typecheck and
-pure Hspec. It starts no browser/database runtime and omits whole-application
-warning, lint and reachability sweeps. Use a focused owner command
-while iterating; do not run the entire gate after every small edit.
+Do not start several outer `bin/in-env` entries at once: they race on generated
+`.devenv` files. Run compiler, Hspec, E2E, generator, formatter, database and
+`verify-*` commands one at a time; `hspec-test` and `e2e` already use many cores.
+Before runtime E2E, validate worktree identity.
 
-Defer broad Hspec, frontend, E2E, lint, formatting, coverage, weeder,
-documentation-drift, and full verification gates until the epic implementation
-phase is complete. Then run affected focused checks, the appropriate
-repository-wide gates, and final Standards and Spec review. Available gates:
+Other commands: `frontend-check`, `lint`, `format <paths>` (without paths it
+reformats the whole repository), `hspec-coverage`, and `weeder-check` (dead code
+against `Config/nix/weeder-baseline.tsv`). Keep Weeder roots category-narrow and
+reason-bearing; never blanket-root handwritten application modules or retain
+stale baseline entries.
 
-```bash
-bash ./bin/in-env verify-fast
-bash ./bin/in-env verify-full
-bash ./bin/in-env verify-tooling
-bash ./bin/in-env hspec-test
-bash ./bin/in-env hspec-coverage
-bash ./bin/in-env frontend-check
-bash ./bin/in-env e2e
-bash ./bin/in-env lint
-bash ./bin/in-env format
-bash ./bin/in-env typed-contract-authority-check
-bash ./bin/in-env documentation-repository-check
-```
-
-`verify-tooling` owns synthetic checker/lifecycle fixtures; `verify-full` owns
-repository/application authority. Complete `hspec-test` remains protected merge
-and CI evidence; pure/focused tests are never a substitute.
-
-Before runtime E2E, validate worktree identity. Do not defer safety-critical
-migration correctness merely to reduce verification time.
+`verify-full` owns repository/application authority; `verify-tooling` owns
+synthetic checker/lifecycle fixtures. Focused and pure tests never replace
+complete `hspec-test`. Report infrastructure failures separately from code
+failures instead of broadening a task into runtime repair. Do not trade migration
+correctness for verification speed.
 
 When reporting, be extremely concise; sacrifice grammar for concision.

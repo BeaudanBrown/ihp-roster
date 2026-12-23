@@ -32,7 +32,7 @@ RELEVANT_PROCESS_MARKERS = (
     "hspec-pure",
     "hspec-db",
     "hspec-coverage",
-    "verify-fast",
+    "verify-changed",
     "verify-full",
     "playwright",
     "/e2e ",

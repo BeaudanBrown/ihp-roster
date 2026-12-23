@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Repository checks that finish in about a second each. verify-changed always
+# runs all of them and verify-full runs them first, so neither needs rules about
+# which paths can break them. Keep slower checks out.
+check() {
+    echo "quick-checks: $*"
+    "$@" || {
+        local status="$?"
+        printf 'quick-checks: FAILED. Focused rerun: bash ./bin/in-env' >&2
+        printf ' %q' "$@" >&2
+        printf '\n' >&2
+        exit "$status"
+    }
+}
+
+check devenv-script-freshness-check
+check production-manifest-check
+check http-repository-check
+check migration-enum-commit-boundary-check
+check typed-contract-authority-check
+check bash ./bin/wage-authority-check
+check bash ./bin/date-native-roster-authority-check
+check documentation-repository-check
+check ghci-config-test
+check bash ./bin/style-audit
+check repository-wiring-check
+check frontend-request-closure-check
+check email-transport-check
+check node scripts/verification/fixture-reset-manifest.mjs
+check billing-contract-check

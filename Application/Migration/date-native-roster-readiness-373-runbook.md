@@ -87,7 +87,7 @@ approval after production observation.
    bash ./bin/in-env hspec-test
    bash ./bin/in-env frontend-check
    bash ./bin/in-env e2e
-   bash ./bin/in-env verify-fast
+   bash ./bin/in-env verify-changed
    bash ./bin/in-env verify-full
    ```
 

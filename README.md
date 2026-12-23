@@ -26,10 +26,10 @@ Start with `AGENTS.md`; before editing a subsystem, read its nearest local
 Run commands through the project environment:
 
 ```bash
-# Additive feedback, repository authority, and combined verification
-bash ./bin/in-env verify-fast
-bash ./bin/in-env verify-tooling
+# Before each commit, before merging, and checker self-tests
+bash ./bin/in-env verify-changed
 bash ./bin/in-env verify-full
+bash ./bin/in-env verify-tooling
 
 # Focused gates
 bash ./bin/in-env typecheck
@@ -56,12 +56,13 @@ bash ./bin/in-env regen-types
 bash ./bin/in-env production-build-profile --cores 12
 ```
 
-`verify-fast` is additive feedback. `verify-tooling` runs synthetic checker and
-harness self-tests; `verify-full` is the unconditional serial repository-authority
-gate. `verify-full` orders cheap authority
-(freshness, manifest, HTTP, typed, wage/date, documentation), core Haskell
-(typecheck, complete Hspec, Weeder), generated/frontend and wiring checks,
-production inspection/billing/deployment, then complete eight-shard Playwright.
+`verify-changed` always runs the quick repository checks, then the slower ones
+that `Config/nix/verify-changed.tsv` selects for the paths that differ from
+`origin/staging`. `verify-tooling` runs synthetic checker and harness self-tests,
+optionally only the named groups. `verify-full` is the unconditional serial
+repository-authority gate: quick checks, core Haskell (typecheck, complete Hspec,
+Weeder), generated/frontend checks, production inspection/deployment, then
+complete eight-shard Playwright.
 Local subsystem docs list narrower commands and test-selection rules.
 
 `frontend-check` runs contract drift, strict frontend and Playwright TypeScript
@@ -86,7 +87,7 @@ tracked pre-commit hook only guards generated JS drift. Production/live NixOS
 runtime serves checked-in generated static JS and does not require
 Node/esbuild/TypeScript/frontend test tooling.
 
-`verify-fast` and `verify-full` include `devenv-script-freshness-check`, ensuring
+`verify-changed` and `verify-full` include `devenv-script-freshness-check`, ensuring
 registered commands execute current checkout sources rather than stale snapshots.
 
 ## Development
@@ -120,7 +121,7 @@ fixtures, so combining them is redundant. Both serialize maintenance, preserve
 the running IHP/GHCi process, and wait for one reconnected durable listener before
 returning. Long-lived development processes inherit the workspace's equal-weight
 cgroup slice.
-A plain Git worktree can run `verify-fast` without an epic or runtime
+A plain Git worktree can run `verify-changed` without an epic or runtime
 reservation. `dev-start` reserves stable, isolated ports on first use; each
 worktree has its own managed PostgreSQL directory and socket. Inspect an
 assignment with `dev-workspace-info --json`. Stop a stack before removing its

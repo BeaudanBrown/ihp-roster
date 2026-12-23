@@ -29,7 +29,7 @@ bash ./bin/in-env hspec-test --match "Xero draft timesheet submission"
 bash ./bin/in-env hspec-test --match "Xero"
 bash ./bin/in-env typecheck
 bash ./bin/in-env hspec-test
-bash ./bin/in-env verify-fast
+bash ./bin/in-env verify-changed
 ```
 
 Record the commit and exact result of each gate. A failed or skipped required

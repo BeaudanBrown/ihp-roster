@@ -3,8 +3,21 @@ set -euo pipefail
 
 # Synthetic checker/lifecycle fixtures; repository authority stays in verify-full.
 # Keep stage timing and focused reruns here, not in another verification layer.
+# Usage: verify-tooling [GROUP ...]
+# Without groups every fixture runs. verify-changed.tsv selects groups by path.
+groups=(checkers compile database packaging profiling runtime tooling workbook worktrees)
+for selected in "$@"; do
+    [[ " ${groups[*]} " == *" $selected "* ]] || {
+        echo "verify-tooling: unknown group $selected (known: ${groups[*]})" >&2
+        exit 64
+    }
+done
+selection=" ${*:-${groups[*]}} "
+
 check() {
-    local started="$SECONDS" status
+    local group="$1" started="$SECONDS" status
+    shift
+    [[ "$selection" == *" $group "* ]] || return 0
     printf 'verify-tooling: start %s\n' "$*"
     if "$@"; then
         printf 'verify-tooling: passed (%ss) %s\n' "$((SECONDS - started))" "$*"
@@ -18,54 +31,55 @@ check() {
     fi
 }
 
-check devenv-script-freshness-check
-check in-env-test
-check production-source-boundary-check
-check production-build-profile-test
-check node --test scripts/production-artifacts.test.mjs
-check tooling-foundation-test
-check tooling-hls-test
-check dev-workspace-test
-check epic-worktree-test
-check epic-worktree-provision-test
-check epic-worktree-orientation-test
-check epic-worktree-manage-test
-check epic-worktree-concurrency-test
-check epic-worktree-workflow-acceptance-test
-check glue-compatibility-test
-check weeder-policy-test
-check python3 scripts/artifact-command.test.py
-check python3 scripts/verification-build.test.py
-check python3 scripts/verification-sequencing.test.py
-check node --test scripts/typed-error-boundary.test.mjs
-check bash "${BEPIS_SCRIPTS_ROOT:?}/frontend/surface-adapter-publication-test"
-check node --test scripts/surface-adapter-check.test.mjs
-check node --test scripts/authority-scan.test.mjs
-check http-polling-policy-test
-check node --test scripts/frontend-test-registration.test.mjs
-check node --test scripts/documentation/check.test.mjs
-check node --test scripts/migration-enum-commit-boundary.test.mjs
-check node --test scripts/migration-rehearsal-ci.test.mjs
-check node --test scripts/profiling/verification-measure.test.mjs scripts/profiling/verification-linker.test.mjs scripts/profiling/verification-resets.test.mjs scripts/profiling/verification-cache.test.mjs
-check node --test scripts/profiling/diagnostic-profile-report.test.mjs
-check node --test scripts/profiling/otel-artifact.test.mjs
-check node --test scripts/observability/query.test.mjs
-check esbuild .pi/extensions/observability.ts --bundle --platform=node --format=esm \
+check worktrees devenv-script-freshness-check
+check worktrees in-env-test
+check packaging production-source-boundary-check
+check packaging production-build-profile-test
+check packaging node --test scripts/production-artifacts.test.mjs
+check tooling tooling-foundation-test
+check tooling tooling-hls-test
+check worktrees dev-workspace-test
+check worktrees epic-worktree-test
+check worktrees epic-worktree-provision-test
+check worktrees epic-worktree-orientation-test
+check worktrees epic-worktree-manage-test
+check worktrees epic-worktree-concurrency-test
+check worktrees epic-worktree-workflow-acceptance-test
+check runtime glue-compatibility-test
+check compile weeder-policy-test
+check tooling python3 scripts/artifact-command.test.py
+check compile python3 scripts/verification-build.test.py
+check checkers python3 scripts/verification-sequencing.test.py
+check compile node --test scripts/typed-error-boundary.test.mjs
+check compile bash "${BEPIS_SCRIPTS_ROOT:?}/frontend/surface-adapter-publication-test"
+check compile node --test scripts/surface-adapter-check.test.mjs
+check checkers node --test scripts/authority-scan.test.mjs
+check checkers python3 scripts/verify-changed.test.py
+check checkers http-polling-policy-test
+check checkers node --test scripts/frontend-test-registration.test.mjs
+check checkers node --test scripts/documentation/check.test.mjs
+check checkers node --test scripts/migration-enum-commit-boundary.test.mjs
+check checkers node --test scripts/migration-rehearsal-ci.test.mjs
+check profiling node --test scripts/profiling/verification-measure.test.mjs scripts/profiling/verification-linker.test.mjs scripts/profiling/verification-resets.test.mjs scripts/profiling/verification-cache.test.mjs
+check profiling node --test scripts/profiling/diagnostic-profile-report.test.mjs
+check profiling node --test scripts/profiling/otel-artifact.test.mjs
+check profiling node --test scripts/observability/query.test.mjs
+check profiling esbuild .pi/extensions/observability.ts --bundle --platform=node --format=esm \
     --external:@earendil-works/pi-coding-agent --external:typebox \
     --outfile=/dev/null
-check migration-enum-commit-boundary-real-runner-test
-check migration-rehearsal-test
-check node --test scripts/verification/*.test.mjs
-check e2e-typecheck-test
-check node --test scripts/e2e-screenshot-size.test.mjs
-check node --test scripts/playwright-cache-isolation.test.mjs
-check python3 scripts/libreoffice-recalculate.test.py
-check python3 scripts/libreoffice-batch.test.py
-check stripe-sandbox-contract-parity --self-test
-check bash "${BEPIS_SCRIPTS_ROOT:?}/haskell/generated-ensure-test"
-check bash "${BEPIS_SCRIPTS_ROOT:?}/frontend/generated-state-test"
-check runtime-lifecycle-test
-check runner-lifecycle-test
-check dev-db-maintenance-test
-check postgres-lifecycle-test
-check e2e-postgres-lifecycle-test
+check database migration-enum-commit-boundary-real-runner-test
+check database migration-rehearsal-test
+check checkers node --test scripts/verification/*.test.mjs
+check checkers e2e-typecheck-test
+check checkers node --test scripts/e2e-screenshot-size.test.mjs
+check runtime node --test scripts/playwright-cache-isolation.test.mjs
+check workbook python3 scripts/libreoffice-recalculate.test.py
+check workbook python3 scripts/libreoffice-batch.test.py
+check checkers stripe-sandbox-contract-parity --self-test
+check compile bash "${BEPIS_SCRIPTS_ROOT:?}/haskell/generated-ensure-test"
+check compile bash "${BEPIS_SCRIPTS_ROOT:?}/frontend/generated-state-test"
+check runtime runtime-lifecycle-test
+check runtime runner-lifecycle-test
+check database dev-db-maintenance-test
+check database postgres-lifecycle-test
+check database e2e-postgres-lifecycle-test

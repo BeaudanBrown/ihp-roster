@@ -90,7 +90,7 @@ screenshots are CSS size × `deviceScaleFactor`: `galaxy-s9-plus` uses 4, so a
 360 px page full-page capture reached 1440×6108. The helpers always use CSS
 scale and write pictures taller or wider than 2000 px as row-major slices
 `<name>-1.png`, `<name>-2.png`, …; they return every written path.
-`e2e-screenshot-size-check` (run by `e2e-typecheck` and `verify-fast`, self-tested in
+`e2e-screenshot-size-check` (run by `e2e-typecheck`, self-tested in
 `verify-tooling`) rejects direct captures under `e2e/`.
 
 Read an image's PNG header (big-endian width/height at byte offsets 16 and 20)

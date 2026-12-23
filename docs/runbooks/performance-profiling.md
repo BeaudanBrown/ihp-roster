@@ -29,7 +29,7 @@ vector, UTC start, monotonic wall time, exit status, tool versions, logical CPU
 and memory totals. Collect metadata before starting the command timer; stop it
 at process exit, before sampler teardown. Use per-command child CPU deltas and
 per-process memory evidence, not inherited/cumulative child counters from a
-multi-command shell. Timestamp stdout/stderr so the existing `verify-fast:` and
+multi-command shell. Timestamp stdout/stderr so the existing `verify-changed:` and
 `verify-full:` markers define stage boundaries. Retain test/example counts,
 shards, projects/devices, retries, flakes and skips.
 
@@ -60,12 +60,12 @@ Use these cache-state names:
   development host without explicit approval; it is not required for routine
   comparisons.
 
-Capture `verify-fast` and `verify-full` from process entry to exit. A canonical
+Capture `verify-changed` and `verify-full` from process entry to exit. A canonical
 failure remains an end-to-end failed observation: retain its stopping stage and
 do not invoke later stages and call the result a pipeline pass. Then measure
 representative focused Haskell, frontend, and E2E commands, environment entry,
 and immediate warm repeats. Focused results are additive diagnostics and never
-inherit full-gate authority. `verify-fast` does not replace complete Hspec,
+inherit full-gate authority. `verify-changed` does not replace complete Hspec,
 complete Playwright, production, schema/migration, package, or deployment
 authority.
 

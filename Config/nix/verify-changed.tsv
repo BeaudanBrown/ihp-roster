@@ -1,0 +1,68 @@
+# Which checks verify-changed runs for each changed path.
+#
+# Each row is an extended regex over the repository path, a tab, then checks.
+# A path takes the checks of every row it matches and must match at least one.
+# Checks run once each, in order of first appearance, so keep cheap ones first.
+#
+#   quick           nothing beyond the quick checks, which always run
+#   tooling:GROUP   one group of verify-tooling fixtures
+#   browser         no check; reminds you that only verify-full runs browser tests
+#   full-tooling    no check; reminds you that verify-tooling must pass before merging
+#   -               no check covers this path here; needs a comment above saying why
+#
+# Rows may be broad. verify-full remains the merge gate.
+
+# Text
+\.md$|^docs/|^specs/	quick
+
+# Haskell. weeder-check includes typecheck.
+^(Main|WorkerMain)\.hs$|^(Application|Web|Config|Test)/.*\.hs$	frontend-runtime-check frontend-contracts-check weeder-check typed-error-boundary-check hspec-test
+^Web/.*\.hs$|^Application/Helper/.*\.hs$	browser
+^weeder\.toml$|^Config/nix/weeder-baseline\.tsv$	weeder-check
+^\.hlint\.yaml$	typed-error-boundary-check tooling:compile
+
+# Contract declarations, the generators, and the modules their closure imports
+^Application/Helper/FrontendContract/|^Application/Script/GenerateFrontend|^Test/CompileFail/|^frontend/ts/generated/|^Application/Schema\.sql$	frontend-contracts-check frontend-surface-adapters-check frontend-surface-compile-fail-check
+^Application/(Error/|Async/Error|PayRateSelection|TimesheetApproval/Error|Xero/(EmployeeId|Timesheets/Error)|Helper/(Controller/Input|Export/Types|LiveUpdate/Internal|NominalText|ShiftTypeColours))	frontend-surface-adapters-check frontend-surface-compile-fail-check
+
+# Schema, migrations and other files Hspec opens
+^Application/Schema\.sql$	date-native-roster-readiness-test weeder-check
+^Application/.*\.sql$|^Application/Migration/|^Test/Fixtures/|^Test/.*\.mjs$|^vendor/	hspec-test
+^frontend/ts/(app-passkeys|generated/contracts)\.ts$|^static/404\.html$|^Makefile$	hspec-test
+^bin/date-native-roster-(readiness|migration-check)$|^scripts/operations/	date-native-roster-readiness-test hspec-test
+^scripts/check-(stripe|xero)-openapi-contract$|^Config/nix/scripts/payroll-workbook/	hspec-test
+
+# Browser code and tests
+^frontend/|^static/|^e2e/|^playwright\.config\.ts$|^tsconfig.*\.json$|^package(-lock)?\.json$|^Config/nix/e2e-types/	frontend-runtime-check
+^frontend/|^static/|^playwright\.config\.ts$|^e2e/support/	browser
+^e2e/.*\.spec\.ts$	changed-e2e-specs
+^e2e/(diagnostic-)?profile|^e2e/otel-	tooling:profiling
+
+# Nix, packaging and deployment
+^flake\.(nix|lock)$|^Config/nix/(flake|hosts|modules|tests|haskell-packages)/|^App\.cabal$|^Makefile$	ihp-compatibility-check deployment-module-check full-tooling
+^Config/nix/flake/(project-source|ihp-app|production-nix-support|exports|overlays)\.nix$|^Config/nix/tests/production-	tooling:packaging
+^Config/nix/production-.*\.tsv$	quick
+
+# Scripts: the check itself where verify-changed would not otherwise run it, then its fixtures
+^(bin|scripts|tooling|\.github|\.githooks)/|^Config/nix/(scripts|fixtures)/|^Config/nix/verify-changed\.tsv$|^(tooling\.project|justfile|\.envrc|\.hie-bios|hie\.yaml)$	full-tooling
+^Config/nix/scripts/haskell/|^Config/nix/scripts/lib/(ghc|verification)\.sh$|^Config/nix/scripts/lib/generated-state-dir$|^Config/nix/scripts/e2e/build-images$|^scripts/(verification-build|typed-error-boundary|surface-adapter-check)\.test\.|^scripts/production-inventory\.mjs$	weeder-check typed-error-boundary-check hspec-test tooling:compile
+^Config/nix/scripts/frontend/	frontend-runtime-check frontend-contracts-check frontend-surface-adapters-check frontend-surface-compile-fail-check tooling:compile
+^Config/nix/scripts/verification/|^scripts/(verification|documentation)/|^scripts/[^/]*\.(mjs|py)$|^scripts/stripe-|^Config/nix/scripts/(stripe|e2e/typecheck|e2e/screenshot|frontend/|lib/authority|haskell/typed-contract)|^Config/nix/fixtures/|^Config/nix/verify-changed\.tsv$|^\.github/|^bin/[^/]*-(check|audit)$	tooling:checkers
+^scripts/(e2e-screenshot-size|frontend-test-registration)\.mjs$	frontend-runtime-check
+^Config/nix/scripts/verification/(ihp-compatibility|deployment-module|observability-production)	ihp-compatibility-check deployment-module-check
+^Config/nix/scripts/(epic|dev)/|^Config/nix/scripts/lib/(workspace|runtime|workspace-resources|hls-cache|devenv-bootstrap)|^(bin/in-env|\.envrc)$	tooling:worktrees
+^Config/nix/scripts/db/|^Config/nix/scripts/lib/(common|dev-db-maintenance)\.sh$	date-native-roster-readiness-test tooling:database
+^Config/nix/scripts/dev/|^Config/nix/scripts/lib/runtime\.sh$|^Config/nix/scripts/e2e/|^scripts/playwright-|^justfile$|^bin/tooling-run$	tooling:runtime
+^Config/nix/scripts/(profile|observability)/|^scripts/(profiling|observability)/|^\.pi/extensions/	tooling:profiling
+^Config/nix/scripts/payroll-workbook/|^scripts/libreoffice-	tooling:workbook
+^scripts/production-	tooling:packaging
+^tooling/|^tooling\.project$|^bin/tooling-run$|^scripts/artifact-command	tooling:tooling
+
+# Only used by hand or by editors: no check runs these.
+^\.pi/(playwright-cli\.json|skills/)|^\.pi-lsp\.json$|^Config/nix/baselines/|^Config/otel/|^\.stylish-haskell\.yaml$	-
+# Legal texts and source documents that nothing in the repository reads.
+^(LICENSE|NOTICE|RSA\.pdf|Daysheet Template\.xlsx)$	-
+# Git and Cabal bootstrap files; a mistake shows up in the build, not in a check.
+^(\.gitignore|\.gitattributes|Setup\.hs)$|\.(git)?keep$	-
+# IHP's GHCi configuration: ghci-config-test is one of the quick checks.
+^Config/ghci$	quick

@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Run the checks that Config/nix/verify-changed.tsv selects for changed paths.
+usage() {
+    cat <<'EOF'
+Usage: verify-changed [--list] [BASE]
+       verify-changed --check-manifest
+
+Checks everything that differs from BASE: commits, uncommitted edits, untracked
+files and deletions. BASE defaults to where this branch left origin/staging.
+
+  --list            print the selected checks without running them
+  --check-manifest  check every tracked path has a rule, without running checks
+EOF
+}
+list=0 all=0
+case "${1:-}" in
+    --help | -h) usage; exit 0 ;;
+    --list) list=1; shift ;;
+    --check-manifest) all=1; shift ;;
+esac
+if (($# > 1)) || [[ "${1:-}" == -* ]]; then
+    usage >&2
+    exit 64
+fi
+cd "$(git rev-parse --show-toplevel)"
+manifest=Config/nix/verify-changed.tsv
+
+patterns=() checks=() previous="" line_number=0
+while IFS= read -r line || [ -n "$line" ]; do
+    line_number=$((line_number + 1))
+    if [[ -n "$line" && "$line" != \#* ]]; then
+        IFS=$'\t' read -r pattern selected <<<"$line"
+        status=0
+        [[ "" =~ $pattern ]] 2>/dev/null || status=$?
+        if [ -z "$pattern" ] || [ -z "$selected" ] || [ "$status" -gt 1 ]; then
+            echo "verify-changed: $manifest:$line_number: expected REGEX<TAB>CHECKS" >&2
+            exit 65
+        fi
+        if [ "$selected" = - ] && [[ "$previous" != \#* ]]; then
+            echo "verify-changed: $manifest:$line_number: a '-' row needs a comment above it saying why" >&2
+            exit 65
+        fi
+        for check in $selected; do
+            case "$check" in
+                quick | browser | full-tooling | changed-e2e-specs | tooling:* | -) ;;
+                *) command -v "$check" >/dev/null || {
+                    echo "verify-changed: $manifest:$line_number: unknown check $check" >&2
+                    exit 65
+                } ;;
+            esac
+        done
+        patterns+=("$pattern")
+        checks+=("$selected")
+    fi
+    previous="$line"
+done <"$manifest"
+
+if ((all)); then
+    mapfile -d '' -t changed < <(git ls-files -z)
+else
+    if [ -n "${1:-}" ]; then
+        base="$(git rev-parse --verify --quiet "$1^{commit}")" || {
+            echo "verify-changed: unknown base $1" >&2
+            exit 64
+        }
+    else
+        base="$(git merge-base HEAD origin/staging 2>/dev/null)" || {
+            echo "verify-changed: cannot find origin/staging; run git fetch origin or name a base" >&2
+            exit 66
+        }
+    fi
+    # Without rename detection a moved file counts at both its paths.
+    mapfile -d '' -t changed < <(
+        { git diff -z --name-only --no-renames "$base" --
+          git ls-files -z --others --exclude-standard; } | sort -zu
+    )
+    if ((${#changed[@]} == 0)); then
+        echo "verify-changed: nothing differs from ${base:0:12}"
+        exit 0
+    fi
+fi
+
+declare -A selected=()
+unmatched=() specs=() documentation_only=1
+for path in "${changed[@]}"; do
+    matched=0
+    [[ "$path" == *.md ]] || documentation_only=0
+    for index in "${!patterns[@]}"; do
+        [[ "$path" =~ ${patterns[$index]} ]] || continue
+        matched=1
+        for check in ${checks[$index]}; do selected["$check"]=1; done
+    done
+    ((matched)) || unmatched+=("$path")
+    if [[ "$path" == e2e/*.spec.ts && -f "$path" ]]; then specs+=("$path"); fi
+done
+if ((${#unmatched[@]})); then
+    {
+        echo "verify-changed: no $manifest row matches:"
+        printf '  %s\n' "${unmatched[@]}"
+        echo "Add a row naming the checks these paths need, or '-' with a comment saying why none apply."
+    } >&2
+    exit 1
+fi
+if ((all)); then
+    echo "verify-changed: every tracked path has a rule (${#changed[@]} paths, ${#patterns[@]} rows)"
+    exit 0
+fi
+
+ordered=() tooling=()
+for index in "${!patterns[@]}"; do
+    for check in ${checks[$index]}; do
+        [ -n "${selected[$check]:-}" ] || continue
+        unset "selected[$check]"
+        case "$check" in
+            quick | -) ;;
+            browser) browser=1 ;;
+            full-tooling) full_tooling=1 ;;
+            changed-e2e-specs) run_specs=1 ;;
+            tooling:*) tooling+=("${check#tooling:}") ;;
+            *) ordered+=("$check") ;;
+        esac
+    done
+done
+# Slowest last: fixtures, then a browser run of the edited specs.
+if ((${#tooling[@]})); then ordered+=("verify-tooling ${tooling[*]}"); full_tooling=1; fi
+if [ -n "${run_specs:-}" ] && ((${#specs[@]})); then ordered+=(changed-e2e-specs); fi
+
+echo "verify-changed: ${#changed[@]} path(s) differ from ${base:0:12}"
+echo "verify-changed: quick checks"
+((${#ordered[@]} == 0)) || printf 'verify-changed: %s\n' "${ordered[@]/changed-e2e-specs/e2e ${specs[*]}}"
+
+run() {
+    local started="$SECONDS" status=0
+    echo "verify-changed: start $*"
+    "$@" || status="$?"
+    if ((status)); then
+        printf 'verify-changed: FAILED after %ss. Focused rerun: bash ./bin/in-env' "$((SECONDS - started))" >&2
+        printf ' %q' "$@" >&2
+        printf '\n' >&2
+        exit "$status"
+    fi
+    echo "verify-changed: passed ($((SECONDS - started))s) $*"
+}
+if ((!list)); then
+    bash "${BEPIS_SCRIPTS_ROOT:?}/verification/quick-checks"
+    for check in "${ordered[@]}"; do
+        case "$check" in
+            changed-e2e-specs)
+                # Naming files makes e2e use one shard; give each file its own.
+                export E2E_SHARDS="$((${#specs[@]} < 8 ? ${#specs[@]} : 8))"
+                run e2e "${specs[@]}"
+                ;;
+            verify-tooling\ *) run verify-tooling "${tooling[@]}" ;;
+            *) run "$check" ;;
+        esac
+    done
+    echo "verify-changed: ok"
+fi
+
+if ((documentation_only)); then
+    echo "Before merging: nothing more; only Markdown changed."
+else
+    echo "Before merging: verify-full${full_tooling:+ and verify-tooling}"
+    if [ -n "${browser:-}" ]; then
+        echo "Browser tests were not run for the page, style or frontend changes; run affected ones with: e2e e2e/NAME.spec.ts"
+    fi
+fi
