@@ -17,6 +17,8 @@
 -- - schema-nav: async-jobs - durable app jobs and progress/result payloads.
 -- - schema-nav: roster-planning - roster weeks, days, slots, and staff shift
 --   preferences.
+-- - schema-nav: calendar-sync - personal calendar connections and the events
+--   Bepis has written to them.
 -- - schema-nav: leave-timesheets-audit - leave requests, audit trail, and
 --   export jobs.
 -- - schema-nav: billing - venue-scoped Stripe customer/subscription mirrors,
@@ -68,6 +70,8 @@ CREATE TYPE xero_timesheet_preparation_run_status_enum AS ENUM ('started', 'prep
 CREATE TYPE xero_timesheet_preparation_decision_kind_enum AS ENUM ('staff_auto_match', 'staff_manual_mapping', 'staff_not_paid', 'staff_step_approved', 'pay_item_create', 'account_code', 'calendar_selection');
 CREATE TYPE xero_timesheet_preparation_decision_status_enum AS ENUM ('pending', 'proposed', 'applied', 'blocked', 'resolved', 'dismissed');
 CREATE TYPE xero_timesheet_submission_status_enum AS ENUM ('blocked', 'pending', 'submitted', 'failed', 'skipped', 'superseded');
+CREATE TYPE calendar_provider_enum AS ENUM ('google_calendar');
+CREATE TYPE calendar_connection_status_enum AS ENUM ('calendar_connected', 'calendar_reconnection_required', 'calendar_disconnected');
 
 -- schema-nav: identity-and-access
 CREATE TABLE venues (
@@ -1110,6 +1114,7 @@ CREATE TABLE roster_days (
     row_count INT DEFAULT 2 NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    calendar_hold_until TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     UNIQUE(roster_group_id, operational_date),
     FOREIGN KEY (venue_id) REFERENCES venues (id) ON DELETE RESTRICT,
     FOREIGN KEY (roster_group_id) REFERENCES roster_groups (id) ON DELETE RESTRICT,
@@ -1225,6 +1230,47 @@ CREATE TABLE staff_shift_preferences (
     CHECK ((preferred_start_hour >= 5) AND (preferred_start_hour <= 23)),
     CHECK ((preferred_end_hour >= 5) AND (preferred_end_hour <= 23)),
     CHECK (preferred_start_hour <= preferred_end_hour)
+);
+
+-- schema-nav: calendar-sync
+-- One-way mirrors of published shifts into a person's own calendar. A connection
+-- belongs to a user, never a venue. See docs/workstreams/calendar-sync.md.
+CREATE TABLE calendar_connections (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
+    user_id UUID NOT NULL,
+    provider calendar_provider_enum NOT NULL,
+    connection_status calendar_connection_status_enum DEFAULT 'calendar_connected' NOT NULL,
+    external_calendar_id TEXT DEFAULT NULL,
+    encrypted_refresh_token TEXT DEFAULT NULL,
+    encrypted_access_token TEXT DEFAULT NULL,
+    access_token_expires_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    requested_revision INT DEFAULT 1 NOT NULL,
+    synced_revision INT DEFAULT 0 NOT NULL,
+    sync_lease_job_id UUID DEFAULT NULL,
+    sync_lease_expires_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    last_synced_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    disconnected_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CHECK (synced_revision >= 0),
+    CHECK (requested_revision >= synced_revision),
+    CHECK ((connection_status = 'calendar_disconnected' AND disconnected_at IS NOT NULL AND encrypted_refresh_token IS NULL AND encrypted_access_token IS NULL) OR (connection_status <> 'calendar_disconnected' AND disconnected_at IS NULL AND encrypted_refresh_token IS NOT NULL))
+);
+CREATE TABLE calendar_event_links (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
+    calendar_connection_id UUID NOT NULL,
+    roster_slot_id UUID NOT NULL,
+    roster_day_id UUID NOT NULL,
+    provider_event_id TEXT NOT NULL,
+    content_fingerprint TEXT NOT NULL,
+    event_ends_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    UNIQUE(calendar_connection_id, roster_slot_id),
+    FOREIGN KEY (calendar_connection_id) REFERENCES calendar_connections (id) ON DELETE CASCADE,
+    FOREIGN KEY (roster_slot_id) REFERENCES roster_slots (id) ON DELETE RESTRICT,
+    FOREIGN KEY (roster_day_id) REFERENCES roster_days (id) ON DELETE RESTRICT
 );
 
 -- schema-nav: leave-timesheets-audit
@@ -2454,6 +2500,8 @@ CREATE UNIQUE INDEX idx_roster_template_shifts_cell ON roster_template_shifts (r
 CREATE INDEX idx_roster_template_shifts_staff ON roster_template_shifts (staff_id) WHERE staff_id IS NOT NULL;
 CREATE INDEX idx_roster_template_shifts_shift_type ON roster_template_shifts (shift_type_id);
 CREATE INDEX idx_roster_days_venue_date ON roster_days (venue_id, operational_date);
+CREATE UNIQUE INDEX idx_calendar_connections_live_user_provider ON calendar_connections (user_id, provider) WHERE disconnected_at IS NULL;
+CREATE INDEX idx_calendar_event_links_roster_day ON calendar_event_links (roster_day_id);
 CREATE INDEX idx_roster_day_notes_venue ON roster_day_notes (venue_id);
 CREATE INDEX idx_roster_lanes_day_sort ON roster_lanes (roster_day_id, sort_order);
 CREATE INDEX idx_roster_slots_day ON roster_slots (roster_day_id) WHERE deleted_at IS NULL;

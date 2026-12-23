@@ -8,6 +8,7 @@ import Application.Async.Heartbeat
 import Application.Async.Queue (appJobMaxAttempts)
 import Application.Billing.Notifications
 import Application.Billing.Reconciliation
+import Application.CalendarSync.Job
 import Application.EmailDelivery
 import Application.FwcMapd.Job
 import Application.Helper.Telemetry (withJobTelemetrySpan)
@@ -61,6 +62,7 @@ registeredJobKinds =
     , xeroConnectionKeepaliveJobKind
     , xeroReferenceSyncJobKind
     , billingReconciliationJobKind
+    , calendarSyncJobKind
     ]
 
 dispatchAppJobByKind ::
@@ -82,6 +84,7 @@ dispatchAppJobByKind appJob =
         kind | kind == xeroConnectionKeepaliveJobKind -> performXeroConnectionKeepaliveJob appJob
         kind | kind == xeroReferenceSyncJobKind -> performXeroReferenceSyncJob appJob
         kind | kind == billingReconciliationJobKind -> performBillingReconciliationJob appJob
+        kind | kind == calendarSyncJobKind -> performCalendarSyncJob appJob
         _ -> throwAppJobError JobUnknownKind
 
 isWageSourceRefreshJob :: AppJob -> Bool

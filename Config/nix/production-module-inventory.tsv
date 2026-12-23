@@ -23,6 +23,11 @@ Application/Billing/Persistence.hs	production	runtime	Main	Reachable from Main
 Application/Billing/Reconciliation.hs	production	runtime	Main	Reachable from Main
 Application/Billing/Stripe.hs	production	runtime	Main	Reachable from Main
 Application/Billing/Webhook.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Job.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/CalendarSync/Mutations.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/CalendarSync/Plan.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/CalendarSync/Provider.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/CalendarSync/Source.hs	production	runtime	WorkerMain	Reachable from WorkerMain
 Application/EmailDelivery.hs	production	runtime	Main	Reachable from Main
 Application/EmailDelivery/Correlation.hs	production	runtime	Main	Reachable from Main
 Application/EmailDelivery/Enqueue.hs	production	runtime	Main	Reachable from Main

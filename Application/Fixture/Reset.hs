@@ -71,6 +71,8 @@ applicationTableNames =
     , "roster_lanes"
     , "roster_slots"
     , "roster_notification_runs"
+    , "calendar_connections"
+    , "calendar_event_links"
     , "staff_shift_preferences"
     , "leave_requests"
     , "leave_policy_confirmations"
