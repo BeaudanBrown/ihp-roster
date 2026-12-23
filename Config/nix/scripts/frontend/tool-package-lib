@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 
-# Print the path of a contract generator linked from the shared verification
-# graph. FRONTEND_CONTRACT_TOOLS_ROOT substitutes prebuilt binaries (fixtures).
+# Print the path of a contract generator, built incrementally in its own output
+# directory (linking it with -main-is in the shared graph would make the shared
+# graph and the generator recompile each other's objects).
+# FRONTEND_CONTRACT_TOOLS_ROOT substitutes prebuilt binaries (fixtures).
 frontend_contract_tool_binary() {
     local binary="$1" module
     if [ -n "${FRONTEND_CONTRACT_TOOLS_ROOT:-}" ]; then
@@ -17,18 +19,12 @@ frontend_contract_tool_binary() {
     # shellcheck source=../lib/ghc.sh
     . "${BEPIS_SCRIPTS_ROOT:?}/lib/ghc.sh"
     local dir opts
-    dir="$(ihp_roster_verification_build_dir)"
-    opts="$(ihp_roster_ghc_opts) -iTest"
-    bash "${BEPIS_SCRIPTS_ROOT:?}/haskell/generated-ensure" >&2
-    # shellcheck disable=SC2016 # Expanded by the owned child shell.
-    bash "$BEPIS_SCRIPTS_ROOT/haskell/ghc-build-run" "$dir" "$opts" tool-build-lock -- bash -c '
-        set -euo pipefail
-        dir="$1" opts="$2" module="$3" binary="$4"
-        mkdir -p "$dir/bin"
-        bash "$BEPIS_SCRIPTS_ROOT/haskell/compile-graph" "$dir" --entry "${module//\//.}=$module.hs"
-        # shellcheck disable=SC2086
-        ghc $opts -main-is "${module//\//.}" "$module.hs" -dynamic-too \
-            -odir "$dir/obj" -hidir "$dir/hi" -o "$dir/bin/$binary"
-    ' tool "$dir" "$opts" "$module" "$binary" >&2
-    printf '%s\n' "$dir/bin/$binary"
+    dir="$PWD/build/FrontendContractTools"
+    opts="$(ihp_roster_ghc_opts)"
+    bash "${BEPIS_SCRIPTS_ROOT:?}/haskell/generated-ensure" >&2 || return 1
+    # shellcheck disable=SC2086 # GHC option strings are intentional argument vectors.
+    bash "$BEPIS_SCRIPTS_ROOT/haskell/ghc-build-run" "$dir" "$opts" tool-build-lock -- \
+        ghc $opts -main-is "${module//\//.}" "$module.hs" \
+            -odir "$dir/obj" -hidir "$dir/hi" -o "$dir/$binary" >&2 || return 1
+    printf '%s\n' "$dir/$binary"
 }

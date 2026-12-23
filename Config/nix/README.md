@@ -323,9 +323,11 @@ commands while supplying only application-specific inventories and recipes.
 ## Frontend-contract generators
 
 The TypeScript contract and Surface-adapter generators
-(`Application/Script/GenerateFrontend*.hs`) link from the shared verification
-graph (`frontend/tool-package-lib`), so they are compiled under the same warning
-policy and reuse its objects. They are not production roots; the production
+(`Application/Script/GenerateFrontend*.hs`) build incrementally in their own
+directory, `build/FrontendContractTools` (`frontend/tool-package-lib`). Linking
+them in the shared verification graph would make each recompile the other's
+objects. `typecheck` still applies the warning policy to their sources. They are
+not production roots; the production
 module inventory classifies their closure as build tooling.
 `frontend-contracts-check` and `frontend-surface-adapters-check` regenerate into
 a temporary tree and reject missing, extra, unformatted or stale output;

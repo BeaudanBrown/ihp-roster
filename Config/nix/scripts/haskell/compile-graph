@@ -1,35 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Compile the shared verification graph under the owned warning policy.
-# Usage: compile-graph DIRECTORY [--entry MODULE=FILE]... [TARGET ...]
+# Usage: compile-graph DIRECTORY [TARGET ...]
 #
-# Callers hold the graph lock (typecheck through ghc-build-run; image and tool
+# Callers hold the graph lock (typecheck through ghc-build-run; image
 # builders already run inside it). Every writer of the graph goes through this
 # script because GHC omits warning flags from its recompilation fingerprint: a
 # module compiled once without the policy would later be skipped, unchecked.
+#
 # Without targets it compiles the complete owned inventory. Test targets first
 # compile the complete application inventory so application modules never take
-# the weaker test policy. An entry compiles FILE with -main-is MODULE, exactly
-# as its later link step does, so linking never recompiles it.
+# the weaker test policy. Executable entry modules (see entry_main_module) are
+# always compiled with their -main-is, exactly as their link step does;
+# compiling them both ways would make each writer recompile and relink them.
 # shellcheck source=../lib/ghc.sh
 . "${BEPIS_SCRIPTS_ROOT:?}/lib/ghc.sh"
 dir="$1"
 shift
-entries=()
-while [ "${1:-}" = --entry ]; do
-    entries+=("$2")
-    shift 2
-done
 opts="$(ihp_roster_ghc_opts) -iTest"
 common=(-no-link -dynamic-too -fwrite-ide-info -hiedir "$dir/hie" -odir "$dir/obj" -hidir "$dir/hi")
-scope_of() {
-    case "$1" in Test/*) echo test ;; *) echo application ;; esac
-}
 compile() {
     local scope="$1"
     shift
     # shellcheck disable=SC2086 # GHC option strings are intentional argument vectors.
     ghc $opts $(ihp_roster_warning_policy "$scope") "${common[@]}" "$@"
+}
+scope_of() {
+    case "$1" in Test/*) echo test ;; *) echo application ;; esac
+}
+# Test executables linked with -main-is; Main.hs and WorkerMain.hs are plain.
+entry_main_module() {
+    case "$1" in
+        Test/HspecMain.hs | Test/E2EAppMain.hs | Test/E2EWorkerMain.hs | Test/StripeProcessMockMain.hs)
+            local module="${1%.hs}"
+            printf '%s\n' "${module//\//.}"
+            ;;
+    esac
 }
 
 mapfile -t generated < <(find build/Generated -type f -name '*.hs' | LC_ALL=C sort)
@@ -38,18 +44,28 @@ mapfile -t generated < <(find build/Generated -type f -name '*.hs' | LC_ALL=C so
 ((${#generated[@]} == 0)) || ghc $opts "${common[@]}" "${generated[@]}"
 
 mapfile -t owned < <(ihp_roster_owned_haskell_sources)
-if ((!$# && !${#entries[@]})); then
+if ((!$#)); then
     set -- "${owned[@]}"
 fi
-application_targets=() test_targets=()
-for target in "$@" "${entries[@]#*=}"; do
-    if [ "$(scope_of "$target")" = test ]; then test_targets+=("$target"); else application_targets+=("$target"); fi
+application_targets=() test_targets=() entries=()
+for target in "$@"; do
+    if [ -n "$(entry_main_module "$target")" ]; then
+        entries+=("$target")
+    elif [ "$(scope_of "$target")" = test ]; then
+        test_targets+=("$target")
+    else
+        application_targets+=("$target")
+    fi
 done
-if ((${#test_targets[@]})); then
-    mapfile -t application_targets < <(printf '%s\n' "${owned[@]}" | grep -v '^Test/')
+if ((${#test_targets[@]} || ${#entries[@]})); then
+    mapfile -t application_targets < <(
+        printf '%s\n' "${owned[@]}" | grep -v '^Test/' | while IFS= read -r source; do
+            [ -n "$(entry_main_module "$source")" ] || printf '%s\n' "$source"
+        done
+    )
 fi
 ((${#application_targets[@]} == 0)) || compile application "${application_targets[@]}"
 ((${#test_targets[@]} == 0)) || compile test "${test_targets[@]}"
 for entry in "${entries[@]}"; do
-    compile "$(scope_of "${entry#*=}")" -main-is "${entry%%=*}" "${entry#*=}"
+    compile "$(scope_of "$entry")" -main-is "$(entry_main_module "$entry")" "$entry"
 done

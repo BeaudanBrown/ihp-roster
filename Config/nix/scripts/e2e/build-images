@@ -10,8 +10,7 @@ GHC_OPTS="$4"
 mkdir -p "$STATE_DIR/build" "$E2E_BUILD_DIR/bin"
 # Compile under the owned warning policy before linking; see compile-graph.
 bash "${BEPIS_SCRIPTS_ROOT:?}/haskell/compile-graph" "$E2E_BUILD_DIR" \
-    --entry Test.E2EAppMain=Test/E2EAppMain.hs --entry Test.E2EWorkerMain=Test/E2EWorkerMain.hs \
-    --entry Test.StripeProcessMockMain=Test/StripeProcessMockMain.hs 7>&-
+    Test/E2EAppMain.hs Test/E2EWorkerMain.hs Test/StripeProcessMockMain.hs 7>&-
 # GHC remains the freshness authority; private copies are never writable links
 # to a stable image. Runtime owners start only after this whole command succeeds.
 if [ "$E2E_SERVER_MODE" = compiled ]; then
