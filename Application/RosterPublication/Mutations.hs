@@ -7,15 +7,17 @@ module Application.RosterPublication.Mutations
     , withRosterWindowDateLockInCurrentTransaction
     ) where
 
+import Application.RosterPublication (calendarHoldFrom)
 import qualified Database.PostgreSQL.Simple as PG
 import Generated.Types
 import IHP.ControllerPrelude
 
 -- QueryBuilder cannot express this window-function update. Keep the unavoidable
 -- set-based normalization beside the publication locks that serialize it.
-normalizePublishedRosterWindows :: (?modelContext :: ModelContext) => Id Venue -> Int -> IO ()
-normalizePublishedRosterWindows venueId rosterWeekStartsOn =
-    unsafeSqlExecDiscardResult
+-- Returns the days it moved to Draft.
+normalizePublishedRosterWindows :: (?modelContext :: ModelContext) => UTCTime -> Id Venue -> Int -> IO [Id RosterDay]
+normalizePublishedRosterWindows now venueId rosterWeekStartsOn = do
+    draftedDayIds :: [PG.Only UUID] <- unsafeSqlQuery
         "WITH published_groups AS ( \
         \    SELECT id, COUNT(*) OVER ( \
         \        PARTITION BY roster_group_id, \
@@ -25,11 +27,13 @@ normalizePublishedRosterWindows venueId rosterWeekStartsOn =
         \    WHERE venue_id = ? AND publication_state = 'published' \
         \) \
         \UPDATE roster_days \
-        \SET publication_state = 'draft' \
+        \SET publication_state = 'draft', calendar_hold_until = ? \
         \FROM published_groups \
         \WHERE roster_days.id = published_groups.id \
-        \AND published_groups.published_day_count < 7"
-        (rosterWeekStartsOn, unpackId venueId)
+        \AND published_groups.published_day_count < 7 \
+        \RETURNING roster_days.id"
+        (rosterWeekStartsOn, unpackId venueId, calendarHoldFrom now)
+    pure [Id dayId | PG.Only dayId <- draftedDayIds]
 
 withRosterCalendarLockInCurrentTransaction :: (?modelContext :: ModelContext) => Id Venue -> IO value -> IO value
 withRosterCalendarLockInCurrentTransaction venueId action = do

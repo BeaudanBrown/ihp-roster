@@ -3,6 +3,7 @@
 CREATE TYPE calendar_provider_enum AS ENUM ('google_calendar');
 CREATE TYPE calendar_connection_status_enum AS ENUM ('calendar_connected', 'calendar_reconnection_required', 'calendar_disconnected');
 ALTER TABLE roster_days ADD COLUMN calendar_hold_until TIMESTAMP WITH TIME ZONE DEFAULT NULL;
+ALTER TABLE roster_days ADD CONSTRAINT roster_days_calendar_hold_check CHECK (publication_state = 'draft' OR calendar_hold_until IS NULL);
 CREATE TABLE calendar_connections (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
     user_id UUID NOT NULL,

@@ -26,12 +26,15 @@ module Web.RosterWeeks.Mutations
     , removeRosterWindowLaneMutation
     ) where
 
+import Application.CalendarSync.Roster (requestCalendarSyncForRosterDays,
+                                        requestCalendarSyncForStaff)
 import Application.Helper.FrontendContract.Surface.Roster.Resource
 import Application.Helper.FrontendContract.Surface.Timesheets.Live (activeTimesheetWindowScopes)
 import Application.Helper.FrontendContract.Surface.Timesheets.Resource
 import Application.Helper.LiveUpdate.DurablePublisher (persistDurableInvalidationInCurrentTransaction)
 import Application.Helper.UserPreferences (saveCurrentUserFitWholeWeek)
 import Application.Helper.SurfaceResource
+import Application.RosterPublication (publishRosterDay, returnRosterDayToDraft)
 import Application.RosterPublication.Mutations (withRosterWindowDateLockInCurrentTransaction)
 import Application.Staff.Mutations (withStaffOperationalLocksInCurrentTransaction)
 import Application.VenueTime.Model (ShiftCopyOccurrenceSelections)
@@ -152,10 +155,11 @@ toggleRosterWeekLiveStatusMutation scope windowState nextLiveStatus =
                 Just message -> pure (Left message)
                 Nothing -> do
                     let windowStartDate = scope.rosterWindowStart
+                    now <- getCurrentTime
                     unless nextLiveStatus do
                         window <- fetchRosterWindow scope.rosterWindowVenueId scope.rosterWindowRosterGroupId windowStartDate
                         forM_ (mapMaybe (.persistedRosterDay) window.rosterWindowProjectedDays) \day ->
-                            void (day |> set #publicationState Draft |> updateRecord)
+                            void (returnRosterDayToDraft now day |> updateRecord)
                     (rosterDays, _) <- materializeRosterWindow scope
                     publishValidationError <-
                         if nextLiveStatus
@@ -165,9 +169,10 @@ toggleRosterWeekLiveStatusMutation scope windowState nextLiveStatus =
                         Just message -> pure (Left message)
                         Nothing -> do
                             let updatedWindowState = windowState { windowIsPublished = nextLiveStatus, windowHasPublishedDays = nextLiveStatus }
-                            let publicationState = if nextLiveStatus then Published else Draft
-                            forM_ rosterDays \day ->
-                                void (day |> set #publicationState publicationState |> updateRecord)
+                            when nextLiveStatus do
+                                forM_ rosterDays \day ->
+                                    void (publishRosterDay day |> updateRecord)
+                            requestCalendarSyncForRosterDays (map (.id) rosterDays)
                             pure (Right updatedWindowState)
         case result of
             Left message -> pure (Left message)
@@ -408,6 +413,9 @@ updateRosterSlotMutation scope rosterDay originalSlot updatedSlot allowPublished
                         then materializeRosterWindow scope
                         else pure ([], False)
                     persistedSlot <- updateRecord updatedSlot
+                    -- Draft edits reach calendars when the window is published.
+                    when allowPublishedOpenFill do
+                        requestCalendarSyncForStaff (mapMaybe (.staffId) [originalSlot, persistedSlot])
                     shouldWarnSourceTimesheetUnchanged <- rosterSlotTimesheetSourceChangeRequiresWarning originalSlot updatedSlot
                     pure (Right (persistedSlot, shouldWarnSourceTimesheetUnchanged, materializedWindow))
         case persistenceResult of

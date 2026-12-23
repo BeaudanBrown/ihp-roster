@@ -4,8 +4,10 @@ module Web.RosterWeeks.TemplateApplication.Persistence
     ( applyPreparedApplication
     ) where
 
+import Application.CalendarSync.Roster (requestCalendarSyncForRosterDays)
 import Application.Error.Runtime (ExternalRuntimeCategory (..), externalRuntimeInvariantFailure)
 import Application.Helper.WeekBoundaries (weekdayIndexForDay)
+import Application.RosterPublication (returnRosterDayToDraft)
 import Application.RosterShiftAssignment (applyRosterShiftAssignment)
 import Application.RosterTemplates (RosterTemplateActor,
                                     replaceRosterTemplateContentInCurrentTransaction,
@@ -34,7 +36,7 @@ applyPreparedApplication actor prepared = do
             |> updateRecord
             |> void
     templateChanged <- persistCleanedTemplateSnapshot actor prepared
-    applyDayStates prepared
+    applyDayStates now prepared
     lanes <- ensureTargetLanes prepared
     let laneByDayAndName = Map.fromList [((lane.rosterDayId, Text.toCaseFold (Text.strip lane.name)), lane) | lane <- lanes]
     forM_ prepared.preparedShiftPlans \plan -> do
@@ -52,6 +54,7 @@ applyPreparedApplication actor prepared = do
             |> applyRosterShiftAssignment plan.preparedAssignment
             |> createRecord
             |> void
+    requestCalendarSyncForRosterDays (map (.id) prepared.preparedTargetDays)
     pure templateChanged
 
 persistCleanedTemplateSnapshot ::
@@ -67,8 +70,8 @@ persistCleanedTemplateSnapshot actor prepared = case prepared.preparedCleanedTem
             Left _ -> externalRuntimeInvariantFailure PersistedRuntimeInvariant "validated roster template remediation failed"
             Right _ -> pure True
 
-applyDayStates :: (?modelContext :: ModelContext) => PreparedApplication -> IO ()
-applyDayStates prepared = do
+applyDayStates :: (?modelContext :: ModelContext) => UTCTime -> PreparedApplication -> IO ()
+applyDayStates now prepared = do
     let templateDayByWeekday = Map.fromList
             [ (fromMaybe (externalRuntimeInvariantFailure PersistedRuntimeInvariant "validated Week snapshot lost weekday identity") day.weekdayIndex, day)
             | day <- prepared.preparedSaved.snapshotDays
@@ -78,8 +81,7 @@ applyDayStates prepared = do
         case Map.lookup targetWeekday templateDayByWeekday of
             Nothing -> pure ()
             Just templateDay ->
-                targetDay
-                    |> set #publicationState Draft
+                returnRosterDayToDraft now targetDay
                     |> set #isClosed templateDay.isClosed
                     |> set #rowCount templateDay.rowCount
                     |> updateRecord

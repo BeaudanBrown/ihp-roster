@@ -3,6 +3,7 @@ module Web.Admin.RosterWindowStartDay
     , rosterWeekStartsOnTouchedResources
     ) where
 
+import Application.CalendarSync.Roster (requestCalendarSyncForRosterDays)
 import Application.Helper.FrontendContract.Surface.Admin.Resource (adminExportsResource,
                                                                    adminVenueSettingsResource,
                                                                    xeroConnectionResource)
@@ -45,7 +46,9 @@ applyRosterWindowStartDay currentConfig proposedStartDay
     | currentConfig.rosterWeekStartsOn == proposedStartDay = pure currentConfig
     | otherwise = do
         disablePayrollReportsForCalendarChange currentConfig.venueId
-        normalizePublishedRosterWindows (Id currentConfig.venueId) proposedStartDay
+        now <- getCurrentTime
+        normalizePublishedRosterWindows now (Id currentConfig.venueId) proposedStartDay
+            >>= requestCalendarSyncForRosterDays
         currentConfig
             |> set #rosterWeekStartsOn proposedStartDay
             |> updateRecord

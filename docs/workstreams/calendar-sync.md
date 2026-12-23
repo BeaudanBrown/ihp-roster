@@ -145,10 +145,16 @@ publication state must set or clear the hold.
 
 ## Integration Seams
 
-- Publication and open-shift changes: `Web/RosterWeeks/Mutations.hs`.
+- Publication and open-shift changes: `Web/RosterWeeks/Mutations.hs`. Applying a
+  roster template also returns a published week to Draft:
+  `Web/RosterWeeks/TemplateApplication/Persistence.hs`.
 - Roster start day changes: `Web/Admin/RosterWindowStartDay.hs`.
-- Staff removal: `Web/Staff/Mutations.hs`. Linking a user to staff on invitation
-  acceptance: `Web/Users/Mutations.hs`.
+- Staff removal: `Web/Staff/Mutations.hs`. Accepting an invitation always creates
+  a new user, who cannot have a calendar yet, so it needs no trigger. A future
+  way for an existing user to join a venue would, as would user deactivation,
+  which the application does not offer today.
+- Renaming a venue, roster group or shift type does not request a sync. Events
+  take the new name when the person's calendar next syncs.
 - Jobs: `Application/Async/`. System-wide failures:
   `Application/OperationalIncident/`.
 - Profile UI and badge: `Web/View/Profiles/` and `Web/View/Layout.hs`.

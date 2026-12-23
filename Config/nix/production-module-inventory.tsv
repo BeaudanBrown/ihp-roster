@@ -30,6 +30,7 @@ Application/CalendarSync/Job.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Mutations.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Plan.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Provider.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Roster.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Source.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/TokenCipher.hs	production	runtime	Main	Reachable from Main
 Application/EmailDelivery.hs	production	runtime	Main	Reachable from Main

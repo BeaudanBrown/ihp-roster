@@ -13,6 +13,7 @@ module Web.Staff.Mutations
     , updateStaffShiftPreferences
     ) where
 
+import Application.CalendarSync.Roster (requestCalendarSyncForStaff)
 import Application.Helper.FrontendContract.Surface.Admin.Resource (adminInvitesResource)
 import Application.Helper.FrontendContract.Surface.LeaveRequests.Resource (archivedLeaveRequestsResource,
                                                                            deniedLeaveRequestsResource,
@@ -243,6 +244,7 @@ removeStaffMember staff
                                 invitation
                                     |> set #status (Revoked)
                                     |> updateRecord
+                        requestCalendarSyncForStaff [unpackId lockedStaff.id]
                         forM_ lockedStaff.userId \linkedUserId -> do
                             targetSetupTokens <- query @PasskeySetupToken
                                 |> filterWhere (#venueId, Just (unpackId currentVenueId))
