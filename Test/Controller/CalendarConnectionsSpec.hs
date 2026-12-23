@@ -74,7 +74,7 @@ tests = aroundAll withDatabaseTestContext do
                 withFakeProvider \_ -> do
                     (worker, venue) <- createWorker "calendar-connect@example.com"
                     page <- withUserAndCurrentVenue worker venue.id (callAction EditProfileAction)
-                    page `responseBodyShouldContain` "Connect Google Calendar"
+                    page `responseBodyShouldContain` "Not connected"
 
                     started <- withUserAndCurrentVenue worker venue.id (callAction StartCalendarConnectionAction)
                     location started `shouldSatisfy` Text.isPrefixOf "https://provider.test/authorize"
@@ -133,7 +133,7 @@ tests = aroundAll withDatabaseTestContext do
                     (worker, venue) <- createWorker "calendar-reconnect@example.com"
                     broken <- connect worker CalendarReconnectionRequired
                     page <- withUserAndCurrentVenue worker venue.id (callAction EditProfileAction)
-                    page `responseBodyShouldContain` "Reconnect Google Calendar"
+                    page `responseBodyShouldContain` ">Reconnect<"
                     page `responseBodyShouldContain` "aria-label=\"Google Calendar needs reconnecting\""
 
                     writeIORef fake.existing False
