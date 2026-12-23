@@ -72,6 +72,7 @@ applicationTableNames =
     , "roster_slots"
     , "roster_notification_runs"
     , "calendar_connections"
+    , "calendar_oauth_states"
     , "calendar_event_links"
     , "staff_shift_preferences"
     , "leave_requests"

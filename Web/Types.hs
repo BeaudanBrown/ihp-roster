@@ -71,6 +71,12 @@ data ProfilesController
     | UpdateProfileAction
     deriving (Eq, Show, Data)
 
+data CalendarConnectionsController
+    = StartCalendarConnectionAction
+    | GoogleCalendarCallbackAction
+    | DisconnectCalendarAction
+    deriving (Eq, Show, Data)
+
 data TimesheetsController
     = TimesheetsAction
     | ShowTimesheetWindowAction { anchorDate :: !Text }

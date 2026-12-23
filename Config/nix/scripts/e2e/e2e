@@ -409,6 +409,11 @@ SQL
         export STRIPE_SECRET_KEY=sk_test_123
         export STRIPE_WEBHOOK_SECRET=whsec_e2e_strict_boundary
         export STRIPE_PRICE_LOOKUP_KEY=bepis_venue_monthly_aud_100
+        # Shows the calendar feature. Specs must intercept every provider request.
+        export GOOGLE_CALENDAR_CLIENT_ID=e2e-client
+        export GOOGLE_CALENDAR_CLIENT_SECRET=e2e-secret
+        export GOOGLE_CALENDAR_REDIRECT_URI=https://e2e.invalid/oauth/google-calendar/callback
+        export GOOGLE_CALENDAR_TOKEN_ENCRYPTION_KEY=e2e-calendar-key
         verification_phase e2e-stripe-startup "$shard_index" start
         bepis_runtime_start "$shard_dir/stripe-mock.pid" "$shard_dir/stripe-mock.log" e2e-stripe-mock \
             "$E2E_STRIPE_MOCK_BIN" "$stripe_mock_port" >/dev/null || {

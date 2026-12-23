@@ -1,5 +1,7 @@
 module Web.Controller.Profiles where
 
+import Application.CalendarSync.Connection (CalendarConnectionState,
+                                            fetchCalendarConnectionState)
 import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue (..))
 import Application.Helper.FrontendContract.Surface.Request (attachSurfaceRequestFieldErrors,
                                                             surfaceRequestFieldErrorsMessage)
@@ -54,6 +56,7 @@ instance Controller ProfilesController where
             leaveRequests <- profileActionSpan "profile.page.fetch_leave_requests" fetchCurrentUserLeaveRequests
             leaveRequestForm <- profileActionSpan "profile.page.build_leave_form" buildDefaultLeaveRequest
             staffManagementFields <- profileActionSpan "profile.page.fetch_management_fields" (fetchProfileStaffManagementFields maybeExistingStaff Nothing)
+            calendarState <- profileActionSpan "profile.page.fetch_calendar" fetchProfileCalendarState
             now <- getCurrentTime
             profileActionSpan "profile.page.render_response" (render EditView { .. })
 
@@ -88,6 +91,7 @@ instance Controller ProfilesController where
                     Right (SubmittedStaffProfileDetails submitted) -> map Id (fromMaybe [] submitted.submittedRosterGroupIds)
                     _ -> []
         staffManagementFields <- fetchProfileStaffManagementFields maybeExistingStaff (case submissionResult of Right SubmittedStaffProfileDetails {} -> Just submittedRosterGroupIds; _ -> Nothing)
+        calendarState <- fetchProfileCalendarState
         now <- getCurrentTime
         (preferenceWeekdays, selectedShiftPreferences) <-
             case submissionResult of
@@ -233,6 +237,13 @@ profilePreferenceViewDataWithSubmitted _maybeStaff submittedShiftPreferenceKeys 
 
 normalizeProfileOpenSection :: (?context :: ControllerContext) => Text -> Text
 normalizeProfileOpenSection section
-    | section == "security" && currentUserIsImpersonating = "profile"
-    | section `elem` ["profile", "preferences", "security", "leave"] = section
+    | section `elem` ["security", "calendar"] && currentUserIsImpersonating = "profile"
+    | section `elem` ["profile", "preferences", "security", "calendar", "leave"] = section
     | otherwise = ""
+
+-- | 'Nothing' hides the section: support staff must not see or change whether
+-- someone has connected a personal calendar.
+fetchProfileCalendarState :: (?context :: ControllerContext, ?modelContext :: ModelContext) => IO (Maybe CalendarConnectionState)
+fetchProfileCalendarState
+    | currentUserIsImpersonating = pure Nothing
+    | otherwise = fetchCalendarConnectionState GoogleCalendar effectiveCurrentUser.id

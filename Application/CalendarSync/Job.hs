@@ -11,6 +11,7 @@ import Application.Async.Boundary (throwAppJobError)
 import Application.Async.Error (AppJobError (..))
 import Application.Async.Payload (decodeAppJobPayloadV1)
 import Application.Async.Queue
+import Application.CalendarSync.Configuration (openConnectionClient)
 import Application.CalendarSync.Mutations
 import Application.CalendarSync.Plan
 import Application.CalendarSync.Provider
@@ -68,8 +69,7 @@ performCalendarSyncJob appJob = do
         CalendarSyncRuntime
             { syncCurrentTime = getCurrentTime
             , syncAppBaseUrl
-            -- No provider adapter exists yet, so no connection can either.
-            , syncOpenClient = \_ -> pure (Left CalendarApplicationMisconfigured)
+            , syncOpenClient = openConnectionClient
             }
         appJob
 
@@ -187,7 +187,8 @@ handleFailure runtime appJob payload connection = \case
   where
     requireReconnection = do
         current <- fetch connection.id
-        when (current.connectionStatus == CalendarConnected) do
+        -- The person may have reconnected while this job used the old access.
+        when (current.connectionStatus == CalendarConnected && current.encryptedRefreshToken == connection.encryptedRefreshToken) do
             void (current |> set #connectionStatus CalendarReconnectionRequired |> updateRecord)
         releaseCalendarSyncLease appJob.id connection.id
 

@@ -137,7 +137,8 @@ publication state must set or clear the hold.
   memberships bypass the hold.
 - Derive event IDs from the roster slot ID so that a retried create cannot
   duplicate an event. Confirm in staging how Google treats reuse of a deleted
-  event's ID.
+  event's ID. The adapter uses a new ID if Google will neither reuse nor restore
+  the old one.
 - Creating a calendar cannot be made idempotent in the same way. A crash between
   creation and saving its ID can leave an empty extra calendar, which the person
   can delete.

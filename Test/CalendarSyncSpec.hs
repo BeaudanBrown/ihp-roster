@@ -100,6 +100,8 @@ fakeRuntime fake = CalendarSyncRuntime
   where
     client = CalendarClient
         { createCalendar = call "create-calendar" (pure "calendar-1")
+        , calendarExists = \_ -> call "calendar-exists" (pure True)
+        , deleteCalendar = \_ -> call "delete-calendar" (pure ())
         , upsertEvent = \_ knownEventId event -> call "upsert" do
             let eventId = fromMaybe ("event-" <> tshow event.eventRosterSlotId) knownEventId
             modifyIORef' fake.fakeEvents (Map.insert eventId event)

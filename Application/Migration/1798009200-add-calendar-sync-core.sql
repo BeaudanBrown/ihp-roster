@@ -10,8 +10,6 @@ CREATE TABLE calendar_connections (
     connection_status calendar_connection_status_enum DEFAULT 'calendar_connected' NOT NULL,
     external_calendar_id TEXT DEFAULT NULL,
     encrypted_refresh_token TEXT DEFAULT NULL,
-    encrypted_access_token TEXT DEFAULT NULL,
-    access_token_expires_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     requested_revision INT DEFAULT 1 NOT NULL,
     synced_revision INT DEFAULT 0 NOT NULL,
     sync_lease_job_id UUID DEFAULT NULL,
@@ -23,7 +21,18 @@ CREATE TABLE calendar_connections (
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
     CHECK (synced_revision >= 0),
     CHECK (requested_revision >= synced_revision),
-    CHECK ((connection_status = 'calendar_disconnected' AND disconnected_at IS NOT NULL AND encrypted_refresh_token IS NULL AND encrypted_access_token IS NULL) OR (connection_status <> 'calendar_disconnected' AND disconnected_at IS NULL AND encrypted_refresh_token IS NOT NULL))
+    CHECK ((connection_status = 'calendar_disconnected' AND disconnected_at IS NOT NULL AND encrypted_refresh_token IS NULL) OR (connection_status <> 'calendar_disconnected' AND disconnected_at IS NULL AND encrypted_refresh_token IS NOT NULL))
+);
+CREATE TABLE calendar_oauth_states (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
+    user_id UUID NOT NULL,
+    provider calendar_provider_enum NOT NULL,
+    state_digest TEXT NOT NULL,
+    encrypted_code_verifier TEXT NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    UNIQUE(state_digest),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 CREATE TABLE calendar_event_links (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
@@ -42,3 +51,4 @@ CREATE TABLE calendar_event_links (
 );
 CREATE UNIQUE INDEX idx_calendar_connections_live_user_provider ON calendar_connections (user_id, provider) WHERE disconnected_at IS NULL;
 CREATE INDEX idx_calendar_event_links_roster_day ON calendar_event_links (roster_day_id);
+CREATE INDEX idx_calendar_oauth_states_user ON calendar_oauth_states (user_id);

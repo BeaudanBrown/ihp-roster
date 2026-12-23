@@ -2,6 +2,7 @@
 
 module Web.View.Profiles.Edit where
 
+import Application.CalendarSync.Connection (CalendarConnectionState)
 import Application.Helper.Controller (currentUserIsImpersonating,
                                       effectiveCurrentUser)
 import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue (..))
@@ -18,6 +19,7 @@ import Web.LeaveRequests.SelfService (renderSelfServiceLeaveFormMount)
 import Web.Profiles.FrontendSurface
 import Web.View.Passkeys.Management (renderPasskeyManagement)
 import Web.View.Prelude
+import Web.View.Profiles.Calendar (profileCalendarAccordionSection)
 import Web.View.StaffProfileForm
 import Web.View.StaffProfileSections
 
@@ -80,6 +82,7 @@ data EditView = EditView
     , leaveRequests            :: [LeaveRequest]
     , leaveRequestForm         :: LeaveRequest
     , staffManagementFields    :: Maybe StaffManagementFieldData
+    , calendarState            :: Maybe CalendarConnectionState
     , now                      :: UTCTime
     , openSection              :: Text
     }
@@ -105,7 +108,7 @@ instance View EditView where
                         renderProfileSurface
                             staff
                             openSection
-                            (renderprofileContentLiveFragmentWithManagement staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields now openSection)
+                            (renderprofileContentLiveFragmentWithManagement staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields calendarState now openSection)
                     }
             })
 
@@ -121,14 +124,14 @@ renderProfileSurface staff _openSection body =
     |]
 
 
-renderprofileContentLiveFragmentWithManagement :: (?context :: ControllerContext) => Staff -> Text -> [PreferenceWeekday] -> [ShiftPreferenceSelection] -> [Passkey] -> [LeaveRequest] -> LeaveRequest -> Maybe StaffManagementFieldData -> UTCTime -> Text -> Html
-renderprofileContentLiveFragmentWithManagement staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields now openSection =
+renderprofileContentLiveFragmentWithManagement :: (?context :: ControllerContext) => Staff -> Text -> [PreferenceWeekday] -> [ShiftPreferenceSelection] -> [Passkey] -> [LeaveRequest] -> LeaveRequest -> Maybe StaffManagementFieldData -> Maybe CalendarConnectionState -> UTCTime -> Text -> Html
+renderprofileContentLiveFragmentWithManagement staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields calendarState now openSection =
     let accordionConfig =
             StaffProfileAccordionConfig
                 { staffProfileAccordionId = profileSectionsAccordionId
                 , staffProfileAccordionOpenSection = openSection
                 , staffProfileAccordionSections =
-                    profileAccordionSections staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields now
+                    profileAccordionSections staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields calendarState now
                 }
      in [hsx|
         <div id={profileContentFragmentId}>
@@ -136,12 +139,13 @@ renderprofileContentLiveFragmentWithManagement staff currentUserEmail preference
         </div>
     |]
 
-profileAccordionSections :: (?context :: ControllerContext) => Staff -> Text -> [PreferenceWeekday] -> [ShiftPreferenceSelection] -> [Passkey] -> [LeaveRequest] -> LeaveRequest -> Maybe StaffManagementFieldData -> UTCTime -> [StaffProfileAccordionSection]
-profileAccordionSections staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields now =
+profileAccordionSections :: (?context :: ControllerContext) => Staff -> Text -> [PreferenceWeekday] -> [ShiftPreferenceSelection] -> [Passkey] -> [LeaveRequest] -> LeaveRequest -> Maybe StaffManagementFieldData -> Maybe CalendarConnectionState -> UTCTime -> [StaffProfileAccordionSection]
+profileAccordionSections staff currentUserEmail preferenceWeekdays selectedShiftPreferences passkeys leaveRequests leaveRequestForm staffManagementFields calendarState now =
     [ profileDetailsAccordionSection staff currentUserEmail staffManagementFields
     , profilePreferencesAccordionSection preferenceWeekdays selectedShiftPreferences
     ]
         <> [profileSecurityAccordionSection now passkeys | not currentUserIsImpersonating]
+        <> map profileCalendarAccordionSection (maybeToList calendarState)
         <> [profileLeaveAccordionSection staff leaveRequestForm leaveRequests]
 
 profileDetailsAccordionSection :: Staff -> Text -> Maybe StaffManagementFieldData -> StaffProfileAccordionSection

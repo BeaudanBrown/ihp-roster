@@ -23,11 +23,15 @@ Application/Billing/Persistence.hs	production	runtime	Main	Reachable from Main
 Application/Billing/Reconciliation.hs	production	runtime	Main	Reachable from Main
 Application/Billing/Stripe.hs	production	runtime	Main	Reachable from Main
 Application/Billing/Webhook.hs	production	runtime	Main	Reachable from Main
-Application/CalendarSync/Job.hs	production	runtime	WorkerMain	Reachable from WorkerMain
-Application/CalendarSync/Mutations.hs	production	runtime	WorkerMain	Reachable from WorkerMain
-Application/CalendarSync/Plan.hs	production	runtime	WorkerMain	Reachable from WorkerMain
-Application/CalendarSync/Provider.hs	production	runtime	WorkerMain	Reachable from WorkerMain
-Application/CalendarSync/Source.hs	production	runtime	WorkerMain	Reachable from WorkerMain
+Application/CalendarSync/Configuration.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Connection.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Google.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Job.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Mutations.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Plan.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Provider.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Source.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/TokenCipher.hs	production	runtime	Main	Reachable from Main
 Application/EmailDelivery.hs	production	runtime	Main	Reachable from Main
 Application/EmailDelivery/Correlation.hs	production	runtime	Main	Reachable from Main
 Application/EmailDelivery/Enqueue.hs	production	runtime	Main	Reachable from Main
@@ -519,6 +523,7 @@ Web/Controller/Admin/Xero/StaffMappings.hs	production	runtime	Main	Reachable fro
 Web/Controller/Admin/Xero/Timesheets.hs	production	runtime	Main	Reachable from Main
 Web/Controller/Auth.hs	production	runtime	Main	Reachable from Main
 Web/Controller/Billing.hs	production	runtime	Main	Reachable from Main
+Web/Controller/CalendarConnections.hs	production	runtime	Main	Reachable from Main
 Web/Controller/E2ETest.hs	production	runtime	Main	Reachable from Main
 Web/Controller/Exports.hs	production	runtime	Main	Reachable from Main
 Web/Controller/Feedback.hs	production	runtime	Main	Reachable from Main
@@ -660,6 +665,7 @@ Web/View/Passkeys/SetupModal.hs	production	runtime	Main	Reachable from Main
 Web/View/Passkeys/StepUp.hs	production	runtime	Main	Reachable from Main
 Web/View/PasswordResets/Edit.hs	production	runtime	Main	Reachable from Main
 Web/View/Prelude.hs	production	runtime	Main	Reachable from Main
+Web/View/Profiles/Calendar.hs	production	runtime	Main	Reachable from Main
 Web/View/Profiles/Edit.hs	production	runtime	Main	Reachable from Main
 Web/View/RosterTemplates/ApplicationConfirmation.hs	production	runtime	Main	Reachable from Main
 Web/View/RosterTemplates/CaptureConfirmation.hs	production	runtime	Main	Reachable from Main

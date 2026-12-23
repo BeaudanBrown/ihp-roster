@@ -3,6 +3,7 @@ module Web.FrontController where
 import Application.Billing.Checkout (venueSubscriptionIsLive)
 import Application.Billing.Stripe (StripeDeploymentControls (..),
                                    readStripeDeploymentControls)
+import Application.CalendarSync.Connection (calendarNeedsReconnection)
 import Application.Helper.BrowserFailure (isBrowserPageRequest)
 import Application.Helper.Feedback (PrivateFeedbackCount (..), fetchPrivateFeedbackCount)
 import Application.Helper.NavigationContextInitialization (deferNavigationContextInitialization)
@@ -16,6 +17,7 @@ import Application.Helper.FrontendContract.LiveUpdateValues (liveUpdateSocketPat
 import Web.Controller.Admin () -- Mounted controller instance.
 import Web.Controller.Auth () -- Mounted controller instance.
 import Web.Controller.Billing () -- Mounted controller instance.
+import Web.Controller.CalendarConnections () -- Mounted controller instance.
 import Web.Controller.E2ETest () -- Mounted controller instance.
 import Web.Controller.Exports () -- Mounted controller instance.
 import Web.Controller.RecipientGroups () -- Mounted controller instance.
@@ -47,6 +49,7 @@ instance FrontController WebApplication where
         , parseRoute @PasskeysController
         , parseRoute @UsersController
         , parseRoute @ProfilesController
+        , parseRoute @CalendarConnectionsController
         , parseRoute @TimesheetsController
         , parseRoute @LeaveRequestsController
         , parseRoute @ExportsController
@@ -81,6 +84,7 @@ instance InitControllerContext WebApplication where
                     profileActionSpan "context.support-options.init" initSupportImpersonationOptions
                     initBillingNavigationContext
                     initFeedbackContext
+                    initCalendarNavigationContext
 
 initBillingNavigationContext :: (?context :: ControllerContext, ?modelContext :: ModelContext) => IO ()
 initBillingNavigationContext =
@@ -108,3 +112,10 @@ initFeedbackContext =
                 then profileActionSpan "context.feedback.fetch_private_count" fetchPrivateFeedbackCount
                 else pure (PrivateFeedbackCount 0)
         modifyRequestVenueState \state -> state { privateFeedback = privateCount }
+
+initCalendarNavigationContext :: (?context :: ControllerContext, ?modelContext :: ModelContext) => IO ()
+initCalendarNavigationContext =
+    unless currentUserIsImpersonating $
+        profileActionSpan "context.calendar.init" do
+            needsReconnection <- calendarNeedsReconnection authenticatedCurrentUser.id
+            modifyRequestVenueState \state -> state { calendarReconnectionNeeded = needsReconnection }

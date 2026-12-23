@@ -3,6 +3,8 @@
 module Application.CalendarSync.Provider
     ( CalendarClient (..)
     , CalendarEvent (..)
+    , CalendarGrant (..)
+    , CalendarProvider (..)
     , CalendarProviderFailure (..)
     ) where
 
@@ -18,10 +20,31 @@ data CalendarEvent = CalendarEvent
     }
     deriving (Eq, Show)
 
+-- | How a person grants, uses and withdraws access.
+data CalendarProvider = CalendarProvider
+    { authorizationUrl :: !(Text -> Text -> Text)
+    -- ^ Takes the state token and the PKCE S256 code challenge.
+    , exchangeCode     :: !(Text -> Text -> IO (Either CalendarProviderFailure CalendarGrant))
+    -- ^ Takes the authorisation code and PKCE code verifier. Fails unless every
+    -- permission Bepis needs was granted.
+    , openClient       :: !(Text -> IO (Either CalendarProviderFailure CalendarClient))
+    -- ^ Takes a refresh token.
+    , revokeAccess     :: !(Text -> IO (Either CalendarProviderFailure ()))
+    -- ^ Takes a refresh token. Succeeds when access was already withdrawn.
+    }
+
+data CalendarGrant = CalendarGrant
+    { grantRefreshToken :: !Text
+    , grantClient       :: !CalendarClient
+    }
+
 -- | Operations already authorised for one connection.
 data CalendarClient = CalendarClient
     { createCalendar :: !(IO (Either CalendarProviderFailure Text))
     -- ^ Returns the provider's calendar ID.
+    , calendarExists :: !(Text -> IO (Either CalendarProviderFailure Bool))
+    , deleteCalendar :: !(Text -> IO (Either CalendarProviderFailure ()))
+    -- ^ Succeeds when the calendar is already gone.
     , upsertEvent    :: !(Text -> Maybe Text -> CalendarEvent -> IO (Either CalendarProviderFailure Text))
     -- ^ Takes the calendar ID, any known event ID and the content; returns the
     -- event ID. Repeating a create for the same roster slot must not duplicate

@@ -34,6 +34,7 @@ data RequestVenueState = RequestVenueState
     , billingNavigation :: !BillingNavigationContext
     , managementMode :: !ManagementModeContext
     , privateFeedback :: !Int
+    , calendarReconnectionNeeded :: !Bool
     }
 
 -- Navigation facts, not a Stripe client dependency: generators also consume
@@ -70,6 +71,7 @@ venueRequestStateMiddleware = navigationContextInitializationMiddleware . insert
     , billingNavigation = BillingNavigationContext False False
     , managementMode = ManagementModeContext False True False False
     , privateFeedback = 0
+    , calendarReconnectionNeeded = False
     }
 
 requestVenueState :: (?context :: ControllerContext) => RequestVenueState

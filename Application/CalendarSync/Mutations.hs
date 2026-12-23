@@ -3,6 +3,7 @@
 module Application.CalendarSync.Mutations
     ( acquireCalendarSyncLease
     , completeCalendarSync
+    , consumeCalendarOauthState
     , releaseCalendarSyncLease
     , requestCalendarRevision
     , requestCalendarRevisionsForUsers
@@ -58,3 +59,12 @@ releaseCalendarSyncLease appJobId connectionId =
     unsafeSqlExecDiscardResult
         "UPDATE calendar_connections SET sync_lease_job_id = NULL, sync_lease_expires_at = NULL, updated_at = NOW() WHERE id = ? AND sync_lease_job_id = ?"
         (unpackId connectionId, unpackId appJobId)
+
+-- | Removes the attempt and returns its encrypted code verifier, so that each
+-- state can be used only once, by the person who started it.
+consumeCalendarOauthState :: (?modelContext :: ModelContext) => UTCTime -> Id User -> CalendarProviderEnum -> Text -> IO (Maybe Text)
+consumeCalendarOauthState now userId provider stateDigest = do
+    consumed :: [PG.Only Text] <- unsafeSqlQuery
+        "DELETE FROM calendar_oauth_states WHERE state_digest = ? AND user_id = ? AND provider = ?::calendar_provider_enum AND expires_at > ? RETURNING encrypted_code_verifier"
+        (stateDigest, unpackId userId, inputValue provider, now)
+    pure (listToMaybe [encryptedCodeVerifier | PG.Only encryptedCodeVerifier <- consumed])

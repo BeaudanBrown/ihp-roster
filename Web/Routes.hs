@@ -10,6 +10,16 @@ instance AutoRoute PasswordResetsController
 instance AutoRoute PasskeysController
 instance AutoRoute UsersController
 instance AutoRoute ProfilesController
+instance AutoRoute CalendarConnectionsController where
+    -- Registered with Google, so this path must not change.
+    customRoutes = do
+        string "/oauth/google-calendar/callback"
+        endOfInput
+        onlyAllowMethods [GET, HEAD]
+        pure GoogleCalendarCallbackAction
+
+    customPathTo GoogleCalendarCallbackAction = Just "/oauth/google-calendar/callback"
+    customPathTo _ = Nothing
 instance AutoRoute TimesheetsController
 instance AutoRoute LeaveRequestsController
 instance AutoRoute ExportsController
