@@ -14,7 +14,6 @@ import qualified Data.Aeson as Aeson
 import qualified Data.IORef as IORef
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking (withContext)

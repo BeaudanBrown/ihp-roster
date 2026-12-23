@@ -162,7 +162,7 @@ respondWithTimesheetChooser windowStart selectedStaffFilterId = \case
             else render TimesheetChooserView { .. }
 
 respondWithNewTimesheetForm :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) => Day -> Maybe UUID -> Either TimesheetCreationBlocker NewTimesheetRenderModel -> IO ResponseReceived
-respondWithNewTimesheetForm windowStart selectedStaffFilterId = \case
+respondWithNewTimesheetForm windowStart _selectedStaffFilterId = \case
     Left blocker -> do
         let message = case blocker of
                 NoTimesheetStaff -> "No staff record found. Contact an administrator."

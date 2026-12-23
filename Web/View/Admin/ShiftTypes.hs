@@ -102,7 +102,7 @@ renderShiftTypeRows shiftTypes showInactive awardLevels awardLevelBaseRates impo
         visibleRows = activeRows <> if showInactive then inactiveRows else []
 
 renderShiftTypeRow :: [ShiftType] -> Bool -> [AwardLevel] -> [AwardLevelBaseRate] -> [XeroImportedPayItem] -> Int -> (Int, ShiftType) -> Html
-renderShiftTypeRow shiftTypes showInactive awardLevels awardLevelBaseRates importedPayItems activeCount (shiftTypeIndex, shiftType) =
+renderShiftTypeRow _shiftTypes showInactive awardLevels awardLevelBaseRates importedPayItems activeCount (shiftTypeIndex, shiftType) =
     renderFrontendSurfaceActionForm (AdminAction.updateShiftTypeAction fields) updateRoute rowFormBody
     where
         rowFormBody = [hsx|

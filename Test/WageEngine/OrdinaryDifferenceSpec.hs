@@ -4,8 +4,6 @@ import Application.VenueTime
 import Application.WageEngine
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
 import IHP.Prelude
 import Test.Hspec
 import Test.WageEngine.Fixture

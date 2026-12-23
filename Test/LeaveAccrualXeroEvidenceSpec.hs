@@ -8,7 +8,6 @@ import Application.LeaveAccrual.XeroEvidence
 import qualified Data.Aeson as Aeson
 import Data.Scientific (Scientific)
 import qualified Data.Set as Set
-import Data.Time.Calendar (fromGregorian)
 import qualified Data.Vector as Vector
 import IHP.Prelude
 import Test.Hspec

@@ -5,8 +5,6 @@ import Application.LeaveAccrual.Types
 import Application.WageEngine.Types (PaidTimeKind (..), PaidTimeSegment (..),
                                      SourceCondition (..))
 import qualified Data.Set as Set
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
 import IHP.Prelude
 import Test.Hspec
 

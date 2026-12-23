@@ -1,11 +1,9 @@
 module Test.ResetIsolationSpec where
 
 import Application.Fixture.Reset (applicationTableNames, resetPopulatedTables)
-import Control.Exception (ErrorCall, IOException, SomeException,
-                          displayException, try)
+import Control.Exception (ErrorCall, try)
 import Control.Monad (filterM)
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
 import qualified Database.PostgreSQL.Simple.Types as PGTypes
 import Generated.Types
 import qualified Hasql.Errors as Hasql

@@ -19,7 +19,6 @@ import Data.Scientific (Scientific)
 import qualified Data.Text as Text
 
 import Data.Either (isRight)
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

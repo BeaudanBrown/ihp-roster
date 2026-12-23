@@ -24,7 +24,6 @@ import Application.Xero.ReferenceSyncJob
 import Application.Xero.ReferenceSyncRequest
 import Application.Xero.Timesheets.ApprovalRecovery (recoverPreparationApprovals)
 import Application.Xero.Timesheets.Prepare (loadXeroTimesheetPreparationView)
-import Config
 import qualified Control.Exception as Exception
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as AesonKeyMap
@@ -38,10 +37,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
-import IHP.HaskellSupport
 import IHP.Hspec
-import IHP.Prelude
 import IHP.Test.Mocking
 import Network.HTTP.Types.Status
 import Network.Wai (Response, responseHeaders)

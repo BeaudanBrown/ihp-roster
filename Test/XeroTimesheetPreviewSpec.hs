@@ -3,12 +3,10 @@ module Test.XeroTimesheetPreviewSpec where
 import Application.Helper.XeroTimesheetReadiness hiding
                                                  (validateXeroTimesheetReadiness)
 import qualified Application.Helper.XeroTimesheetReadiness as Readiness
-import Application.WageEngine (EarningsComponent (..), WageCalculation (..))
 import Application.Xero.Timesheets.Preview
 import Control.Exception (try)
 import qualified Data.Aeson as Aeson
 import Data.Either (isLeft)
-import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude

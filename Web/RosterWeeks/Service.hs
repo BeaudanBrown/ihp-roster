@@ -74,7 +74,7 @@ copyRosterSlotToDay venueConfig sourceDay targetDay selections slot = do
             |> set #timezone venueConfig.timezone
 
 copyRosterSlotBoundariesToDate :: VenueConfig -> Day -> Day -> ShiftCopyOccurrenceSelections -> RosterSlot -> Either BoundaryModelError (Maybe UTCTime, Maybe UTCTime)
-copyRosterSlotBoundariesToDate venueConfig sourceRosterDate targetRosterDate selections slot = do
+copyRosterSlotBoundariesToDate _venueConfig sourceRosterDate targetRosterDate selections slot = do
     sourceTiming <- either (Left . rosterIntegrityBoundaryError) Right (decodeRosterShiftTiming slot)
     let source = rosterShiftTimingBoundaries sourceTiming
         sourceStartDate = (authoritativeStartLocalTime source).localDay

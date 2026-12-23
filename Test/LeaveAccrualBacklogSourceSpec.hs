@@ -11,7 +11,6 @@ import Application.Xero.Timesheets.Reservation
 import qualified Control.Monad
 import qualified Data.Aeson as Aeson
 import qualified Data.Set as Set
-import Data.Time.LocalTime (TimeOfDay (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking (withContext)

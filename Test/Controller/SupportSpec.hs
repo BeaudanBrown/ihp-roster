@@ -15,7 +15,6 @@ import Application.Support.LiveUpdates
 import Application.Xero.Timesheets.Reservation (XeroTimesheetReservation (..),
                                                 XeroTimesheetReservationOutcome (..),
                                                 reserveXeroTimesheetSubmissionRun)
-import Config
 import qualified Control.Monad
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as AesonKeyMap
@@ -23,15 +22,10 @@ import Data.Bits (xor)
 import qualified Data.ByteString as ByteString
 import Data.Scientific (Scientific)
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (addUTCTime)
-import Data.Time.LocalTime (TimeOfDay (..))
 import qualified Data.UUID as UUID
 import Generated.Types
 import IHP.ControllerPrelude
-import IHP.FrameworkConfig
 import IHP.Hspec
-import IHP.Prelude
 import IHP.Test.Mocking
 import qualified Network.HTTP.Types as HTTP
 import Network.HTTP.Types.Status

@@ -3,8 +3,6 @@ module Test.XeroPayAdjustmentFindingsSpec where
 import qualified Application.VenueTime.Seconds as Seconds
 import Application.WageEngine
 import Application.Xero.PayAdjustmentFindings
-import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), addUTCTime)
 import qualified Data.UUID as UUID
 import IHP.Prelude
 import Test.Hspec

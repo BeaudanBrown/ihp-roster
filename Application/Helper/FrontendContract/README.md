@@ -69,16 +69,13 @@ do not leak into either registry.
 
 ## Generated Haskell Surface Adapters
 
-Frontend-contract generation is a separate Nix output, not a production runtime
-entry point. `.#frontend-contract-tools` owns the TypeScript contract and
-Surface Haskell-adapter renderers. Its checked
-module inventory distinguishes tooling-only modules from shared canonical
-authority modules without duplicating those source-derived counts here; shared
-reflection remains in production only where runtime
-builders, parsers, values, or metadata actually import it. The optimized server
-closure must never reference the tooling output. Package-backed CI freshness
-checks regenerate TypeScript and all managed Haskell adapters and private
-proofs before accepting checked-in generated artifacts.
+The TypeScript contract and Surface Haskell-adapter generators are development
+tools, not production runtime entry points. They build from the working tree and
+the production module inventory keeps them out of the optimized server; shared
+reflection stays in production only where runtime builders, parsers, values, or
+metadata import it. CI freshness checks regenerate TypeScript and all managed
+Haskell adapters and private proofs before accepting checked-in generated
+artifacts.
 
 `AppShellAction` is the server-rendered lane for app-owned shell request initiators
 that are not owned by a mounted `FrontendSurface`, including dialog/overlay

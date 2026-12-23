@@ -5,7 +5,6 @@ import Application.LeaveAccrual.Calculate
 import Application.LeaveAccrual.Types
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Time.Calendar (fromGregorian)
 import IHP.Prelude
 import Test.Hspec
 

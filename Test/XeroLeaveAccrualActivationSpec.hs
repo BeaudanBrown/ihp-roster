@@ -13,8 +13,6 @@ import Application.Xero.LeaveAccrualActivation
 import Application.Xero.LeaveAccrualActivation.Status (venueLeaveAccrualActive)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
-import Data.Time.Calendar (addDays, fromGregorian)
-import Data.Time.Clock (UTCTime (..))
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking

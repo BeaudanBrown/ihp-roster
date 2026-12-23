@@ -194,7 +194,6 @@ renderLiveOpenExistingSlotBlockCells :: (?context :: ControllerContext) => [Shif
 renderLiveOpenExistingSlotBlockCells shiftTypes endTimesEnabled publishAttempted renderIndexes anchorDate calendarRevision blockIndex slot =
     let display = buildExistingSlotDisplay shiftTypes publishAttempted renderIndexes slot
         target = ExistingRosterSlotTarget slot.id anchorDate calendarRevision
-        groupKey = rosterShiftGroupKey target
         cells = readOnlyExistingSlotCells display endTimesEnabled blockIndex
         gridSpan = length cells
      in [hsx|
@@ -313,7 +312,7 @@ renderDayColumnCreateLauncherCard target =
         |]
 
 renderDayColumnSlotCard :: (?context :: ControllerContext) => Bool -> RosterAssignmentFilters -> [Staff] -> [ShiftType] -> Bool -> Bool -> RosterDay -> Int -> Int -> [RosterSlot] -> RosterRenderIndexes -> (Int, RosterWindowLane) -> Html
-renderDayColumnSlotCard isEditable assignmentFilters staffMembers shiftTypes endTimesEnabled publishAttempted rosterDay calendarRevision rowIndex rowSlots renderIndexes (_, windowLane)
+renderDayColumnSlotCard isEditable assignmentFilters staffMembers shiftTypes endTimesEnabled publishAttempted rosterDay calendarRevision rowIndex _rowSlots renderIndexes (_, windowLane)
     | rosterDay.isClosed = [hsx|<div class="roster-shift-card roster-shift-card-closed"><span>Closed</span></div>|]
     | otherwise =
         case laneForOperationalDate rosterDay.operationalDate windowLane >>= (\lane -> Map.lookup (unpackId rosterDay.id, rowIndex, unpackId lane.id) renderIndexes.rosterSlotByDayRowSlotName) of
@@ -510,7 +509,7 @@ renderRosterTimingIssue False = mempty
 renderRosterTimingIssue True = [hsx|<span class="roster-shift-timing-issue text-warning" data-roster-timing-issue="true" title="Timing needs repair">!</span>|]
 
 renderReadOnlyStaffCell :: Text -> Maybe RosterConflict -> Html
-renderReadOnlyStaffCell currentStaffLabel currentPrimaryConflict =
+renderReadOnlyStaffCell currentStaffLabel _currentPrimaryConflict =
     mconcat
         [ [hsx|<div class="app-dense-static slot-cell-static">{currentStaffLabel}</div>|] ]
 
