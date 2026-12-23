@@ -184,6 +184,101 @@ class VerificationBuildTests(unittest.TestCase):
         self.passes(self.images('retry'))
         self.assertEqual(self.output(self.root / 'retry/build/RunE2EApp'), '1')
 
+    # One violation per policy flag that a whole-program gate used to own.
+    VIOLATIONS = {
+        'unused-imports': 'module Subject where\nimport Data.List\nsubject :: Int\nsubject = 1\n',
+        'unused-matches': 'module Subject where\nsubject :: Int -> Int\nsubject argument = 1\n',
+        'unused-local-binds': 'module Subject where\nsubject :: Int\nsubject = let spare = 2 :: Int in 1\n',
+        'missing-methods': 'module Subject where\ndata Subject = Subject\ninstance Show Subject\n'
+                           'class Named a where { name :: a -> String }\ninstance Named Subject\n',
+        'incomplete-patterns': 'module Subject where\nsubject :: Maybe Int -> Int\nsubject (Just value) = value\n',
+        'incomplete-uni-patterns': 'module Subject where\nsubject :: Maybe Int -> Int\nsubject input = let Just value = input in value\n',
+        'incomplete-record-updates': 'module Subject where\ndata Subject = A { field :: Int } | B\n'
+                                     'subject :: Subject -> Subject\nsubject value = value { field = 1 }\n',
+        'incomplete-record-selectors': 'module Subject where\ndata Subject = A { field :: Int } | B\n'
+                                       'subject :: Subject -> Int\nsubject value = field value\n',
+    }
+
+    def typecheck_all(self):
+        # Full inventory; the production-inventory authority is unrelated here.
+        self.put('scripts/production-inventory.mjs', '')
+        return ['bash', str(SCRIPTS / 'haskell/typecheck')]
+
+    def test_every_policy_violation_fails_cold_and_again_warm_until_fixed(self):
+        # incomplete-patterns comes from the project's base options, not the policy.
+        self.put('Makefile', 'print-ghc-options:\n\t@echo "-i. -Werror=incomplete-patterns"\n')
+        self.assertIn('-Werror=incomplete-patterns', (REPO / 'Makefile').read_text() + self.project_options())
+        clean = 'module Subject where\nsubject :: Int\nsubject = 1\n'
+        for scope in ('Application', 'Test'):
+            for flag, source in self.VIOLATIONS.items():
+                if scope == 'Test' and flag in ('incomplete-uni-patterns', 'incomplete-record-updates', 'incomplete-record-selectors'):
+                    continue
+                with self.subTest(scope=scope, flag=flag):
+                    name = f'{scope}.Subject'
+                    self.put(f'{scope}/Subject.hs', source.replace('module Subject', f'module {name}'))
+                    for attempt in ('first', 'repeat'):
+                        result = self.command(self.typecheck_all())
+                        self.assertNotEqual(result.returncode, 0, attempt)
+                        self.assertIn(f'-W{flag}', result.stdout + result.stderr, attempt)
+                    self.put(f'{scope}/Subject.hs', clean.replace('module Subject', f'module {name}'))
+                    self.passes(self.typecheck_all())
+
+    def project_options(self):
+        return subprocess.run(['make', '-s', 'print-ghc-options', 'GHC_RTS_FLAGS='], cwd=REPO, capture_output=True, text=True, check=True).stdout
+
+    def test_image_builders_enforce_the_policy_on_modules_typecheck_has_not_seen(self):
+        self.put('Shared.hs', 'module Shared where\nimport Data.List\nvalue :: Int\nvalue = 1\n')
+        hspec = self.owned(['bash', str(SCRIPTS / 'haskell/hspec-build-image'), str(self.graph), str(self.root / 'hspec'), self.opts])
+        for command in (hspec, self.images()):
+            for _ in range(2):
+                result = self.command(command)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('unused-imports', result.stdout + result.stderr)
+        self.assertFalse((self.root / 'hspec/build/Main').exists())
+
+    def test_stricter_policy_rechecks_modules_compiled_under_the_old_one(self):
+        self.put('Application/Subject.hs', 'module Application.Subject where\nimport Data.List\nsubject :: Int\nsubject = 1\n')
+        library = self.root / 'helpers/lib/ghc.sh'
+        current = library.read_text()
+        library.unlink()
+        library.write_text(current.replace('-Werror=unused-imports ', ''))
+        self.passes(self.typecheck_all())
+        library.write_text(current)
+        result = self.command(self.typecheck_all())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('unused-imports', result.stdout + result.stderr)
+
+    def test_deleted_module_and_generated_warnings(self):
+        self.put('build/Generated/Generated/Thing.hs', 'module Generated.Thing where\nimport Data.List\nthing :: Int\nthing = 1\n')
+        self.put('Makefile', 'print-ghc-options:\n\t@echo "-i. -ibuild/Generated"\n')
+        self.put('Application/Subject.hs', 'module Application.Subject where\nimport Application.Helper\nimport Generated.Thing\nsubject :: Int\nsubject = helper + thing\n')
+        helper = self.put('Application/Helper.hs', 'module Application.Helper where\nhelper :: Int\nhelper = 1\n')
+        self.passes(self.typecheck_all())
+        helper.unlink()
+        self.assertNotEqual(self.command(self.typecheck_all()).returncode, 0)
+
+    def test_interrupted_typecheck_leaves_no_false_success(self):
+        self.put('Application/Subject.hs', 'module Application.Subject where\nimport Data.List\nsubject :: Int\nsubject = 1\n')
+        compiler = shutil.which('ghc')
+        marker = self.root / 'compile-started'
+        adapter = self.put('tools/ghc', f'#!/usr/bin/env bash\nif [[ "$*" == *Application/Subject.hs* && ! -e "{marker}" ]]; then touch "{marker}"; sleep 30; fi\nexec "{compiler}" "$@"\n')
+        adapter.chmod(0o755)
+        env = dict(self.env, PATH=str(adapter.parent) + ':' + self.env['PATH'])
+        child = subprocess.Popen(self.typecheck_all(), cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            deadline = time.monotonic() + 20
+            while not marker.exists():
+                self.assertIsNone(child.poll())
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.01)
+        finally:
+            child.terminate()
+            child.communicate(timeout=10)
+        self.assertNotEqual(child.returncode, 0)
+        result = self.command(self.typecheck_all())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('unused-imports', result.stdout + result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -18,6 +18,18 @@ set -euo pipefail
 dir="$1"
 shift
 opts="$(ihp_roster_ghc_opts) -iTest"
+
+# The same omission means a changed policy would not recheck compiled modules.
+# Discard graphs whose modules were not all compiled under the current policy.
+ihp_roster_prepare_artifacts
+policy_stamp="$dir/warning-policy"
+policy="$("$IHP_ROSTER_ARTIFACTS_BINARY" digest "$(ihp_roster_warning_policy application)" "$(ihp_roster_warning_policy test)")"
+if ! "$IHP_ROSTER_ARTIFACTS_BINARY" manifest check "$policy_stamp" "$policy" "warning-policy-v1"; then
+    rm -rf "$dir/obj" "$dir/hi" "$dir/hie"
+    mkdir -p "$dir/obj" "$dir/hi"
+    "$IHP_ROSTER_ARTIFACTS_BINARY" manifest publish "$policy_stamp" "$policy" "warning-policy-v1"
+fi
+
 common=(-no-link -dynamic-too -fwrite-ide-info -hiedir "$dir/hie" -odir "$dir/obj" -hidir "$dir/hi")
 compile() {
     local scope="$1"

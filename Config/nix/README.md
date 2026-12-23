@@ -235,7 +235,10 @@ Required controller/AutoRoute instance imports say `()` explicitly.
 
 GHC omits warning flags from its recompilation fingerprint, so every writer of
 the graph — typecheck, Hspec and E2E image builds — compiles through
-`compile-graph` before linking. No module enters the graph without the policy.
+`compile-graph` before linking. No module enters the graph without the policy. A
+failed module writes no object, so it fails again on the next run, and a changed
+policy discards the graph. `scripts/verification-build.test.py` proves this with
+real GHC.
 
 The same graph writes HIE. `weeder-check` runs `typecheck`, drops HIE for
 deleted modules and applies `weeder.toml` plus the baseline policy; it does not
