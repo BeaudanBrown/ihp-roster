@@ -115,6 +115,10 @@ day, and changing a venue's roster start day can return days to Draft and redraw
 week boundaries (`normalizePublishedRosterWindows`). Every path that changes
 publication state must set or clear the hold.
 
+A hold counts only while its day is Draft. The database deliberately does not
+enforce that: after a rollback, an older application version that knows nothing
+of holds must still be able to publish.
+
 ### Sync correctness
 
 - A roster change increments `requested_revision` on each affected connection

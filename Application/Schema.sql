@@ -1118,8 +1118,7 @@ CREATE TABLE roster_days (
     UNIQUE(roster_group_id, operational_date),
     FOREIGN KEY (venue_id) REFERENCES venues (id) ON DELETE RESTRICT,
     FOREIGN KEY (roster_group_id) REFERENCES roster_groups (id) ON DELETE RESTRICT,
-    CHECK (row_count >= 0),
-    CONSTRAINT roster_days_calendar_hold_check CHECK (publication_state = 'draft' OR calendar_hold_until IS NULL)
+    CHECK (row_count >= 0)
 );
 CREATE TABLE roster_day_notes (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,

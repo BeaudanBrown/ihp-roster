@@ -269,6 +269,15 @@ syncTests = aroundAll withDatabaseTestContext do
                 republish fixture
                 callsDuring fixture (syncNow fixture) `shouldReturn` []
 
+        it "ignores a hold left behind on a published day" $ withContext do
+            withCleanDb do
+                fixture <- createFixture
+                syncNow fixture
+                updateDays fixture (set #calendarHoldUntil (Just (addUTCTime (hours 2) clock)))
+                _ <- fixture.shift |> set #deletedAt (Just clock) |> updateRecord
+                syncNow fixture
+                eventTitles fixture `shouldReturn` []
+
         it "removes upcoming shifts at once when the person leaves, despite a hold" $ withContext do
             withCleanDb do
                 fixture <- createFixture
