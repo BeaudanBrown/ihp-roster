@@ -20,6 +20,8 @@ the calendar. Google is the first provider; the design must allow others.
 - A staff member connects and disconnects from their own profile. Bepis creates
   one "Bepis shifts" calendar for them, covering every venue and roster group.
 - Connecting adds published shifts from the start of today onwards.
+- Bepis creates the calendar before saving a connection, so an account without a
+  calendar service is refused rather than shown as connected.
 - Publishing a roster, or filling or reassigning an open shift on a published
   roster, syncs the affected staff. This is independent of the manager's
   roster notification email.
@@ -36,7 +38,8 @@ the calendar. Google is the first provider; the design must allow others.
 - If the person deletes the whole calendar or revokes access, Bepis marks the
   connection as needing reconnection and shows them a badge. It does not
   recreate the calendar silently or email them.
-- Disconnecting deletes the Bepis calendar, including past shifts, then revokes
+- Disconnecting, after a confirmation, deletes the Bepis calendar, including past
+  shifts, then revokes
   access and erases the stored tokens.
 - Leaving a venue removes that venue's upcoming shifts immediately, without the
   2-hour hold. Deactivating a user disconnects their calendar.
@@ -92,7 +95,7 @@ retries, connection status and event links. It has no provider-specific types.
 A provider adapter supplies only: build the authorisation URL, exchange a code,
 refresh access, revoke access, create and delete a calendar, and upsert and
 delete an event. It maps provider failures to a small closed set: retry later,
-reconnection required, calendar missing, event missing, application
+reconnection required, calendar missing, account without calendars, application
 misconfigured, and rejected request.
 
 Use an ordinary Haskell record of operations and a provider enum. Do not build a

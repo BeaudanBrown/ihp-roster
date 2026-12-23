@@ -21,16 +21,17 @@ data FakeProvider = FakeProvider
     { calls         :: !(IORef [Text])
     , exchangeFails :: !(IORef (Maybe CalendarProviderFailure))
     , deleteFails   :: !(IORef (Maybe CalendarProviderFailure))
+    , createFails   :: !(IORef (Maybe CalendarProviderFailure))
     , existing      :: !(IORef Bool)
     }
 
 withFakeProvider :: (FakeProvider -> IO value) -> IO value
 withFakeProvider action = do
-    fake <- FakeProvider <$> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef True
+    fake <- FakeProvider <$> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef Nothing <*> newIORef True
     let record name = modifyIORef' fake.calls (<> [name])
     let failing ref value = maybe (Right value) Left <$> readIORef ref
     let client = CalendarClient
-            { createCalendar = pure (Right "calendar-1")
+            { createCalendar = record "create" >> failing fake.createFails "calendar-new"
             , calendarExists = \_ -> Right <$> readIORef fake.existing
             , deleteCalendar = \calendarId -> record ("delete " <> calendarId) >> failing fake.deleteFails ()
             , upsertEvent = \_ _ _ -> pure (Right "event-1")
@@ -114,6 +115,30 @@ tests = aroundAll withDatabaseTestContext do
                     readIORef fake.calls `shouldReturn` []
                     query @CalendarConnection |> fetchCount `shouldReturn` 0
 
+        it "refuses an account without Google Calendar and gives its access back" $ withContext do
+            withCleanDb do
+                withFakeProvider \fake -> do
+                    (worker, venue) <- createWorker "calendar-unsupported@example.com"
+                    writeIORef fake.createFails (Just CalendarNotOffered)
+                    started <- withUserAndCurrentVenue worker venue.id (callAction StartCalendarConnectionAction)
+                    _ <- withUserAndCurrentVenue worker venue.id do
+                        callActionWithParams GoogleCalendarCallbackAction [("state", cs (stateFrom started)), ("code", "code-1")]
+                    readIORef fake.calls `shouldReturn` ["exchange code-1", "create", "revoke refresh-1"]
+                    query @CalendarConnection |> fetchCount `shouldReturn` 0
+
+        it "leaves a broken connection untouched when reconnecting fails" $ withContext do
+            withCleanDb do
+                withFakeProvider \fake -> do
+                    (worker, venue) <- createWorker "calendar-reconnect-outage@example.com"
+                    broken <- connect worker CalendarReconnectionRequired
+                    writeIORef fake.existing False
+                    writeIORef fake.createFails (Just (CalendarRetryLater Nothing))
+                    started <- withUserAndCurrentVenue worker venue.id (callAction StartCalendarConnectionAction)
+                    _ <- withUserAndCurrentVenue worker venue.id do
+                        callActionWithParams GoogleCalendarCallbackAction [("state", cs (stateFrom started)), ("code", "code-1")]
+                    readIORef fake.calls `shouldReturn` ["exchange code-1", "create"]
+                    fetch broken.id `shouldReturn` broken
+
         it "does not let support impersonation see or change a connection" $ withContext do
             withCleanDb do
                 withFakeProvider \_ -> do
@@ -142,7 +167,7 @@ tests = aroundAll withDatabaseTestContext do
                         callActionWithParams GoogleCalendarCallbackAction [("state", cs (stateFrom started)), ("code", "code-2")]
                     repaired <- fetch broken.id
                     repaired.connectionStatus `shouldBe` CalendarConnected
-                    repaired.externalCalendarId `shouldBe` Nothing
+                    repaired.externalCalendarId `shouldBe` Just "calendar-new"
                     repaired.requestedRevision `shouldBe` broken.requestedRevision + 1
 
         it "deletes the calendar, then revokes access and erases the token" $ withContext do

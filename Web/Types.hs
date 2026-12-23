@@ -74,6 +74,7 @@ data ProfilesController
 data CalendarConnectionsController
     = StartCalendarConnectionAction
     | GoogleCalendarCallbackAction
+    | ShowCalendarDisconnectConfirmationAction
     | DisconnectCalendarAction
     deriving (Eq, Show, Data)
 

@@ -176,6 +176,7 @@ handleFailure runtime appJob payload connection = \case
     CalendarRetryLater retryAfter -> retryLater JobTransportUnavailable retryAfter
     CalendarApplicationMisconfigured -> retryLater JobConfigurationUnavailable Nothing
     CalendarAccessRevoked -> requireReconnection
+    CalendarNotOffered -> requireReconnection
     CalendarMissing -> do
         -- Reconnecting must build a new calendar rather than reuse this one.
         links <- query @CalendarEventLink |> filterWhere (#calendarConnectionId, unpackId connection.id) |> fetch

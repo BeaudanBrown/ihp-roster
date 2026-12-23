@@ -6,6 +6,7 @@ import Application.Helper.Url (appendQueryParams)
 import Network.HTTP.Types.Status (status405)
 import qualified Network.Wai as Wai
 import Web.Controller.Prelude
+import Web.View.Profiles.Calendar (renderCalendarDisconnectConfirmation)
 
 -- | A calendar belongs to the person signed in, so support impersonation never
 -- reaches these actions.
@@ -35,8 +36,12 @@ instance Controller CalendarConnectionsController where
                 Right () -> setSuccessMessage "Google Calendar connected. Your published shifts will appear shortly."
                 Left ConnectAttemptExpired -> setErrorMessage "That connection attempt has expired. Connect Google Calendar again."
                 Left ConnectDeclined -> setErrorMessage "Google Calendar was not connected because access was not granted."
+                Left ConnectAccountHasNoCalendar -> setErrorMessage "That Google account doesn't have Google Calendar. Connect again and choose another account."
                 Left ConnectProviderUnavailable -> setErrorMessage "Google Calendar could not be connected right now. Try again shortly."
             redirectToPath profileCalendarPath
+
+    action currentAction@ShowCalendarDisconnectConfirmationAction = runBepis currentAction BepisDialogAction do
+        respondHtml renderCalendarDisconnectConfirmation
 
     action currentAction@DisconnectCalendarAction = runBepis currentAction BepisMutationAction do
         ensureCalendarPost

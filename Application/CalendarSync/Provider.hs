@@ -58,6 +58,8 @@ data CalendarProviderFailure
     = CalendarRetryLater !(Maybe NominalDiffTime)
     | CalendarAccessRevoked
     | CalendarMissing
+    | CalendarNotOffered
+    -- ^ The account itself has no calendar service.
     | CalendarApplicationMisconfigured
     | CalendarRequestRejected
     deriving (Eq, Show)

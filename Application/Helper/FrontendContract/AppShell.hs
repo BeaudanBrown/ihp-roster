@@ -102,6 +102,7 @@ module Application.Helper.FrontendContract.AppShell
     , OpenPasskeySetupDialog
     , OpenPasskeyRecoveryCodeDialog
     , OpenPasskeyDeleteConfirmationDialog
+    , OpenCalendarDisconnectConfirmationDialog
     , DeletePasskeyOverlay
     , SubmitPasskeyProtectedAction
     , OpenXeroStaffMappingsOverlay
@@ -272,6 +273,7 @@ data ManagerNoteField
 data OpenPasskeySetupDialog
 data OpenPasskeyRecoveryCodeDialog
 data OpenPasskeyDeleteConfirmationDialog
+data OpenCalendarDisconnectConfirmationDialog
 data DeletePasskeyOverlay
 data SubmitPasskeyProtectedAction
 data OpenXeroStaffMappingsOverlay
@@ -515,6 +517,7 @@ type AppShellContract =
          , AppShellAction OpenPasskeySetupDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction OpenPasskeyRecoveryCodeDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction OpenPasskeyDeleteConfirmationDialog DialogLauncherFields DialogLauncherOptions
+         , AppShellAction OpenCalendarDisconnectConfirmationDialog DialogLauncherFields DialogLauncherOptions
          , AppShellAction DeletePasskeyOverlay
             '[]
             '[ AppShellHtmxMethod 'AppShellDelete

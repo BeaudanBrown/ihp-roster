@@ -227,6 +227,7 @@ classifyApiResponse response
     | isTemporary response || any (`elem` ["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"]) reasons = Left (ApiFailed (CalendarRetryLater response.googleRetryAfter))
     | any (`elem` ["accessNotConfigured", "SERVICE_DISABLED"]) reasons = Left (ApiFailed CalendarApplicationMisconfigured)
     | "insufficientPermissions" `elem` reasons = Left (ApiFailed CalendarAccessRevoked)
+    | "notACalendarUser" `elem` reasons = Left (ApiFailed CalendarNotOffered)
     | otherwise = Left (ApiFailed CalendarRequestRejected)
   where
     reasons :: [Text]

@@ -87,6 +87,7 @@ tests = describe "Google Calendar adapter" do
                 [ (403, "rateLimitExceeded", CalendarRetryLater Nothing)
                 , (403, "accessNotConfigured", CalendarApplicationMisconfigured)
                 , (403, "insufficientPermissions", CalendarAccessRevoked)
+                , (403, "notACalendarUser", CalendarNotOffered)
                 , (400, "invalid", CalendarRequestRejected)
                 ]
                 \(status, reason, expected) -> do

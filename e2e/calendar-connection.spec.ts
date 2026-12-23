@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { runSql } from './support/database';
 import { expectNoHorizontalViewportOverflow } from './support/responsive';
-import { attachScreenshots, captureElement } from './support/screenshots';
+import { attachScreenshots, captureElement, capturePage } from './support/screenshots';
 import { loginAs } from './support/session';
 
 const worker = 'e2e-worker@example.com';
@@ -63,7 +63,16 @@ test.describe('Google Calendar connection', () => {
         await expectNoHorizontalViewportOverflow(page);
         await attachScreenshots(testInfo, 'Connected', await captureElement(page.locator('#profile-calendar-shell'), testInfo.outputPath('calendar-connected.png')));
 
+        const dialog = page.getByRole('dialog', { name: 'Disconnect Google Calendar?' });
         await section.getByRole('button', { name: 'Disconnect' }).click();
+        await expect(dialog.getByText('including past shifts')).toBeVisible();
+        await attachScreenshots(testInfo, 'Confirm disconnect', await capturePage(page, testInfo.outputPath('calendar-disconnect-confirmation.png')));
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toBeHidden();
+        await expect(section.getByText('Connected', { exact: true })).toBeVisible();
+
+        await section.getByRole('button', { name: 'Disconnect' }).click();
+        await dialog.getByRole('button', { name: 'Disconnect' }).click();
         await expect(section.getByText('Not connected')).toBeVisible();
         await expect(section.getByRole('button')).toHaveText(['Connect']);
     });

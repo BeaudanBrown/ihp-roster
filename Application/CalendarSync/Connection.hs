@@ -80,6 +80,7 @@ startCalendarConnection provider configured userId = do
 data ConnectCalendarProblem
     = ConnectAttemptExpired
     | ConnectDeclined
+    | ConnectAccountHasNoCalendar
     | ConnectProviderUnavailable
     deriving (Eq, Show)
 
@@ -94,37 +95,56 @@ completeCalendarConnection provider configured userId stateToken maybeCode = do
         (Just _, Nothing) -> pure (Left ConnectDeclined)
         (Just codeVerifier, Just code) ->
             configured.calendarProvider.exchangeCode code codeVerifier >>= \case
-                Left CalendarAccessRevoked -> pure (Left ConnectDeclined)
-                Left _ -> pure (Left ConnectProviderUnavailable)
-                Right grant -> Right <$> saveConnection provider configured userId grant
+                Left failure -> pure (Left (connectProblem failure))
+                Right grant -> connectWithGrant grant
+  where
+    -- Settle on a calendar before saving anything, so that an account that
+    -- cannot hold one is never shown as connected.
+    connectWithGrant grant = do
+        existing <- fetchLiveConnection provider userId
+        chooseCalendar grant.grantClient (existing >>= (.externalCalendarId)) >>= \case
+            Left failure -> do
+                -- No working connection can be using this account's access.
+                when (failure == CalendarNotOffered) do
+                    void (configured.calendarProvider.revokeAccess grant.grantRefreshToken)
+                pure (Left (connectProblem failure))
+            Right calendarId -> Right <$> saveConnection provider configured userId existing grant calendarId
 
-saveConnection :: (?modelContext :: ModelContext) => CalendarProviderEnum -> ConfiguredCalendarProvider -> Id User -> CalendarGrant -> IO ()
-saveConnection provider configured userId grant = do
+connectProblem :: CalendarProviderFailure -> ConnectCalendarProblem
+connectProblem CalendarAccessRevoked = ConnectDeclined
+connectProblem CalendarNotOffered    = ConnectAccountHasNoCalendar
+connectProblem _                     = ConnectProviderUnavailable
+
+-- | Keeps the existing calendar unless the person deleted it or has chosen a
+-- different account.
+chooseCalendar :: CalendarClient -> Maybe Text -> IO (Either CalendarProviderFailure Text)
+chooseCalendar client Nothing = client.createCalendar
+chooseCalendar client (Just calendarId) =
+    client.calendarExists calendarId >>= \case
+        Left failure -> pure (Left failure)
+        Right True   -> pure (Right calendarId)
+        Right False  -> client.createCalendar
+
+saveConnection :: (?modelContext :: ModelContext) => CalendarProviderEnum -> ConfiguredCalendarProvider -> Id User -> Maybe CalendarConnection -> CalendarGrant -> Text -> IO ()
+saveConnection provider configured userId existing grant calendarId = do
     encryptedRefreshToken <- encryptCalendarSecret configured.calendarEncryptionKey userId grant.grantRefreshToken
-    existing <- fetchLiveConnection provider userId
-    -- The person may have deleted the calendar or chosen a different account.
-    calendarIsGone <- case existing >>= (.externalCalendarId) of
-        Nothing         -> pure False
-        Just calendarId -> (== Right False) <$> grant.grantClient.calendarExists calendarId
+    let connect :: CalendarConnection -> CalendarConnection
+        connect connection = connection
+            |> set #connectionStatus CalendarConnected
+            |> set #encryptedRefreshToken (Just encryptedRefreshToken)
+            |> set #externalCalendarId (Just calendarId)
     withTransaction do
         case existing of
             Nothing -> void
                 ( newRecord @CalendarConnection
                     |> set #userId (unpackId userId)
                     |> set #provider provider
-                    |> set #encryptedRefreshToken (Just encryptedRefreshToken)
+                    |> connect
                     |> createRecord
                 )
             Just connection -> do
-                when calendarIsGone do
-                    deleteEventLinks connection
-                    void (connection |> set #externalCalendarId Nothing |> updateRecord)
-                void
-                    ( connection
-                        |> set #connectionStatus CalendarConnected
-                        |> set #encryptedRefreshToken (Just encryptedRefreshToken)
-                        |> updateRecord
-                    )
+                when (connection.externalCalendarId /= Just calendarId) (deleteEventLinks connection)
+                void (connect connection |> updateRecord)
         requestCalendarSyncForUsers [userId]
 
 data DisconnectCalendarOutcome
