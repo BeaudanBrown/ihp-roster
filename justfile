@@ -18,6 +18,10 @@ stop:
 status:
     dev-status
 
+# Receive one Xero sign-in on port 7999 and pass it to this worktree.
+xero-connect *args:
+    xero-connect {{args}}
+
 tunnel-grill:
     just _workspace-tunnel grill
 

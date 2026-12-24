@@ -152,6 +152,13 @@ The app also runs without `sec`; Xero is then simply not configured. `.envrc`
 loads `.env` afterwards, so remove a setting from `.env` once `sec` supplies it.
 Staging and production keep using their NixOS environment files.
 
+To connect a worktree to a Xero demo company, register
+`http://localhost:7999/XeroOAuthCallback` on the development app once and use it as
+`XERO_REDIRECT_URI`. Run `just xero-connect` beside the running app, then connect
+from the Xero page at `http://localhost:<app port>`. It passes one callback to that
+worktree and stops. From another machine, forward both 7999 and the app port. Each
+worktree has its own database, so each needs its own sign-in.
+
 ## Generated Boundaries
 
 Do not hand-edit generated browser output under `static/app*.js` or generated

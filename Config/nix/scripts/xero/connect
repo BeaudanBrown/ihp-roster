@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Xero requires an exact registered callback address, but every worktree has its
+# own app port. Receive one callback on a fixed port and pass it to this worktree.
+# shellcheck source=../lib/workspace.sh
+. "${BEPIS_SCRIPTS_ROOT:?}/lib/workspace.sh"
+bepis_workspace_configure
+
+exec python3 -I "${BEPIS_SCRIPTS_ROOT:?}/xero/callback-relay.py" "$PORT" "$@"
