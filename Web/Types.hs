@@ -310,6 +310,8 @@ data StaffController
     | NewTrialStaffInvitationAction { staffId :: !(Id Staff) }
     | CreateTrialStaffInvitationAction { staffId :: !(Id Staff) }
     | RenewTrialStaffInvitationAction { venueInvitationId :: !(Id VenueInvitation) }
+    | ShowStaffSalaryXeroAction { staffSalaryId :: !(Id StaffSalary) }
+    | CreateStaffSalaryXeroApprovalAction { staffSalaryId :: !(Id StaffSalary) }
     deriving (Eq, Show, Data)
 
 newtype LiveUpdatesWSApp

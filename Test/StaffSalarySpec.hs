@@ -23,6 +23,7 @@ import qualified Application.Xero.Timesheets.Preview as Preview
 import Data.Either (isLeft)
 import qualified Data.Map.Strict as Map
 import Data.Scientific (Scientific)
+import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking
@@ -118,6 +119,7 @@ tests = aroundAll withDatabaseTestContext $ describe "Staff salaries" do
                     , salaryFormToday = monday
                     , salaryFormSalaries = []
                     , salaryFormRejectedText = Nothing
+                    , salaryFormXeroUpdates = Nothing
                     }
                 submitFrom day = resolveSalarySubmission form fixture.staff StaffProfileDetailsSubmission
                     { submittedFirstName = "Ada"
@@ -135,11 +137,15 @@ tests = aroundAll withDatabaseTestContext $ describe "Staff salaries" do
                     , submittedSalaryStartDate = Just (tshow day)
                     , submittedRosterGroupIds = Nothing
                     }
-            submitFrom (addDays 3 monday) >>= \case
-                SalaryRejected rejected _ _ -> rejected.salaryFormRejectedText `shouldBe` Just ("80000", tshow (addDays 3 monday))
-                SalaryAccepted _ _ -> expectationFailure "accepted a salary over approved hourly pay"
-            submitFrom (addDays 30 monday) >>= \case
-                SalaryAccepted change savesHourlyPay -> (change, savesHourlyPay) `shouldBe` (StartStaffSalary 80000 (addDays 30 monday), False)
+            let refusedFrom day expected = submitFrom day >>= \case
+                    SalaryRejected rejected _ message -> do
+                        rejected.salaryFormRejectedText `shouldBe` Just ("80000", tshow day)
+                        message `shouldSatisfy` Text.isPrefixOf expected
+                    SalaryAccepted _ _ -> expectationFailure "accepted an unusable start date"
+            refusedFrom monday "Some hourly shifts from this date are already approved."
+            refusedFrom (addDays 30 monday) "Salaries start on the first day of a Xero pay period. Use 1 June 2026"
+            submitFrom (addDays 28 monday) >>= \case
+                SalaryAccepted change savesHourlyPay -> (change, savesHourlyPay) `shouldBe` (StartStaffSalary 80000 (addDays 28 monday), False)
                 SalaryRejected _ _ message -> expectationFailure (cs message)
 
     it "costs a week as a fifty-second, splits part weeks by day and shares groups" $ withContext do

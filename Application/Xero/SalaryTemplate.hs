@@ -12,6 +12,7 @@ module Application.Xero.SalaryTemplate
     , SalaryPlanProblem (..)
     , SalaryTiming (..)
     , leaveTypeCandidates
+    , nextPayPeriodStart
     , planSalaryTemplate
     , salaryPayPeriod
     , salaryPlanConfirmed
@@ -53,6 +54,11 @@ fullTimeUnits FortnightlySalaryPeriod = 76
 salaryStartsPayPeriod :: SalaryPayPeriod -> Day -> Day -> Bool
 salaryStartsPayPeriod period calendarStart day =
     diffDays day calendarStart `mod` periodDays period == 0
+
+-- | The first period start on or after a day.
+nextPayPeriodStart :: SalaryPayPeriod -> Day -> Day -> Day
+nextPayPeriodStart period calendarStart day =
+    addDays (diffDays calendarStart day `mod` periodDays period) day
 
 data SalaryLeaveChoice = SalaryLeaveChoice
     { annualLeaveTypeId   :: !Text
@@ -165,10 +171,10 @@ data SalaryTiming
     deriving (Eq, Show)
 
 -- | Writing early would pay the salary for hourly weeks, so the previous pay
--- run must be posted. A calendar without pay runs has nothing to wait for.
-salaryTiming :: Text -> Day -> [XeroPayRunRef] -> SalaryTiming
-salaryTiming calendarId start payRuns
-    | null runs = SalaryReady
+-- run must be posted. A calendar that has never run waits for the start date.
+salaryTiming :: Text -> Day -> Day -> [XeroPayRunRef] -> SalaryTiming
+salaryTiming calendarId today start payRuns
+    | null runs = if today >= start then SalaryReady else SalaryWaitingForPayRun
     | any (\run -> posted run && run.xeroPayRunPeriodEnd >= start) runs = SalaryPeriodAlreadyPaid
     | any (\run -> not (posted run) && run.xeroPayRunPeriodStart < start) runs = SalaryWaitingForPayRun
     | not (any (\run -> posted run && run.xeroPayRunPeriodEnd == addDays (-1) start) runs) = SalaryWaitingForPayRun

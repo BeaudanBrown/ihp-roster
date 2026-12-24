@@ -38,6 +38,9 @@ import Application.PayRateSelection (StaffEmploymentSelection (..),
 import Application.StaffDefaults (applyVenueDefaultStaffPayAssignment,
                                   validateStaffAwardRateAvailability)
 import Application.StaffSalary (StaffSalaryChange (KeepStaffSalary))
+import Application.Helper.Xero (XeroLeaveTypeRef (..))
+import Application.Xero.SalaryTemplate
+import Application.Xero.SalaryUpdate
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.UUID as UUID
@@ -60,6 +63,7 @@ import Web.Staff.ProfileSurfaceRequest (StaffProfileDetailsSubmission (..),
                                         parseStaffSurfaceSubmission)
 import Web.Staff.SalaryForm
 import Web.View.Staff.Edit
+import Web.View.Staff.SalaryXero
 
 instance Controller StaffController where
     beforeAction = bepisBeforeAction BepisAuthenticatedVenueController do
@@ -313,6 +317,31 @@ instance Controller StaffController where
                                                 Just mutationResult -> respondStaffUpdateSuccess mutationResult "Staff member updated"
                                         _ -> renderStaffEditResponse validStaff submittedRosterGroupIds selectedShiftPreferences
 
+    action currentAction@ShowStaffSalaryXeroAction { staffSalaryId } = runBepis currentAction BepisPageAction do
+        (salaryXeroSalary, salaryXeroStaff) <- fetchSalaryForXero staffSalaryId
+        salaryXeroUpdate <- query @StaffSalaryXeroUpdate |> filterWhere (#staffSalaryId, unpackId staffSalaryId) |> fetchOneOrNothing
+        salaryXeroReview <- fetchSalaryReview salaryXeroSalary
+        render SalaryXeroView { .. }
+
+    action currentAction@CreateStaffSalaryXeroApprovalAction { staffSalaryId } = runBepis currentAction BepisMutationAction do
+        ensureVenueWritable
+        (salary, staff) <- fetchSalaryForXero staffSalaryId
+        let choice = SalaryLeaveChoice (paramOrDefault @Text "" "annualLeaveTypeId") (paramOrDefault @Text "" "personalLeaveTypeId")
+        fetchSalaryReview salary >>= \case
+            Left message -> setErrorMessage message
+            Right review
+                | paramOrDefault @Text "" "fingerprint" /= salaryFingerprintHash review.reviewEmployee ->
+                    setErrorMessage "This person’s pay changed in Xero while you were looking. Check it and approve again."
+                | review.reviewTiming == SalaryPeriodAlreadyPaid -> setErrorMessage (salaryTimingText SalaryPeriodAlreadyPaid)
+                | any (`notElem` map (.xeroLeaveTypeId) review.reviewLeaveTypes) [choice.annualLeaveTypeId, choice.personalLeaveTypeId] ->
+                    setErrorMessage "Choose a Xero leave type for both kinds of leave."
+                | otherwise -> case planSalaryTemplate review.reviewPeriod salary.annualSalary choice review.reviewEmployee of
+                    Left problem -> setErrorMessage (salaryPlanProblemText problem)
+                    Right _ -> do
+                        _ <- approveStaffSalaryXeroUpdate staff salary review choice
+                        setSuccessMessage "Xero changes approved"
+        redirectTo ShowStaffSalaryXeroAction { staffSalaryId }
+
     action currentAction@NewRemoveStaffAction { staffId } = runBepis currentAction BepisDialogAction do
         ensureCanRemoveStaff
         staff <- fetch staffId
@@ -449,6 +478,17 @@ canRenderStaffRemoval :: (?context :: ControllerContext, ?modelContext :: ModelC
 canRenderStaffRemoval staff
     | not (currentUserIsUnimpersonatedSuperAdmin || hasRole VenueAdmin) = pure False
     | otherwise = isNothing <$> staffRemovalBlockReason staff
+
+-- | Owners only, and only while Bepis may update Xero.
+fetchSalaryForXero :: (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id StaffSalary -> IO (StaffSalary, Staff)
+fetchSalaryForXero staffSalaryId = do
+    writesEnabled <- salaryWritesEnabled
+    redirectPermissionDeniedUnless (writesEnabled && hasRole VenueOwner) "Only venue owners can set up a salary in Xero."
+    salary <- fetch staffSalaryId
+    ensureRecordInCurrentVenue salary.venueId
+    accessDeniedUnless (isNothing salary.cancelledAt)
+    staff <- fetch (Id salary.staffId)
+    pure (salary, staff)
 
 ensureCanRemoveStaff :: (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO ()
 ensureCanRemoveStaff =

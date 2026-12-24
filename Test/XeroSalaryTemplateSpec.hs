@@ -49,8 +49,11 @@ tests = describe "Xero salary pay template" do
         changed (\current -> current { salaryEmployeeCalendarId = Just "another" }) `shouldBe` True
 
     it "waits for the previous pay run and never changes a started or paid period" do
-        let timing = salaryTiming "calendar" start
+        let timing = salaryTiming "calendar" start start
         timing [] `shouldBe` SalaryReady
+        salaryTiming "calendar" (addDays (-1) start) start [] `shouldBe` SalaryWaitingForPayRun
+        nextPayPeriodStart WeeklySalaryPeriod start (addDays 8 start) `shouldBe` addDays 14 start
+        nextPayPeriodStart FortnightlySalaryPeriod start (addDays (-3) start) `shouldBe` start
         timing [run "POSTED" (-7)] `shouldBe` SalaryReady
         timing [run "DRAFT" (-7), run "POSTED" (-14)] `shouldBe` SalaryWaitingForPayRun
         timing [run "POSTED" (-14)] `shouldBe` SalaryWaitingForPayRun

@@ -12,6 +12,7 @@ module Web.Staff.SalaryForm
 
 import Application.PayRateSelection (StaffEmploymentSelection (..))
 import Application.StaffSalary
+import Application.Xero.SalaryUpdate (salaryPayPeriodStartError, salaryWritesEnabled)
 import Control.Monad (guard)
 import Data.Scientific (Scientific)
 import qualified Data.Scientific as Scientific
@@ -26,6 +27,8 @@ data StaffSalaryForm = StaffSalaryForm
     , salaryFormSalaries     :: ![StaffSalary]
     -- | Submitted values, kept when they could not be saved.
     , salaryFormRejectedText :: !(Maybe (Text, Text))
+    -- | Xero setup per salary, for owners when Bepis may update Xero.
+    , salaryFormXeroUpdates  :: !(Maybe [StaffSalaryXeroUpdate])
     }
 
 salaryFormShowsFullTime :: StaffSalaryForm -> Bool
@@ -36,11 +39,16 @@ fetchStaffSalaryForm :: (?context :: ControllerContext, ?modelContext :: ModelCo
 fetchStaffSalaryForm staff = do
     today <- currentVenueOperationalDay
     salaries <- fetchActiveStaffSalaries [unpackId staff.id]
+    writesEnabled <- salaryWritesEnabled
+    xeroUpdates <- if writesEnabled && hasRole VenueOwner && not (null salaries)
+        then Just <$> (query @StaffSalaryXeroUpdate |> filterWhereIn (#staffSalaryId, map (unpackId . (.id)) salaries) |> fetch)
+        else pure Nothing
     pure StaffSalaryForm
         { salaryFormCanEdit = hasRole VenueOwner
         , salaryFormToday = today
         , salaryFormSalaries = currentOrUpcomingSalaries today salaries
         , salaryFormRejectedText = Nothing
+        , salaryFormXeroUpdates = xeroUpdates
         }
 
 data SalarySubmission
@@ -82,9 +90,11 @@ resolveSalarySubmission form staff submitted
                 -- Approved hourly shifts may already be in Xero, so a salary
                 -- over the same days could pay them twice.
                 hourly <- excludeSalariedEntries approved
-                pure $ if null hourly
-                    then SalaryAccepted (StartStaffSalary amount start) False
-                    else rejectStart "Some hourly shifts from this date are already approved. Choose a later date, or unapprove them first."
+                periodError <- salaryPayPeriodStartError staff start
+                pure $ case periodError of
+                    Just message -> rejectStart message
+                    Nothing | null hourly -> SalaryAccepted (StartStaffSalary amount start) False
+                    Nothing -> rejectStart "Some hourly shifts from this date are already approved. Choose a later date, or unapprove them first."
 
     rejectAmount message = SalaryRejected rejectedForm (attachFailure #annualSalary message) message
     rejectStart message = SalaryRejected rejectedForm (attachFailure #salaryStartDate message) message

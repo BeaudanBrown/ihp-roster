@@ -44,6 +44,8 @@ auditEventWireContract =
     , (TimesheetDeletedAudit, "timesheet_deleted")
     , (StaffRemovedAudit, "staff_removed")
     , (StaffSalaryChangedAudit, "staff_salary_changed")
+    , (StaffSalaryXeroApprovedAudit, "staff_salary_xero_approved")
+    , (StaffSalaryXeroAppliedAudit, "staff_salary_xero_applied")
     , (RsaDocumentUploadedAudit, "rsa_document_uploaded")
     , (RsaDocumentReviewedAudit, "rsa_document_reviewed")
     , (BillingCustomerCreatedAudit, "billing_customer_created")

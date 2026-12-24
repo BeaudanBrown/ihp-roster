@@ -507,7 +507,14 @@ renderStaffSalaryFields fields staff form = [hsx|
     -- HSX does not know this attribute, so it is spread in.
     decimalKeyboardAttrs = [("inputmode", "decimal")] :: [(Text, Text)]
     ownerOnlyNote = [hsx|<div class="form-text">Only venue owners can change a salary.</div>|]
-    renderSavedSalary salary = [hsx|<div class="form-text">{savedSalaryText salary}</div>|]
+    renderSavedSalary salary = [hsx|<div class="form-text">{savedSalaryText salary}{forEach form.salaryFormXeroUpdates (renderXeroSetup salary)}</div>|]
+    renderXeroSetup salary updates = [hsx|<div><a href={ShowStaffSalaryXeroAction salary.id}>{xeroSetupText (find ((== unpackId salary.id) . (.staffSalaryId)) updates)}</a></div>|]
+    xeroSetupText :: Maybe StaffSalaryXeroUpdate -> Text
+    xeroSetupText maybeUpdate = case (.status) <$> maybeUpdate of
+        Just "applied"        -> "Set up in Xero"
+        Just "approved"       -> "Approved, waiting to update Xero"
+        Just "needs_approval" -> "Xero needs your attention"
+        _                     -> "Set up in Xero…"
     savedSalaryText salary =
         "$" <> withThousandsCommas (trimZeroCents salary.annualSalary) <> " a year (about $"
             <> withThousandsCommas (cs (Scientific.formatScientific Scientific.Fixed (Just 2) (weeklySalary salary)))

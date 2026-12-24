@@ -1,5 +1,6 @@
 module Web.Staff.Mutations
-    ( createTrialStaffInvitationMutation
+    ( approveStaffSalaryXeroUpdate
+    , createTrialStaffInvitationMutation
     , renewTrialStaffInvitationMutation
     , removeStaffMember
     , staffRemovalBlockReason
@@ -39,6 +40,8 @@ import Application.Helper.VenueInvitation (accountInvitationConflictMessage,
 import Application.InvitationDelivery.Enqueue (enqueueVenueInvitationEmail)
 import Application.Staff.Mutations (withStaffOperationalLocksInCurrentTransaction,
                                     withStaffRemovalLockInCurrentTransaction)
+import Application.Xero.SalaryTemplate (SalaryLeaveChoice)
+import Application.Xero.SalaryUpdate (SalaryReview, approveSalaryUpdate)
 import Application.StaffSalary (StaffSalaryChange (..),
                                 applyStaffSalaryChangeInCurrentTransaction)
 import Application.VenueInvitation.Mutations (withTrialStaffInvitationLockInCurrentTransaction,
@@ -492,3 +495,10 @@ staffPayDispositionChanged :: Staff -> Staff -> Bool
 staffPayDispositionChanged previous next =
     (previous.payAssignmentMode, previous.defaultAwardLevelId, previous.importedXeroPayItemId)
         /= (next.payAssignmentMode, next.defaultAwardLevelId, next.importedXeroPayItemId)
+
+approveStaffSalaryXeroUpdate :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Staff -> StaffSalary -> SalaryReview -> SalaryLeaveChoice -> IO (LiveMutationResult StaffSalaryXeroUpdate)
+approveStaffSalaryXeroUpdate staff salary review choice =
+    withDurableLiveMutation "staff.salary_xero.approve" do
+        approved <- approveSalaryUpdate authenticatedCurrentUser.id salary review choice
+        void $ recordCurrentUserAuditEvent StaffSalaryXeroApprovedAudit "staff" (unpackId staff.id) (Aeson.object ["staffSalaryId" Aeson..= unpackId salary.id])
+        pure (liveMutationResult approved [staffProfileResource (unpackId staff.id)])

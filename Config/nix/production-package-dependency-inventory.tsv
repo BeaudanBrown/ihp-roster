@@ -74,7 +74,7 @@ Data.UUID	uuid	Application/Helper/Profiling.hs via Main
 Data.UUID.V4	uuid	Application/Helper/Profiling.hs via Main
 Data.Validation	validation	Web/Controller/Auth.hs via Main
 Data.Vault.Lazy	vault	Application/Helper/Profiling.hs via Main
-Data.Vector	vector	Application/Billing/Webhook.hs via Main
+Data.Vector	vector	Application/Helper/Xero.hs via Main
 Database.PostgreSQL.Simple	postgresql-simple	Application/Helper/LiveUpdate/DurableListener.hs via Main
 Database.PostgreSQL.Simple.Notification	postgresql-simple	Application/Helper/LiveUpdate/DurableListener.hs via Main
 Database.PostgreSQL.Simple.Transaction	postgresql-simple	Application/Helper/LiveUpdate/DurableListener.hs via Main

@@ -9,6 +9,8 @@ module Application.Helper.XeroTimesheetReadiness
     , validateXeroTimesheetReadiness
     , xeroReadinessSeverityText
     , xeroWageFailureBlockers
+    , fetchActiveXeroConnection
+    , xeroEmployeePayrollCalendarId
     ) where
 
 import Application.Error.Boundary (withSynchronousAppErrorFallback)

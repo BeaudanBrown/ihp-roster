@@ -36,6 +36,8 @@ data AuditEventType
     | TimesheetDeletedAudit
     | StaffRemovedAudit
     | StaffSalaryChangedAudit
+    | StaffSalaryXeroApprovedAudit
+    | StaffSalaryXeroAppliedAudit
     | RsaDocumentUploadedAudit
     | RsaDocumentReviewedAudit
     | BillingCustomerCreatedAudit
@@ -102,6 +104,8 @@ auditEventTypeText PasswordResetCompletedAudit = "password_reset_completed"
 auditEventTypeText TimesheetDeletedAudit = "timesheet_deleted"
 auditEventTypeText StaffRemovedAudit = "staff_removed"
 auditEventTypeText StaffSalaryChangedAudit = "staff_salary_changed"
+auditEventTypeText StaffSalaryXeroApprovedAudit = "staff_salary_xero_approved"
+auditEventTypeText StaffSalaryXeroAppliedAudit = "staff_salary_xero_applied"
 auditEventTypeText RsaDocumentUploadedAudit = "rsa_document_uploaded"
 auditEventTypeText RsaDocumentReviewedAudit = "rsa_document_reviewed"
 auditEventTypeText BillingCustomerCreatedAudit = "billing_customer_created"

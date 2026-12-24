@@ -1795,6 +1795,30 @@ CREATE TABLE xero_oauth_states (
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
     UNIQUE(state_token)
 );
+CREATE TABLE staff_salary_xero_updates (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
+    venue_id UUID NOT NULL,
+    staff_salary_id UUID NOT NULL,
+    xero_connection_id UUID NOT NULL,
+    xero_employee_id TEXT NOT NULL,
+    annual_leave_type_id TEXT NOT NULL,
+    personal_leave_type_id TEXT NOT NULL,
+    approved_fingerprint TEXT NOT NULL,
+    approved_by_user_id UUID NOT NULL,
+    approved_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    status TEXT DEFAULT 'approved' NOT NULL,
+    note TEXT DEFAULT NULL,
+    applied_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    UNIQUE(staff_salary_id),
+    FOREIGN KEY (venue_id) REFERENCES venues (id) ON DELETE RESTRICT,
+    FOREIGN KEY (staff_salary_id) REFERENCES staff_salaries (id) ON DELETE RESTRICT,
+    FOREIGN KEY (xero_connection_id) REFERENCES xero_connections (id) ON DELETE RESTRICT,
+    FOREIGN KEY (approved_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT staff_salary_xero_updates_status_check CHECK (status = 'approved' OR status = 'applied' OR status = 'needs_approval' OR status = 'cancelled'),
+    CONSTRAINT staff_salary_xero_updates_applied_check CHECK ((status = 'applied') = (applied_at IS NOT NULL))
+);
 CREATE TABLE xero_sync_runs (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
     venue_id UUID NOT NULL,
@@ -2545,6 +2569,7 @@ CREATE INDEX idx_roster_notification_runs_group_window_created ON roster_notific
 CREATE UNIQUE INDEX idx_roster_slots_active_lane_cell ON roster_slots (roster_day_id, row_index, roster_lane_id) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX idx_staff_salaries_one_start ON staff_salaries (staff_id, effective_from) WHERE cancelled_at IS NULL;
 CREATE INDEX idx_staff_salaries_venue ON staff_salaries (venue_id);
+CREATE INDEX idx_staff_salary_xero_updates_approved ON staff_salary_xero_updates (approved_at) WHERE status = 'approved';
 CREATE INDEX idx_staff_pay_versions_staff_effective ON staff_pay_versions (staff_id, effective_from DESC, created_at DESC);
 CREATE UNIQUE INDEX idx_staff_pay_versions_one_open ON staff_pay_versions (staff_id) WHERE effective_to IS NULL;
 CREATE INDEX idx_staff_pay_versions_imported_xero_pay_item ON staff_pay_versions (imported_xero_pay_item_id) WHERE imported_xero_pay_item_id IS NOT NULL;
@@ -2749,6 +2774,7 @@ CREATE TRIGGER prevent_hard_delete_day_names BEFORE DELETE ON day_names FOR EACH
 CREATE TRIGGER prevent_hard_delete_shift_types BEFORE DELETE ON shift_types FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_hard_delete_venue_config BEFORE DELETE ON venue_config FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_hard_delete_staff_pay_versions BEFORE DELETE ON staff_pay_versions FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
+CREATE TRIGGER prevent_hard_delete_staff_salary_xero_updates BEFORE DELETE ON staff_salary_xero_updates FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_hard_delete_staff_salaries BEFORE DELETE ON staff_salaries FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_hard_delete_shift_type_pay_versions BEFORE DELETE ON shift_type_pay_versions FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_locked_staff_pay_version_imported_item_update BEFORE UPDATE ON staff_pay_versions FOR EACH ROW EXECUTE FUNCTION prevent_locked_staff_pay_version_change();
@@ -3114,6 +3140,24 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION enforce_staff_salary_xero_update_venue_integrity()
+RETURNS TRIGGER
+AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM staff_salaries s
+        JOIN xero_connections c ON c.id = NEW.xero_connection_id
+        WHERE s.id = NEW.staff_salary_id
+            AND s.venue_id = NEW.venue_id
+            AND c.venue_id = NEW.venue_id
+    ) THEN
+        RAISE EXCEPTION 'staff salary Xero update must stay within its salary and connection venue';
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION enforce_staff_salary_venue_integrity()
 RETURNS TRIGGER
 AS $$
@@ -3389,6 +3433,7 @@ CREATE TRIGGER invalidate_roster_template_completion_from_shifts AFTER INSERT OR
 CREATE TRIGGER certify_roster_template_completion BEFORE INSERT OR UPDATE ON roster_template_completions FOR EACH ROW EXECUTE FUNCTION certify_roster_template_completion();
 CREATE TRIGGER advance_roster_calendar_revision BEFORE UPDATE ON venue_config FOR EACH ROW EXECUTE FUNCTION advance_roster_calendar_revision();
 CREATE TRIGGER validate_roster_day_scope BEFORE INSERT OR UPDATE ON roster_days FOR EACH ROW EXECUTE FUNCTION validate_roster_day_scope();
+CREATE TRIGGER enforce_staff_salary_xero_update_venue_integrity BEFORE INSERT OR UPDATE ON staff_salary_xero_updates FOR EACH ROW EXECUTE FUNCTION enforce_staff_salary_xero_update_venue_integrity();
 CREATE TRIGGER enforce_staff_salary_venue_integrity BEFORE INSERT OR UPDATE ON staff_salaries FOR EACH ROW EXECUTE FUNCTION enforce_staff_salary_venue_integrity();
 CREATE TRIGGER enforce_roster_day_note_venue_integrity BEFORE INSERT OR UPDATE ON roster_day_notes FOR EACH ROW EXECUTE FUNCTION enforce_roster_day_note_venue_integrity();
 CREATE TRIGGER enforce_slot_name_venue_integrity BEFORE INSERT OR UPDATE ON slot_names FOR EACH ROW EXECUTE FUNCTION enforce_slot_name_venue_integrity();

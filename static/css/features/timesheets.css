@@ -52,18 +52,6 @@
     white-space: normal;
 }
 
-@media (min-width: 992px) {
-    /* Keep the panel toggle clear of a wrapped wage total. */
-    .timesheet-week-header .app-week-toolbar-settings {
-        flex-shrink: 0;
-    }
-
-    .timesheet-week-header .app-week-toolbar-aux {
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-}
-
 .timesheet-wage-estimate-label {
     color: var(--app-muted);
     font-weight: 700;

@@ -33,7 +33,6 @@ import Application.Xero.PayTemplate (EmployeeTemplateRates (..),
                                      employeeTemplateRates)
 import Application.Xero.Timesheets.LateBindings
 import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.Types as AesonTypes
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Scientific as Scientific
@@ -356,13 +355,6 @@ entryMatchesSelectedPayrollCalendar request staffMappings xeroEmployees entry =
                     employee <- List.find (\candidate -> candidate.xeroEmployeeId == employeeId) xeroEmployees
                     xeroEmployeePayrollCalendarId employee
              in employeeCalendarId == Just selectedCalendarId
-
-xeroEmployeePayrollCalendarId :: XeroEmployee -> Maybe Text
-xeroEmployeePayrollCalendarId employee =
-    join $ AesonTypes.parseMaybe parser employee.rawPayload
-    where
-        parser = AesonTypes.withObject "Xero employee" \object ->
-            (object AesonTypes..:? "PayrollCalendarID") <|> (object AesonTypes..:? "payrollCalendarID") <|> (object AesonTypes..:? "payrollCalendarId")
 
 fetchActivePreviewXeroConnection :: (?modelContext :: ModelContext) => Id Venue -> IO (Maybe XeroConnection)
 fetchActivePreviewXeroConnection venueId =

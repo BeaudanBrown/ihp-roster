@@ -17,6 +17,7 @@ import Application.PublicHolidays.ActiveJob
 import Application.WageSourceAlert.Job
 import Application.Xero.Keepalive
 import Application.Xero.ReferenceSyncJob
+import Application.Xero.SalaryUpdate (performSalaryUpdateJob, salaryUpdateJobKind)
 import qualified Control.Exception.Safe as Exception
 import Control.Monad (void)
 import qualified Data.Aeson as Aeson
@@ -61,6 +62,7 @@ registeredJobKinds =
     , retiredRosterTimesheetCreationJobKind
     , xeroConnectionKeepaliveJobKind
     , xeroReferenceSyncJobKind
+    , salaryUpdateJobKind
     , billingReconciliationJobKind
     , calendarSyncJobKind
     ]
@@ -83,6 +85,7 @@ dispatchAppJobByKind appJob =
         kind | kind == retiredRosterTimesheetCreationJobKind -> retireRosterTimesheetCreationJob appJob
         kind | kind == xeroConnectionKeepaliveJobKind -> performXeroConnectionKeepaliveJob appJob
         kind | kind == xeroReferenceSyncJobKind -> performXeroReferenceSyncJob appJob
+        kind | kind == salaryUpdateJobKind -> performSalaryUpdateJob appJob
         kind | kind == billingReconciliationJobKind -> performBillingReconciliationJob appJob
         kind | kind == calendarSyncJobKind -> performCalendarSyncJob appJob
         _ -> throwAppJobError JobUnknownKind

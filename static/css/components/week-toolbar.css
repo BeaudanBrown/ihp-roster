@@ -61,6 +61,18 @@
     justify-content: flex-end;
 }
 
+@media (min-width: 992px) {
+    /* Keep the panel toggle clear of a wrapped wage total. */
+    .app-week-toolbar-timesheets .app-week-toolbar-settings {
+        flex-shrink: 0;
+    }
+
+    .app-week-toolbar-timesheets .app-week-toolbar-aux {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+}
+
 @media (max-width: 991.98px) {
     .app-week-toolbar {
         min-height: auto;

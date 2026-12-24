@@ -485,7 +485,8 @@ Application/Xero/ReferenceTrust.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceTrust/Presentation.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceTrust/ReadModel.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceTrust/Service.hs	production	runtime	Main	Reachable from Main
-Application/Xero/SalaryTemplate.hs	development	unreachable	-	Not reachable from an explicit production executable root
+Application/Xero/SalaryTemplate.hs	production	runtime	Main	Reachable from Main
+Application/Xero/SalaryUpdate.hs	production	runtime	Main	Reachable from Main
 Application/Xero/StaffMappings.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/ApprovalRecovery.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/BucketKey.hs	production	runtime	Main	Reachable from Main
@@ -693,6 +694,7 @@ Web/View/RosterWeeks/TemplatePanel.hs	production	runtime	Main	Reachable from Mai
 Web/View/RosterWeeks/Timeline.hs	production	runtime	Main	Reachable from Main
 Web/View/Sessions/New.hs	production	runtime	Main	Reachable from Main
 Web/View/Staff/Edit.hs	production	runtime	Main	Reachable from Main
+Web/View/Staff/SalaryXero.hs	production	runtime	Main	Reachable from Main
 Web/View/StaffDocuments/Rsa.hs	production	runtime	Main	Reachable from Main
 Web/View/StaffDocuments/RsaScan.hs	production	runtime	Main	Reachable from Main
 Web/View/StaffProfileForm.hs	production	runtime	Main	Reachable from Main
