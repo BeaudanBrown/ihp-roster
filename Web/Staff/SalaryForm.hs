@@ -12,7 +12,7 @@ module Web.Staff.SalaryForm
 
 import Application.PayRateSelection (StaffEmploymentSelection (..))
 import Application.StaffSalary
-import Application.Xero.SalaryUpdate (salaryPayPeriodStartError, salaryWritesEnabled)
+import Application.Xero.SalaryUpdate (salaryPayPeriodStartError)
 import Control.Monad (guard)
 import Data.Scientific (Scientific)
 import qualified Data.Scientific as Scientific
@@ -27,7 +27,7 @@ data StaffSalaryForm = StaffSalaryForm
     , salaryFormSalaries     :: ![StaffSalary]
     -- | Submitted values, kept when they could not be saved.
     , salaryFormRejectedText :: !(Maybe (Text, Text))
-    -- | Xero setup per salary, for owners when Bepis may update Xero.
+    -- | Xero setup per salary, shown to owners only.
     , salaryFormXeroUpdates  :: !(Maybe [StaffSalaryXeroUpdate])
     }
 
@@ -39,8 +39,7 @@ fetchStaffSalaryForm :: (?context :: ControllerContext, ?modelContext :: ModelCo
 fetchStaffSalaryForm staff = do
     today <- currentVenueOperationalDay
     salaries <- fetchActiveStaffSalaries [unpackId staff.id]
-    writesEnabled <- salaryWritesEnabled
-    xeroUpdates <- if writesEnabled && hasRole VenueOwner && not (null salaries)
+    xeroUpdates <- if hasRole VenueOwner && not (null salaries)
         then Just <$> (query @StaffSalaryXeroUpdate |> filterWhereIn (#staffSalaryId, map (unpackId . (.id)) salaries) |> fetch)
         else pure Nothing
     pure StaffSalaryForm

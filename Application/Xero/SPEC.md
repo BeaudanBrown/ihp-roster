@@ -424,9 +424,6 @@ their focused/golden tests.
 - Xero pays the salary and accrues leave. Salaried hours are approved in Bepis
   but never submitted, because an approved Xero timesheet overrides the pay
   template.
-- Salary writes are off unless `XERO_SALARY_WRITES=true` is set for the app,
-  the worker and the maintenance sweep. In production, set it once in
-  `additionalEnvVars`.
 - An owner approves the change against the pay template read from Xero at that
   moment. If the employee's relevant Xero setup differs later, Bepis writes
   nothing and asks for approval again.

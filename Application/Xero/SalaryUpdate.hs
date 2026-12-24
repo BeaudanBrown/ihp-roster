@@ -4,7 +4,7 @@
 --
 -- The owner approves what they saw in Xero. A job then waits for the pay run
 -- before the start date to be posted, reads Xero again, and writes only if
--- nothing relevant changed. Off unless @XERO_SALARY_WRITES=true@.
+-- nothing relevant changed.
 module Application.Xero.SalaryUpdate
     ( SalaryReview (..)
     , approveSalaryUpdate
@@ -16,7 +16,6 @@ module Application.Xero.SalaryUpdate
     , salaryPayPeriodStartError
     , salaryTimingText
     , salaryUpdateJobKind
-    , salaryWritesEnabled
     ) where
 
 import Application.Async.Boundary (throwAppJobError)
@@ -46,10 +45,6 @@ import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUIDv4
 import Generated.Types
 import IHP.ControllerPrelude
-import System.Environment (lookupEnv)
-
-salaryWritesEnabled :: IO Bool
-salaryWritesEnabled = (== Just "true") <$> lookupEnv "XERO_SALARY_WRITES"
 
 -- | Xero as it is right now, for one salary.
 data SalaryReview = SalaryReview
@@ -237,11 +232,9 @@ enqueueSalaryUpdate runAt update = enqueueAppJob AppJobRequest
 -- | Daily safety net: jobs reschedule themselves, but a failed one stops.
 enqueueApprovedSalaryUpdates :: (?modelContext :: ModelContext) => IO Int
 enqueueApprovedSalaryUpdates = do
-    enabled <- salaryWritesEnabled
-    if not enabled then pure 0 else do
-        updates <- query @StaffSalaryXeroUpdate |> filterWhere (#status, "approved" :: Text) |> fetch
-        results <- forM updates (enqueueSalaryUpdate Nothing)
-        pure (length [() | EnqueuedAppJob _ <- results])
+    updates <- query @StaffSalaryXeroUpdate |> filterWhere (#status, "approved" :: Text) |> fetch
+    results <- forM updates (enqueueSalaryUpdate Nothing)
+    pure (length [() | EnqueuedAppJob _ <- results])
 
 data SalaryUpdateResult
     = SalaryUpdateApplied
@@ -254,9 +247,8 @@ performSalaryUpdateJob appJob = do
     requireAppJobPayloadV1 appJob
     when (appJob.relatedTable /= Just "staff_salary_xero_updates") (throwAppJobError JobInvalidProvenance)
     updateId <- maybe (throwAppJobError JobInvalidProvenance) pure appJob.relatedId
-    enabled <- salaryWritesEnabled
     fetchOneOrNothing (Id updateId :: Id StaffSalaryXeroUpdate) >>= \case
-        Just update | enabled && update.status == "approved" -> do
+        Just update | update.status == "approved" -> do
             salary <- fetch (Id update.staffSalaryId :: Id StaffSalary)
             connection <- fetch (Id update.xeroConnectionId :: Id XeroConnection)
             now <- getCurrentTime

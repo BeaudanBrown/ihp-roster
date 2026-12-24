@@ -6,7 +6,6 @@ import Application.Async.Queue
 import Application.Helper.Xero
 import Application.Xero.SalaryTemplate (SalaryLeaveChoice (..))
 import Application.Xero.SalaryUpdate
-import qualified Control.Exception as Exception
 import Control.Monad (void)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -14,7 +13,6 @@ import qualified Data.IORef as IORef
 import Generated.Types
 import IHP.ControllerPrelude
 import IHP.Test.Mocking
-import System.Environment (lookupEnv, setEnv, unsetEnv)
 import Test.Hspec
 import Test.Support
 import Test.Support.XeroAdmin (testXeroConfig)
@@ -72,13 +70,12 @@ tests = aroundAll withDatabaseTestContext $ describe "Approved Xero salary updat
         IORef.readIORef world.worldWrites >>= (`shouldBe` 1)
         activeJobs update >>= (`shouldBe` 0) . length
 
-    it "does nothing while Xero salary writes are switched off" $ withContext $ withApproved \world update _ -> do
-        withWrites Nothing do
-            enqueueApprovedSalaryUpdates >>= (`shouldBe` 0)
-            runNextJob update
-        IORef.readIORef world.worldWrites >>= (`shouldBe` 0)
-        -- The approval survives, and the daily sweep picks it up again.
+    it "lets the daily sweep restart an approval whose job was lost" $ withContext $ withApproved \_ update _ -> do
+        enqueueApprovedSalaryUpdates >>= (`shouldBe` 0)
+        jobs <- activeJobs update
+        forM_ jobs \job -> job |> set #status JobStatusFailed |> updateRecord
         enqueueApprovedSalaryUpdates >>= (`shouldBe` 1)
+        activeJobs update >>= (`shouldBe` 1) . length
 
     it "refuses a salary that starts partway through a pay period" $ withContext $ withApproved \_ _ salary -> do
         moved <- salary |> set #effectiveFrom (addDays 2 start) |> updateRecord
@@ -132,7 +129,7 @@ tests = aroundAll withDatabaseTestContext $ describe "Approved Xero salary updat
                         }
                     pure (Right ())
                 }
-        withWrites (Just "true") $ withXeroConfigForTest (Right testXeroConfig) $ withXeroClientForTest client do
+        withXeroConfigForTest (Right testXeroConfig) $ withXeroClientForTest client do
             review <- fetchSalaryReview salary >>= either (fail . cs) pure
             update <- approveSalaryUpdate fixture.owner.id salary review (SalaryLeaveChoice "annual" "personal")
             check World { .. } update salary
@@ -147,9 +144,3 @@ tests = aroundAll withDatabaseTestContext $ describe "Approved Xero salary updat
     runNextJob update = activeJobs update >>= \case
         [job] -> performSalaryUpdateJob job
         jobs -> fail (cs ("expected one queued job, found " <> tshow (length jobs)))
-
-    withWrites :: Maybe String -> IO a -> IO a
-    withWrites value action = Exception.bracket (lookupEnv name <* change value) change (const action)
-      where
-        name = "XERO_SALARY_WRITES"
-        change = maybe (unsetEnv name) (setEnv name)

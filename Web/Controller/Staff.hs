@@ -479,11 +479,10 @@ canRenderStaffRemoval staff
     | not (currentUserIsUnimpersonatedSuperAdmin || hasRole VenueAdmin) = pure False
     | otherwise = isNothing <$> staffRemovalBlockReason staff
 
--- | Owners only, and only while Bepis may update Xero.
+-- | Owners only.
 fetchSalaryForXero :: (?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Id StaffSalary -> IO (StaffSalary, Staff)
 fetchSalaryForXero staffSalaryId = do
-    writesEnabled <- salaryWritesEnabled
-    redirectPermissionDeniedUnless (writesEnabled && hasRole VenueOwner) "Only venue owners can set up a salary in Xero."
+    redirectPermissionDeniedUnless (hasRole VenueOwner) "Only venue owners can set up a salary in Xero."
     salary <- fetch staffSalaryId
     ensureRecordInCurrentVenue salary.venueId
     accessDeniedUnless (isNothing salary.cancelledAt)
