@@ -5,6 +5,7 @@ module Application.CalendarSync.Provider
     , CalendarEvent (..)
     , CalendarGrant (..)
     , CalendarProvider (..)
+    , CalendarMisconfiguration (..)
     , CalendarProviderFailure (..)
     ) where
 
@@ -60,6 +61,15 @@ data CalendarProviderFailure
     | CalendarMissing
     | CalendarNotOffered
     -- ^ The account itself has no calendar service.
-    | CalendarApplicationMisconfigured
+    | CalendarApplicationMisconfigured !CalendarMisconfiguration
     | CalendarRequestRejected
+    deriving (Eq, Show)
+
+-- | Problems that an operator must fix and that affect everyone.
+data CalendarMisconfiguration
+    = CalendarCredentialsInvalid
+    -- ^ The deployment's client credentials are missing or were rejected.
+    | CalendarApiNotEnabled
+    | CalendarStoredAccessUnreadable
+    -- ^ The encryption key no longer matches what was stored.
     deriving (Eq, Show)

@@ -41,11 +41,16 @@ the calendar. Google is the first provider; the design must allow others.
 - Disconnecting, after a confirmation, deletes the Bepis calendar, including past
   shifts, then revokes
   access and erases the stored tokens.
+- When a first connection fails, Bepis hands back the access it was given. It
+  keeps the access when reconnecting fails, because providers withdraw access for
+  the whole app and an existing connection may depend on it.
 - Leaving a venue removes that venue's upcoming shifts immediately, without the
   2-hour hold. Deactivating a user disconnects their calendar.
 - Managers cannot see who has connected.
 - Super admins are emailed only about system-wide failures, such as rejected
-  client credentials or many connections failing together. One person revoking
+  client credentials, a disabled provider API, unreadable stored access, or three
+  or more calendars failing for 30 minutes. They get one email when a problem
+  starts and one when it ends. One person revoking
   access is not an incident.
 - There is no per-venue switch. The feature is hidden where provider
   credentials are not configured.
@@ -96,7 +101,7 @@ A provider adapter supplies only: build the authorisation URL, exchange a code,
 refresh access, revoke access, create and delete a calendar, and upsert and
 delete an event. It maps provider failures to a small closed set: retry later,
 reconnection required, calendar missing, account without calendars, application
-misconfigured, and rejected request.
+misconfigured (with which problem an operator must fix), and rejected request.
 
 Use an ordinary Haskell record of operations and a provider enum. Do not build a
 plugin system. A future subscription link would read the core's shift list
@@ -203,7 +208,7 @@ Remove this section once these exist in GitHub, which then owns their status.
    secret to the app and worker and clear calendar data on staging refresh. Test
    with a real Google account, including the 7-day expiry.
 5. **System-wide failure incidents.** Depends on 2. Email super admins when
-   client credentials are rejected or many connections fail together. Choose the
+   client credentials are rejected or many connections fail together. Review the
    threshold using staging evidence.
 6. **Production readiness.** Depends on 4 and 5. Update the privacy policy and
    subprocessor register, complete the production Google setup, and deploy.

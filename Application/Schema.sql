@@ -1250,6 +1250,7 @@ CREATE TABLE calendar_connections (
     disconnected_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    sync_failing_since TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
     CHECK (synced_revision >= 0),
     CHECK (requested_revision >= synced_revision),

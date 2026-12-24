@@ -225,7 +225,7 @@ classifyApiResponse response
     -- The access token is always new, so this is not mere expiry.
     | response.googleStatus == 401 = Left (ApiFailed CalendarAccessRevoked)
     | isTemporary response || any (`elem` ["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"]) reasons = Left (ApiFailed (CalendarRetryLater response.googleRetryAfter))
-    | any (`elem` ["accessNotConfigured", "SERVICE_DISABLED"]) reasons = Left (ApiFailed CalendarApplicationMisconfigured)
+    | any (`elem` ["accessNotConfigured", "SERVICE_DISABLED"]) reasons = Left (ApiFailed (CalendarApplicationMisconfigured CalendarApiNotEnabled))
     | "insufficientPermissions" `elem` reasons = Left (ApiFailed CalendarAccessRevoked)
     | "notACalendarUser" `elem` reasons = Left (ApiFailed CalendarNotOffered)
     | otherwise = Left (ApiFailed CalendarRequestRejected)
@@ -243,7 +243,8 @@ tokenFailure response
     | otherwise = case oauthError response of
         Just "invalid_grant"         -> CalendarAccessRevoked
         Just "admin_policy_enforced" -> CalendarAccessRevoked
-        _                            -> CalendarApplicationMisconfigured
+        Just problem | problem `elem` ["invalid_client", "unauthorized_client", "deleted_client", "disabled_client", "redirect_uri_mismatch"] -> CalendarApplicationMisconfigured CalendarCredentialsInvalid
+        _                            -> CalendarRequestRejected
 
 oauthError :: GoogleResponse -> Maybe Text
 oauthError response = Aeson.decode response.googleContent >>= AesonTypes.parseMaybe (Aeson.withObject "OAuthError" (Aeson..: "error"))

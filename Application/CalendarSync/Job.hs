@@ -12,6 +12,8 @@ import Application.Async.Error (AppJobError (..))
 import Application.Async.Payload (decodeAppJobPayloadV1)
 import Application.Async.Queue
 import Application.CalendarSync.Configuration (openConnectionClient)
+import Application.CalendarSync.Incident (recordCalendarSyncFailure,
+                                          recordCalendarSyncSuccess)
 import Application.CalendarSync.Mutations
 import Application.CalendarSync.Plan
 import Application.CalendarSync.Provider
@@ -105,12 +107,15 @@ syncUntilCurrent runtime appJob payload connectionId = do
         let revision = connection.requestedRevision
         syncOnce runtime connection >>= \case
             Left failure -> handleFailure runtime appJob payload connection failure
-            Right () -> do
+            Right contactedProvider -> do
                 now <- runtime.syncCurrentTime
                 completed <- completeCalendarSync now appJob.id connectionId revision
-                unless completed (syncUntilCurrent runtime appJob payload connectionId)
+                if completed
+                    then recordCalendarSyncSuccess now connection contactedProvider
+                    else syncUntilCurrent runtime appJob payload connectionId
 
-syncOnce :: (?modelContext :: ModelContext) => CalendarSyncRuntime -> CalendarConnection -> IO (Either CalendarProviderFailure ())
+-- | Returns whether the provider had to be contacted.
+syncOnce :: (?modelContext :: ModelContext) => CalendarSyncRuntime -> CalendarConnection -> IO (Either CalendarProviderFailure Bool)
 syncOnce runtime connection = do
     now <- runtime.syncCurrentTime
     plan <- loadCalendarPlan runtime.syncAppBaseUrl now connection
@@ -120,10 +125,10 @@ syncOnce runtime connection = do
             (Just (calendarJobKey "hold" connection.id (tshow expiresAt)))
             (CalendarSyncJobPayload (unpackId connection.id) True 0)
     if null plan.planChanges && isJust connection.externalCalendarId
-        then pure (Right ())
+        then pure (Right False)
         else runtime.syncOpenClient connection `andThen` \client ->
             ensureCalendar client connection `andThen` \calendarId ->
-                applyChanges client connection calendarId plan.planChanges
+                fmap (const True) <$> applyChanges client connection calendarId plan.planChanges
 
 ensureCalendar :: (?modelContext :: ModelContext) => CalendarClient -> CalendarConnection -> IO (Either CalendarProviderFailure Text)
 ensureCalendar client connection =
@@ -172,9 +177,11 @@ applyChanges client connection calendarId (change : remaining) =
             |> fetch
 
 handleFailure :: (?modelContext :: ModelContext) => CalendarSyncRuntime -> AppJob -> CalendarSyncJobPayload -> CalendarConnection -> CalendarProviderFailure -> IO ()
-handleFailure runtime appJob payload connection = \case
-    CalendarRetryLater retryAfter -> retryLater JobTransportUnavailable retryAfter
-    CalendarApplicationMisconfigured -> retryLater JobConfigurationUnavailable Nothing
+handleFailure runtime appJob payload connection failure = case failure of
+    CalendarRetryLater retryAfter -> recordFailure >> retryLater retryAfter (throwAppJobError JobTransportUnavailable)
+    -- Restoring the key repairs this, but if nobody does, only reconnecting can.
+    CalendarApplicationMisconfigured CalendarStoredAccessUnreadable -> recordFailure >> retryLater Nothing requireReconnection
+    CalendarApplicationMisconfigured _ -> recordFailure >> retryLater Nothing (throwAppJobError JobConfigurationUnavailable)
     CalendarAccessRevoked -> requireReconnection
     CalendarNotOffered -> requireReconnection
     CalendarMissing -> do
@@ -184,8 +191,12 @@ handleFailure runtime appJob payload connection = \case
         current <- fetch connection.id
         void (current |> set #externalCalendarId Nothing |> updateRecord)
         requireReconnection
-    CalendarRequestRejected -> throwAppJobError JobValidationRejected
+    CalendarRequestRejected -> recordFailure >> throwAppJobError JobValidationRejected
   where
+    recordFailure = do
+        now <- runtime.syncCurrentTime
+        recordCalendarSyncFailure now connection failure
+
     requireReconnection = do
         current <- fetch connection.id
         -- The person may have reconnected while this job used the old access.
@@ -194,8 +205,9 @@ handleFailure runtime appJob payload connection = \case
         releaseCalendarSyncLease appJob.id connection.id
 
     -- IHP gives up within minutes, which is shorter than a provider outage.
-    retryLater exhausted retryAfter
-        | payload.payloadRetryNumber >= maximumRetries = throwAppJobError exhausted
+    retryLater :: Maybe NominalDiffTime -> IO () -> IO ()
+    retryLater retryAfter whenExhausted
+        | payload.payloadRetryNumber >= maximumRetries = whenExhausted
         | otherwise = do
             now <- runtime.syncCurrentTime
             let retryNumber = payload.payloadRetryNumber + 1

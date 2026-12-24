@@ -13,6 +13,8 @@ module Application.CalendarSync.Connection
     ) where
 
 import Application.CalendarSync.Configuration
+import Application.CalendarSync.Incident (recordCalendarConnected,
+                                          recordCalendarMisconfiguration)
 import Application.CalendarSync.Job (requestCalendarSyncForUsers)
 import Application.CalendarSync.Mutations (consumeCalendarOauthState)
 import Application.CalendarSync.Provider
@@ -95,20 +97,34 @@ completeCalendarConnection provider configured userId stateToken maybeCode = do
         (Just _, Nothing) -> pure (Left ConnectDeclined)
         (Just codeVerifier, Just code) ->
             configured.calendarProvider.exchangeCode code codeVerifier >>= \case
-                Left failure -> pure (Left (connectProblem failure))
+                Left failure -> connectFailed failure
                 Right grant -> connectWithGrant grant
   where
+    connectFailed failure = do
+        case failure of
+            CalendarApplicationMisconfigured misconfiguration -> do
+                now <- getCurrentTime
+                recordCalendarMisconfiguration now provider misconfiguration
+            _ -> pure ()
+        pure (Left (connectProblem failure))
+
     -- Settle on a calendar before saving anything, so that an account that
     -- cannot hold one is never shown as connected.
     connectWithGrant grant = do
         existing <- fetchLiveConnection provider userId
         chooseCalendar grant.grantClient (existing >>= (.externalCalendarId)) >>= \case
             Left failure -> do
-                -- No working connection can be using this account's access.
-                when (failure == CalendarNotOffered) do
+                -- Hand back access that Bepis will not use. Providers withdraw it
+                -- for the whole app, so keep it if an existing connection may
+                -- depend on it.
+                when (isNothing existing || failure == CalendarNotOffered) do
                     void (configured.calendarProvider.revokeAccess grant.grantRefreshToken)
-                pure (Left (connectProblem failure))
-            Right calendarId -> Right <$> saveConnection provider configured userId existing grant calendarId
+                connectFailed failure
+            Right calendarId -> do
+                saveConnection provider configured userId existing grant calendarId
+                now <- getCurrentTime
+                recordCalendarConnected now provider
+                pure (Right ())
 
 connectProblem :: CalendarProviderFailure -> ConnectCalendarProblem
 connectProblem CalendarAccessRevoked = ConnectDeclined
@@ -133,6 +149,7 @@ saveConnection provider configured userId existing grant calendarId = do
             |> set #connectionStatus CalendarConnected
             |> set #encryptedRefreshToken (Just encryptedRefreshToken)
             |> set #externalCalendarId (Just calendarId)
+            |> set #syncFailingSince Nothing
     withTransaction do
         case existing of
             Nothing -> void

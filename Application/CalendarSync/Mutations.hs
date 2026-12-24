@@ -4,6 +4,7 @@ module Application.CalendarSync.Mutations
     ( acquireCalendarSyncLease
     , completeCalendarSync
     , consumeCalendarOauthState
+    , markCalendarSyncFailing
     , releaseCalendarSyncLease
     , requestCalendarRevision
     , requestCalendarRevisionsForUsers
@@ -50,7 +51,7 @@ acquireCalendarSyncLease now appJobId connectionId = do
 completeCalendarSync :: (?modelContext :: ModelContext) => UTCTime -> Id AppJob -> Id CalendarConnection -> Int -> IO Bool
 completeCalendarSync now appJobId connectionId revision = do
     completed :: [PG.Only UUID] <- unsafeSqlQuery
-        "UPDATE calendar_connections SET synced_revision = ?, last_synced_at = ?, sync_lease_job_id = NULL, sync_lease_expires_at = NULL, updated_at = NOW() WHERE id = ? AND sync_lease_job_id = ? AND requested_revision = ? RETURNING id"
+        "UPDATE calendar_connections SET synced_revision = ?, last_synced_at = ?, sync_failing_since = NULL, sync_lease_job_id = NULL, sync_lease_expires_at = NULL, updated_at = NOW() WHERE id = ? AND sync_lease_job_id = ? AND requested_revision = ? RETURNING id"
         (revision, now, unpackId connectionId, unpackId appJobId, revision)
     pure (not (null completed))
 
@@ -68,3 +69,10 @@ consumeCalendarOauthState now userId provider stateDigest = do
         "DELETE FROM calendar_oauth_states WHERE state_digest = ? AND user_id = ? AND provider = ?::calendar_provider_enum AND expires_at > ? RETURNING encrypted_code_verifier"
         (stateDigest, unpackId userId, inputValue provider, now)
     pure (listToMaybe [encryptedCodeVerifier | PG.Only encryptedCodeVerifier <- consumed])
+
+-- | Keeps the time of the first failure since the last completed sync.
+markCalendarSyncFailing :: (?modelContext :: ModelContext) => UTCTime -> Id CalendarConnection -> IO ()
+markCalendarSyncFailing now connectionId =
+    unsafeSqlExecDiscardResult
+        "UPDATE calendar_connections SET sync_failing_since = COALESCE(sync_failing_since, ?), updated_at = NOW() WHERE id = ?"
+        (now, unpackId connectionId)

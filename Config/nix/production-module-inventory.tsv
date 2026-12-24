@@ -26,6 +26,7 @@ Application/Billing/Webhook.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Configuration.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Connection.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Google.hs	production	runtime	Main	Reachable from Main
+Application/CalendarSync/Incident.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Job.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Mutations.hs	production	runtime	Main	Reachable from Main
 Application/CalendarSync/Plan.hs	production	runtime	Main	Reachable from Main

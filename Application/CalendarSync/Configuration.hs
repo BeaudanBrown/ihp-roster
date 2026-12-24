@@ -46,10 +46,10 @@ configuredCalendarProvider GoogleCalendar =
 openConnectionClient :: CalendarConnection -> IO (Either CalendarProviderFailure CalendarClient)
 openConnectionClient connection =
     configuredCalendarProvider connection.provider >>= \case
-        Nothing -> pure (Left CalendarApplicationMisconfigured)
+        Nothing -> pure (Left (CalendarApplicationMisconfigured CalendarCredentialsInvalid))
         Just configured ->
             case connection.encryptedRefreshToken >>= decryptCalendarSecret configured.calendarEncryptionKey (Id connection.userId) of
-                Nothing           -> pure (Left CalendarApplicationMisconfigured)
+                Nothing           -> pure (Left (CalendarApplicationMisconfigured CalendarStoredAccessUnreadable))
                 Just refreshToken -> configured.calendarProvider.openClient refreshToken
 
 providerOverrideRef :: IORef.IORef (Maybe ConfiguredCalendarProvider)

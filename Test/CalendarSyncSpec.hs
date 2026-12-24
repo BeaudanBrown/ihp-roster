@@ -5,7 +5,7 @@ import Application.CalendarSync.Job
 import Application.CalendarSync.Plan
 import Application.CalendarSync.Provider
 import qualified Control.Exception as Exception
-import Control.Monad (void)
+import Control.Monad (replicateM_, void)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
@@ -185,6 +185,14 @@ queuedJobs =
         |> orderByAsc #createdAt
         |> fetch
 
+-- | Every incident event so far, as its category and transition.
+incidentTransitions :: (?modelContext :: ModelContext) => IO [(Text, Text)]
+incidentTransitions = do
+    events <- query @OperationalIncidentEvent |> orderByAsc #createdAt |> fetch
+    forM events \event -> do
+        incident <- fetch (Id event.operationalIncidentId :: Id OperationalIncident)
+        pure (incident.category, event.transition)
+
 updateDays :: (?modelContext :: ModelContext) => Fixture -> (RosterDay -> RosterDay) -> IO ()
 updateDays fixture change =
     forEach fixture.days \day -> do
@@ -338,6 +346,53 @@ syncTests = aroundAll withDatabaseTestContext do
                 runOnlyQueuedJob fixture
                 length <$> eventTitles fixture `shouldReturn` 1
 
+        it "alerts once while credentials are rejected and again when they work" $ withContext do
+            withCleanDb do
+                fixture <- createFixture
+                let rejected = CalendarApplicationMisconfigured CalendarCredentialsInvalid
+                writeIORef fixture.fake.fakeFailures [rejected, rejected]
+                syncNow fixture
+                runOnlyQueuedJob fixture
+                incidentTransitions `shouldReturn` [("calendar_credentials_invalid", "opened")]
+                runOnlyQueuedJob fixture
+                incidentTransitions `shouldReturn` [("calendar_credentials_invalid", "opened"), ("calendar_credentials_invalid", "recovered")]
+                (.syncFailingSince) <$> fetch fixture.connection.id `shouldReturn` Nothing
+
+        it "asks for reconnection if unreadable access is never repaired" $ withContext do
+            withCleanDb do
+                fixture <- createFixture
+                let unreadable = CalendarApplicationMisconfigured CalendarStoredAccessUnreadable
+                writeIORef fixture.fake.fakeFailures (replicate 55 unreadable)
+                syncNow fixture
+                replicateM_ 53 (runOnlyQueuedJob fixture)
+                (.connectionStatus) <$> fetch fixture.connection.id `shouldReturn` CalendarConnected
+                runOnlyQueuedJob fixture
+                (.connectionStatus) <$> fetch fixture.connection.id `shouldReturn` CalendarReconnectionRequired
+                incidentTransitions `shouldReturn` [("calendar_access_unreadable", "opened")]
+
+        it "alerts only when several calendars keep failing, until none are" $ withContext do
+            withCleanDb do
+                fixture <- createFixture
+                others <- forM ["second", "third"] \name -> do
+                    user <- createUserRecord ("calendar-" <> name <> "@example.com") "staff" True
+                    newRecord @CalendarConnection
+                        |> set #userId (unpackId user.id)
+                        |> set #provider GoogleCalendar
+                        |> set #encryptedRefreshToken (Just "ciphertext")
+                        |> set #syncFailingSince (Just clock)
+                        |> createRecord
+                writeIORef fixture.fake.fakeFailures (replicate 2 (CalendarRetryLater Nothing))
+                syncNow fixture
+                incidentTransitions `shouldReturn` []
+                writeIORef fixture.fake.fakeClock (addUTCTime (31 * 60) clock)
+                runOnlyQueuedJob fixture
+                incidentTransitions `shouldReturn` [("calendar_syncs_failing", "opened")]
+                runOnlyQueuedJob fixture
+                length <$> incidentTransitions `shouldReturn` 1
+                forEach others \other -> void (other |> set #syncFailingSince Nothing |> updateRecord)
+                syncNow fixture
+                incidentTransitions `shouldReturn` [("calendar_syncs_failing", "opened"), ("calendar_syncs_failing", "recovered")]
+
         it "stops and asks for reconnection when access is revoked" $ withContext do
             withCleanDb do
                 fixture <- createFixture
@@ -345,6 +400,7 @@ syncTests = aroundAll withDatabaseTestContext do
                 syncNow fixture
                 saved <- fetch fixture.connection.id
                 saved.connectionStatus `shouldBe` CalendarReconnectionRequired
+                incidentTransitions `shouldReturn` []
                 requestCalendarSyncForUsers [fixture.worker.id]
                 length <$> queuedJobs `shouldReturn` 0
 

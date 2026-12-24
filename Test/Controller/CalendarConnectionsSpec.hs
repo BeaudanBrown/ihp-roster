@@ -4,6 +4,8 @@ import Application.CalendarSync.Configuration
 import Application.CalendarSync.Job (calendarSyncJobKind)
 import Application.CalendarSync.Provider
 import Application.CalendarSync.TokenCipher
+import Application.EmailDelivery (emailDeliveryJobKind)
+import Control.Monad (void)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TextEncoding
 import Generated.Types
@@ -125,6 +127,28 @@ tests = aroundAll withDatabaseTestContext do
                         callActionWithParams GoogleCalendarCallbackAction [("state", cs (stateFrom started)), ("code", "code-1")]
                     readIORef fake.calls `shouldReturn` ["exchange code-1", "create", "revoke refresh-1"]
                     query @CalendarConnection |> fetchCount `shouldReturn` 0
+
+        it "hands back unused access and alerts super admins until connecting works" $ withContext do
+            withCleanDb do
+                withFakeProvider \fake -> do
+                    _ <- createUserRecordWithPlatformRole "calendar-alert-admin@example.com" "staff" (Just SuperAdmin) True
+                    (worker, venue) <- createWorker "calendar-api-disabled@example.com"
+                    let attempt = do
+                            started <- withUserAndCurrentVenue worker venue.id (callAction StartCalendarConnectionAction)
+                            void $ withUserAndCurrentVenue worker venue.id do
+                                callActionWithParams GoogleCalendarCallbackAction [("state", cs (stateFrom started)), ("code", "code-1")]
+                    writeIORef fake.createFails (Just (CalendarApplicationMisconfigured CalendarApiNotEnabled))
+                    attempt
+                    readIORef fake.calls `shouldReturn` ["exchange code-1", "create", "revoke refresh-1"]
+                    query @CalendarConnection |> fetchCount `shouldReturn` 0
+                    attempt
+                    incident <- query @OperationalIncident |> fetchOne
+                    (incident.category, incident.state) `shouldBe` ("calendar_api_not_enabled", "open")
+                    query @AppJob |> filterWhere (#jobKind, emailDeliveryJobKind) |> fetchCount `shouldReturn` 1
+
+                    writeIORef fake.createFails Nothing
+                    attempt
+                    (.state) <$> fetch incident.id `shouldReturn` "resolved"
 
         it "leaves a broken connection untouched when reconnecting fails" $ withContext do
             withCleanDb do

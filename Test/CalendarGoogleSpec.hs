@@ -36,7 +36,8 @@ tests = describe "Google Calendar adapter" do
         it "tells withdrawn access, bad credentials and outages apart" do
             forEach
                 [ (Just (GoogleResponse 400 Nothing "{\"error\":\"invalid_grant\"}"), CalendarAccessRevoked)
-                , (Just (GoogleResponse 401 Nothing "{\"error\":\"invalid_client\"}"), CalendarApplicationMisconfigured)
+                , (Just (GoogleResponse 401 Nothing "{\"error\":\"invalid_client\"}"), CalendarApplicationMisconfigured CalendarCredentialsInvalid)
+                , (Just (GoogleResponse 400 Nothing "{\"error\":\"invalid_request\"}"), CalendarRequestRejected)
                 , (Just (GoogleResponse 503 (Just 20) ""), CalendarRetryLater (Just 20))
                 , (Nothing, CalendarRetryLater Nothing)
                 ]
@@ -85,7 +86,7 @@ tests = describe "Google Calendar adapter" do
         it "classifies refusals by reason" do
             forEach
                 [ (403, "rateLimitExceeded", CalendarRetryLater Nothing)
-                , (403, "accessNotConfigured", CalendarApplicationMisconfigured)
+                , (403, "accessNotConfigured", CalendarApplicationMisconfigured CalendarApiNotEnabled)
                 , (403, "insufficientPermissions", CalendarAccessRevoked)
                 , (403, "notACalendarUser", CalendarNotOffered)
                 , (400, "invalid", CalendarRequestRejected)
