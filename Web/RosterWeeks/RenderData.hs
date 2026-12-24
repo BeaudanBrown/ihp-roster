@@ -25,6 +25,7 @@ import Application.Helper.ProfileLeave (defaultLeaveRequestForOperationalDay)
 import Application.Helper.Profiling
 import Application.Helper.RosterGroups
 import Application.Helper.RosterWagePrediction
+import Application.SalaryCost
 import Application.Helper.UserPreferences
 import Application.Helper.VenueScopedQueries (fetchVenueShiftTypes)
 import Application.Helper.View.Audience (currentUserIsManager)
@@ -51,7 +52,8 @@ import Web.RosterWeeks.DirectReadModel
 import Web.RosterWeeks.Filters
 import Web.RosterWeeks.StaffOptions
 import Web.RosterWeeks.Types
-import Web.RosterWeeks.WageEstimates (rosterPayAudienceForCurrentUser,
+import Web.RosterWeeks.WageEstimates (RosterPayAudience (..),
+                                      rosterPayAudienceForCurrentUser,
                                       rosterWageSlotsForAudience)
 import Web.View.RosterWeeks.Grid
 import Web.View.RosterWeeks.SettingsPanel (renderRosterSettingsPanel,
@@ -90,6 +92,28 @@ effectiveRosterPayDisplayMode :: (?context :: ControllerContext) => RosterPayDis
 effectiveRosterPayDisplayMode mode
     | isJust rosterPayAudienceForCurrentUser = mode
     | otherwise = RosterPayHidden
+
+-- | The week's salary cost for the open roster group, or the viewer's own.
+addRosterSalaryTotal :: (?context :: ControllerContext, ?modelContext :: ModelContext) => AuthorizedRosterSnapshot -> RosterWagePrediction -> IO RosterWagePrediction
+addRosterSalaryTotal snapshot prediction = do
+    let scope = snapshot.snapshotScope
+        total included costScope = fetchSalaryTotal (unpackId scope.rosterWindowVenueId) included scope.rosterWindowStart scope.rosterWindowEnd costScope
+    predictionSalary <- case rosterPayAudienceForCurrentUser of
+        Just (ManagementRosterPayAudience, _) ->
+            total snapshot.snapshotRosterPreferences.userIncludeSalaries (FilteredSalaryCost [] [unpackId scope.rosterWindowRosterGroupId])
+        Just (PersonalRosterPayAudience, Just staffId) -> total True (PersonalSalaryCost (unpackId staffId))
+        _ -> pure Nothing
+    pure prediction { predictionSalary }
+
+fetchIncludeSalariesSetting :: (?context :: ControllerContext, ?modelContext :: ModelContext) => AuthorizedRosterSnapshot -> IO (Maybe Bool)
+fetchIncludeSalariesSetting snapshot = case fst <$> rosterPayAudienceForCurrentUser of
+    Just ManagementRosterPayAudience
+        | preferences.userRosterPayDisplayMode /= RosterPayHidden -> do
+            hasSalaries <- venueHasSalaries (unpackId snapshot.snapshotScope.rosterWindowVenueId)
+            pure (if hasSalaries then Just preferences.userIncludeSalaries else Nothing)
+    _ -> pure Nothing
+  where
+    preferences = snapshot.snapshotRosterPreferences
 
 fetchRosterPublicHolidayMap :: (?modelContext :: ModelContext) => VenueConfig -> Calendar.Day -> IO (Map.Map Calendar.Day Text)
 fetchRosterPublicHolidayMap venueConfig weekStartDate = do
@@ -250,7 +274,7 @@ rosterFitPreference (Just _) RosterWeekGridView layoutMode preference
 rosterFitPreference _ _ _ _ = Nothing
 
 rosterGridRenderModelFromProjection :: (?context :: ControllerContext, ?request :: Request) => RosterRenderData -> RosterGridRenderModel
-rosterGridRenderModelFromProjection RosterRenderData { rosterWeek, rosterWindowScope, rosterGroups, currentRosterGroup, rosterDays, weekStartDate, rosterCalendarRevision, assignmentFilters, staffMembers, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, orderedSlotNames, shiftTypes, allSlots, slotConflicts, renderIndexes, rosterLayoutMode, rosterEndTimesEnabled, rosterTimePickerStartMinute, rosterTimePickerFinalSelectableMinute, rosterWagePrediction, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts, fitWholeWeek, currentViewerStaffKey, rosterPublicHolidays } =
+rosterGridRenderModelFromProjection RosterRenderData { rosterIncludeSalaries, rosterWeek, rosterWindowScope, rosterGroups, currentRosterGroup, rosterDays, weekStartDate, rosterCalendarRevision, assignmentFilters, staffMembers, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, orderedSlotNames, shiftTypes, allSlots, slotConflicts, renderIndexes, rosterLayoutMode, rosterEndTimesEnabled, rosterTimePickerStartMinute, rosterTimePickerFinalSelectableMinute, rosterWagePrediction, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts, fitWholeWeek, currentViewerStaffKey, rosterPublicHolidays } =
     let visibleRosterWeek = visibleRosterWeekForCurrentUser rosterWeek
      in RosterGridRenderModel
         { gridRosterWeek = visibleRosterWeek
@@ -278,6 +302,7 @@ rosterGridRenderModelFromProjection RosterRenderData { rosterWeek, rosterWindowS
         , gridRosterTimePickerFinalSelectableMinute = rosterTimePickerFinalSelectableMinute
         , gridRosterWagePrediction = rosterWagePrediction
         , gridRosterPayDisplayMode = rosterPayDisplayMode
+        , gridIncludeSalaries = rosterIncludeSalaries
         , gridShowRosterWarnings = showRosterWarnings
         , gridFitWholeWeek = fitWholeWeek
         , gridHighlightOwnLiveShifts = highlightOwnLiveShifts
@@ -345,7 +370,7 @@ renderRosterStaffPanelFromProjectionWithMode renderMode rosterData =
                     FragmentOob swapAttr -> renderrosterStaffPanelLiveFragmentWithSwap swapAttr panelModel
 
 rosterStaffPanelRenderModelFromProjection :: (?context :: ControllerContext, ?request :: Request) => RosterStaffPanelScope -> RosterRenderData -> RosterStaffPanelRenderModel
-rosterStaffPanelRenderModelFromProjection panelScope RosterRenderData { rosterWeek, rosterGroups, currentRosterGroup, weekStartDate, rosterCalendarRevision, assignmentFilters, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, rosterLayoutMode, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts, fitWholeWeek } =
+rosterStaffPanelRenderModelFromProjection panelScope RosterRenderData { rosterIncludeSalaries, rosterWeek, rosterGroups, currentRosterGroup, weekStartDate, rosterCalendarRevision, assignmentFilters, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, rosterLayoutMode, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts, fitWholeWeek } =
     RosterStaffPanelRenderModel
         { staffPanelRosterWeek = visibleRosterWeekForCurrentUser rosterWeek
         , staffPanelWeekStartDate = weekStartDate
@@ -356,6 +381,7 @@ rosterStaffPanelRenderModelFromProjection panelScope RosterRenderData { rosterWe
         , staffPanelViewCapabilities = buildRosterViewCapabilities (visibleRosterWeekForCurrentUser rosterWeek)
         , staffPanelRosterLayoutMode = rosterLayoutMode
         , staffPanelRosterPayDisplayMode = rosterPayDisplayMode
+        , staffPanelIncludeSalaries = rosterIncludeSalaries
         , staffPanelShowRosterWarnings = showRosterWarnings
         , staffPanelHighlightOwnLiveShifts = highlightOwnLiveShifts
         , staffPanelFitPreference = rosterFitPreference (visibleRosterWeekForCurrentUser rosterWeek) (currentRosterGridViewMode weekStartDate) rosterLayoutMode fitWholeWeek
@@ -496,10 +522,11 @@ fetchRosterRenderDataForPlan renderPlan snapshot = do
         if rosterPayDisplayMode /= RosterPayHidden && renderPlanNeedsWages renderPlan
             then do
                 let wageSlots = maybe [] (`rosterWageSlotsForAudience` visibleSlots) rosterPayAudienceForCurrentUser
-                Just <$> profileActionSpan "roster.predict_wages" (fetchRosterWagePredictionForWindow venueConfig rosterDays wageSlots)
+                Just <$> (profileActionSpan "roster.predict_wages" (fetchRosterWagePredictionForWindow venueConfig rosterDays wageSlots) >>= addRosterSalaryTotal snapshot)
             else pure Nothing
+    rosterIncludeSalaries <- fetchIncludeSalariesSetting snapshot
     let rosterCalendarRevision = venueConfig.rosterCalendarRevision
-    pure RosterRenderData { rosterWeek, rosterWindowScope = scope, rosterGroups, currentRosterGroup, rosterDays, weekStartDate, rosterCalendarRevision, assignmentFilters, staffMembers, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, orderedSlotNames, shiftTypes, allSlots, slotConflicts, renderIndexes, rosterLayoutMode, rosterEndTimesEnabled = venueConfig.rosterEndTimesEnabled, rosterTimePickerStartMinute = venueConfig.timePickerStartMinuteOfDay, rosterTimePickerFinalSelectableMinute = venueConfig.timePickerFinalSelectableMinuteOfDay, rosterWagePrediction, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts, fitWholeWeek, currentViewerStaffKey, rosterPublicHolidays }
+    pure RosterRenderData { rosterIncludeSalaries, rosterWeek, rosterWindowScope = scope, rosterGroups, currentRosterGroup, rosterDays, weekStartDate, rosterCalendarRevision, assignmentFilters, staffMembers, panelStaff, templateLibrary, rosterNotificationPanelData = notificationPanelData, staffSelfServicePanel, orderedSlotNames, shiftTypes, allSlots, slotConflicts, renderIndexes, rosterLayoutMode, rosterEndTimesEnabled = venueConfig.rosterEndTimesEnabled, rosterTimePickerStartMinute = venueConfig.timePickerStartMinuteOfDay, rosterTimePickerFinalSelectableMinute = venueConfig.timePickerFinalSelectableMinuteOfDay, rosterWagePrediction, rosterPayDisplayMode, showRosterWarnings, highlightOwnLiveShifts, fitWholeWeek, currentViewerStaffKey, rosterPublicHolidays }
 
 fetchRosterPanelNotificationData :: (?context :: ControllerContext, ?modelContext :: ModelContext) => AuthorizedRosterScope -> Day -> [RosterDay] -> IO (Maybe Notification.RosterNotificationPanelData)
 fetchRosterPanelNotificationData authorizedScope windowStart rosterDays
@@ -523,6 +550,7 @@ personalRosterSettings scope rosterGroups currentRosterGroup rosterPayDisplayMod
         , settingsCurrentRosterGroup = currentRosterGroup
         , settingsViewCapabilities = buildRosterViewCapabilities Nothing
         , settingsRosterPayDisplayMode = rosterPayDisplayMode
+        , settingsIncludeSalaries = Nothing
         , settingsShowRosterWarnings = showRosterWarnings
         , settingsHighlightOwnLiveShifts = highlightOwnLiveShifts
         , settingsFitPreference = fitPreference
@@ -697,7 +725,7 @@ fetchRosterToolbarRenderModelFromSnapshot snapshot = do
             then do
                 visibleSlots <- fetchRosterWageSlotsForAuthorizedWindowDirect snapshot.snapshotAuthorizedScope snapshot.snapshotWindowFacts
                 let wageSlots = maybe [] (`rosterWageSlotsForAudience` visibleSlots) rosterPayAudienceForCurrentUser
-                Just <$> profileActionSpan "roster.predict_wages" (fetchRosterWagePredictionForWindow venueConfig snapshot.snapshotWindowFacts.windowFactsDays wageSlots)
+                Just <$> (profileActionSpan "roster.predict_wages" (fetchRosterWagePredictionForWindow venueConfig snapshot.snapshotWindowFacts.windowFactsDays wageSlots) >>= addRosterSalaryTotal snapshot)
             else pure Nothing
     pure RosterToolbarRenderModel
         { toolbarRosterWeek = visibleRosterWeek
@@ -767,6 +795,7 @@ fetchVisibleRosterStaffPanelRenderModelFromSnapshot panelScope snapshot = do
                 fetchRosterStaffPanelEntriesWithAssignedCounts panelScope allVenuePayConfigurationRequiredIds assignedShiftCounts allVenueStaff
     notificationPanelData <- fetchRosterPanelNotificationData snapshot.snapshotAuthorizedScope weekStartDate snapshot.snapshotWindowFacts.windowFactsDays
     staffSelfServicePanel <- fetchRosterStaffSelfServicePanel venueConfig scope snapshot.snapshotCurrentStaff (personalRosterSettings scope rosterGroups currentRosterGroup (effectiveRosterPayDisplayMode userRosterPayDisplayMode) showRosterWarnings highlightOwnLiveShifts fitPreference)
+    staffPanelIncludeSalaries <- fetchIncludeSalariesSetting snapshot
     pure RosterStaffPanelRenderModel
         { staffPanelRosterWeek = visibleRosterWeek
         , staffPanelWeekStartDate = weekStartDate
@@ -777,6 +806,7 @@ fetchVisibleRosterStaffPanelRenderModelFromSnapshot panelScope snapshot = do
         , staffPanelViewCapabilities = buildRosterViewCapabilities visibleRosterWeek
         , staffPanelRosterLayoutMode = rosterLayoutMode
         , staffPanelRosterPayDisplayMode = effectiveRosterPayDisplayMode userRosterPayDisplayMode
+        , staffPanelIncludeSalaries
         , staffPanelShowRosterWarnings = showRosterWarnings
         , staffPanelHighlightOwnLiveShifts = highlightOwnLiveShifts
         , staffPanelFitPreference = fitPreference

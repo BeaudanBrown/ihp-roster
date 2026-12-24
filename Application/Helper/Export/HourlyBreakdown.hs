@@ -157,10 +157,14 @@ buildHourlyWageCents entries calculationsByEntryId =
                 (Map.toList entryCents)
 
 wageCentsForEntryBySlot :: TimesheetEntry -> WageCalculation -> Either Text (Map.Map (Int, HourlyOccurrence) Integer)
-wageCentsForEntryBySlot entry calculation = do
-    intervalShares <- intervalSharesForCalculation entry.timezone entry.startsAt entry.endsAt calculation
-    let timedShares = concatMap (splitIntervalShareIntoHours entry) intervalShares
-    allocateFinalEarningsCents calculation timedShares
+wageCentsForEntryBySlot entry calculation
+    -- Salaried hours have no earnings to spread. Hourly calculations missing
+    -- their earnings must still fail below.
+    | calculation.calculationVersion == salariedCalculationVersion && null calculation.earningsComponents = Right Map.empty
+    | otherwise = do
+        intervalShares <- intervalSharesForCalculation entry.timezone entry.startsAt entry.endsAt calculation
+        let timedShares = concatMap (splitIntervalShareIntoHours entry) intervalShares
+        allocateFinalEarningsCents calculation timedShares
 
 intervalSharesForCalculation :: Text -> UTCTime -> UTCTime -> WageCalculation -> Either Text [IntervalEarningsShare]
 intervalSharesForCalculation timezone entryStartsAt entryEndsAt calculation = do

@@ -111,7 +111,8 @@ import Web.RosterWeeks.ShiftWorkflow
 import Web.RosterWeeks.StaffOptions (fetchStaffPayConfigurationRequiredIds)
 import Web.RosterWeeks.Types
 import Web.RosterWeeks.VenueSettings (setVenueRosterLayoutMode)
-import Web.RosterWeeks.WageEstimates (rosterPayAudienceForCurrentUser)
+import Web.RosterWeeks.WageEstimates (RosterPayAudience (..),
+                                      rosterPayAudienceForCurrentUser)
 import Web.View.RosterWeeks.CopyConfirmation (renderCopyRosterWeekConfirmation)
 import Web.View.RosterWeeks.DayNoteDialog (renderRosterDayNoteDialog)
 import Web.View.RosterWeeks.NotificationDialog (renderRosterNotificationConfirmation)
@@ -1091,6 +1092,8 @@ instance Controller RosterWeeksController where
                     else setErrorMessage errorMessage >> redirectToRosterWindow scope
             Right fields -> do
                 _ <- upsertCurrentUserRosterPayDisplayMode (surfaceFieldValue @Surface.RosterPayDisplayMode fields)
+                when ((fst <$> rosterPayAudienceForCurrentUser) == Just ManagementRosterPayAudience) $
+                    forM_ (surfaceFieldValue @Surface.IncludeSalaries fields) saveCurrentUserIncludeSalaries
                 if isHtmxRequest
                     then respondWithRosterFragmentsUpdate scope (rosterGridStructuralFragments <> [RosterProjectionSettings]) (successToast "Roster wage estimate preference saved.")
                     else do

@@ -10,6 +10,7 @@ import Control.Monad (guard)
 import Data.Coerce (coerce)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Generated.Types
 import IHP.ControllerPrelude
@@ -116,6 +117,13 @@ fetchApprovedEntryPayrollPayBucketSelections entries = do
     let staffVersionsById = Map.fromList [(unpackId version.id, version) | version <- staffVersions]
         shiftVersionsById = Map.fromList [(unpackId version.id, version) | version <- shiftVersions]
         selections = map (entryPaySelection staffVersionsById shiftVersionsById) entries
+        -- A salary overrides any award level or pay item set on the shift type.
+        salariedEntryIds = Set.fromList
+            [ unpackId entry.id
+            | entry <- entries
+            , Just version <- [entry.staffPayVersionId >>= (`Map.lookup` staffVersionsById)]
+            , version.payAssignmentMode == Salaried
+            ]
         awardLevelIds = List.nub (mapMaybe (fst . snd) selections)
         importedPayItemIds = List.nub (mapMaybe (snd . snd) selections)
     awardLevels <- if null awardLevelIds then pure [] else query @AwardLevel |> filterWhereIn (#id, map Id awardLevelIds) |> fetch
@@ -123,7 +131,7 @@ fetchApprovedEntryPayrollPayBucketSelections entries = do
     let awardsById = Map.fromList [(unpackId level.id, level) | level <- awardLevels]
         importedById = Map.fromList [(unpackId item.id, item) | item <- importedPayItems]
     pure $ Map.fromList
-        [ (entryId, resolveSelection awardsById importedById selection)
+        [ (entryId, if entryId `Set.member` salariedEntryIds then Just salariedPayBucket else resolveSelection awardsById importedById selection)
         | (entryId, selection) <- selections
         ]
   where
@@ -169,6 +177,9 @@ fetchApprovedEntryPayrollPayBucketSelections entries = do
                     , payrollPayBucketLabel = staffHoursAwardLabel level
                     }
             )
+
+salariedPayBucket :: PayrollWorkbookPayBucket
+salariedPayBucket = PayrollWorkbookPayBucket { payrollPayBucketKey = PayrollWorkbookSalaried, payrollPayBucketLabel = "Salaried" }
 
 staffHoursAwardLabel :: AwardLevel -> Text
 staffHoursAwardLabel awardLevel =

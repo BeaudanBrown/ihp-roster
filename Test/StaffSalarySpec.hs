@@ -1,16 +1,26 @@
 module Test.StaffSalarySpec where
 
 import Application.Helper.Audit.Vocabulary (AuditSourceChannel (SystemAuditSource))
+import Application.Helper.Export.HourlyBreakdown (wageCentsForEntryBySlot)
+import Application.Helper.Export.PayrollWorkbook
+import Application.Helper.Export.PayrollWorkbookModel
+import Application.Helper.Export.WorkbookGeneration
 import Application.Helper.TimesheetPayLedger (loadApprovedTimesheetPayCalculations)
 import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue (..))
+import Application.Helper.RosterGroups (createVenueRosterGroupWithDefaults,
+                                        fetchStaffRosterGroupIds)
+import Application.Helper.RosterWagePrediction (wageTotalWithSalaryText)
 import Application.PayAssignment
 import Application.PayRateSelection (StaffEmploymentSelection (..))
+import Application.SalaryCost
 import Application.StaffSalary
 import Application.TimesheetApproval
 import Application.WageEngine (WageCalculation (..), paidTimeDurationSeconds,
                                salariedCalculationVersion)
+import Application.WagePublication (datedEarningsComponents)
 import qualified Application.VenueTime.Seconds as Seconds
 import qualified Application.Xero.Timesheets.Preview as Preview
+import Data.Either (isLeft)
 import qualified Data.Map.Strict as Map
 import Data.Scientific (Scientific)
 import Generated.Types
@@ -131,6 +141,68 @@ tests = aroundAll withDatabaseTestContext $ describe "Staff salaries" do
             submitFrom (addDays 30 monday) >>= \case
                 SalaryAccepted change savesHourlyPay -> (change, savesHourlyPay) `shouldBe` (StartStaffSalary 80000 (addDays 30 monday), False)
                 SalaryRejected _ _ message -> expectationFailure (cs message)
+
+    it "costs a week as a fifty-second, splits part weeks by day and shares groups" $ withContext do
+        withCleanDb do
+            fixture <- createFixture
+            let staffId = unpackId fixture.staff.id
+                venueId = unpackId fixture.venue.id
+                week scope = fmap (.salaryTotalAmount) <$> fetchSalaryTotal venueId True monday (addDays 7 monday) scope
+            week VenueSalaryCost >>= (`shouldBe` Nothing)
+            venueHasSalaries venueId >>= (`shouldBe` False)
+            _ <- createSalary fixture 72800 (addDays 5 monday)
+            -- 72,800 a year is 1,400 a week and 200 a day.
+            week VenueSalaryCost >>= (`shouldBe` Just 400)
+            fetchSalaryTotal venueId True (addDays 7 monday) (addDays 14 monday) VenueSalaryCost >>= (`shouldBe` Just (SalaryTotal 1400 True))
+            groupIds <- map unpackId <$> fetchStaffRosterGroupIds fixture.staff
+            week (FilteredSalaryCost [] groupIds) >>= (`shouldBe` Just 400)
+            second <- createVenueRosterGroupWithDefaults fixture.venue "Second group" 1 True
+            _ <- newRecord @StaffRosterGroup |> set #staffId staffId |> set #rosterGroupId (unpackId second.id) |> createRecord
+            week (FilteredSalaryCost [] groupIds) >>= (`shouldBe` Just 200)
+            week (FilteredSalaryCost [] [unpackId second.id]) >>= (`shouldBe` Just 200)
+            week (FilteredSalaryCost [unpackId second.id] []) >>= (`shouldBe` Nothing)
+            week (PersonalSalaryCost staffId) >>= (`shouldBe` Just 400)
+
+    it "exports salaried hours as Salaried and costs only on the optional sheet" $ withContext do
+        withCleanDb do
+            fixture <- createFixture
+            -- Exports leave out staff without a login.
+            login <- createUserRecord "salaried-export@example.com" "staff" True
+            _ <- fixture.staff |> set #userId (Just (unpackId login.id)) |> updateRecord
+            _ <- createSalary fixture 72800 (addDays 3 monday)
+            hourly <- approve fixture =<< draftOn fixture (addDays 1 monday)
+            salaried <- approve fixture =<< draftOn fixture (addDays 3 monday)
+            config <- query @VenueConfig |> filterWhere (#venueId, unpackId fixture.venue.id) |> fetchOne
+            let generate families = generateWorkbookForVenue fixture.venue.id (config |> set #rosterWeekStartsOn 1) [hourly, salaried]
+                    defaultPayrollWorkbookDefinition { payrollWorkbookDefinitionSheetFamilies = families } monday (addDays 6 monday) >>= \case
+                        Right (Just generated) -> pure generated
+                        Right Nothing -> fail "no workbook"
+                        Left failure -> fail (cs (tshow failure))
+            standard <- generate defaultPayrollWorkbookDefinition.payrollWorkbookDefinitionSheetFamilies
+            let factsFor entry = filter ((== unpackId entry.id) . (.payrollFactEntryId)) standard.facts.payrollFactModelFacts
+            nub (map (.payrollFactPayBucket.payrollPayBucketLabel) (factsFor salaried)) `shouldBe` ["Salaried"]
+            sum (map (.payrollFactWageCents) (factsFor salaried)) `shouldBe` 0
+            sum (map (.payrollFactWorkedHours) (factsFor salaried)) `shouldSatisfy` (> 0)
+            sum (map (.payrollFactWageCents) (factsFor hourly)) `shouldSatisfy` (> 0)
+            map (.name) standard.workbook.sheets `shouldSatisfy` notElem "Salaries"
+            calculations <- loadApprovedTimesheetPayCalculations [hourly, salaried]
+            salariedCalculation <- calculationFor calculations salaried
+            hourlyCalculation <- calculationFor calculations hourly
+            wageCentsForEntryBySlot salaried salariedCalculation `shouldBe` Right Map.empty
+            datedEarningsComponents salariedCalculation `shouldBe` []
+            -- Missing hourly earnings must still block an export.
+            wageCentsForEntryBySlot hourly hourlyCalculation { earningsComponents = [] } `shouldSatisfy` isLeft
+            optional <- generate [PayrollWorkbookSalaries, PayrollWorkbookXeroPayItems]
+            let salarySheets = filter ((== "Salaries") . (.name)) optional.workbook.sheets
+            -- Four of seven days at 200 a day.
+            [cell.value | sheet <- salarySheets, cell <- sheet.cells, cell.column == 4] `shouldBe`
+                [PayrollWorkbookText "Salary cost", PayrollWorkbookNumber 800, PayrollWorkbookNumber 800]
+
+    it "words totals with, without and only salaries" $ withContext do
+        wageTotalWithSalaryText "salaries" 100 Nothing `shouldBe` "$100.00"
+        wageTotalWithSalaryText "salaries" 100 (Just (SalaryTotal 50 True)) `shouldBe` "$100.00 + salaries $50.00 = $150.00"
+        wageTotalWithSalaryText "salaries" 100 (Just (SalaryTotal 50 False)) `shouldBe` "$100.00 excluding salaries"
+        wageTotalWithSalaryText "salary" 0 (Just (SalaryTotal 50 True)) `shouldBe` "$50.00 salary"
 
     it "ignores cancelled salaries" $ withContext do
         withCleanDb do

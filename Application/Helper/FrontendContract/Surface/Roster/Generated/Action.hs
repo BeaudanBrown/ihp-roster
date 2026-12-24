@@ -1047,19 +1047,23 @@ type instance ActionSurface ToggleRosterWageEstimatesActionOperation = AdapterSu
 type instance ActionMarker ToggleRosterWageEstimatesActionOperation = Types1.ToggleRosterWageEstimates
 type instance ActionFieldSpecs ToggleRosterWageEstimatesActionOperation =
     '[ 'Field Types1.RosterPayDisplayMode ('WireClosed Types3.RosterPayDisplayMode)
+     , 'OptionalField Types1.IncludeSalaries 'WireBool
      ]
 
 toggleRosterWageEstimatesActionFields ::
     Types3.RosterPayDisplayMode ->
+    Maybe Bool ->
     ActionFields ToggleRosterWageEstimatesActionOperation
-toggleRosterWageEstimatesActionFields rosterPayDisplayMode =
+toggleRosterWageEstimatesActionFields rosterPayDisplayMode includeSalaries =
     actionFields
         (surfaceField @Types1.RosterPayDisplayMode rosterPayDisplayMode)
-        noSurfaceFields
+        ( surfaceOptionalField @Types1.IncludeSalaries includeSalaries
+            &: noSurfaceFields
+        )
 
 toggleRosterWageEstimatesActionEvidence :: ActionEvidence ToggleRosterWageEstimatesActionOperation
 toggleRosterWageEstimatesActionEvidence =
-    actionEvidence (SurfaceIR.HtmxActionIR "ToggleRosterWageEstimates" "toggle-roster-wage-estimates" [SurfaceIR.FieldIR "RosterPayDisplayMode" "rosterPayDisplayMode" (SurfaceIR.WireClosedIR "RosterPayDisplayMode" "Generated.Types" "RosterPayDisplayMode") SurfaceIR.RequiredField] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "none" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSyncIR (SurfaceIR.HtmxTypedSyntaxIR "#roster-week-shell:replace" ["roster-week-shell"]))])
+    actionEvidence (SurfaceIR.HtmxActionIR "ToggleRosterWageEstimates" "toggle-roster-wage-estimates" [SurfaceIR.FieldIR "RosterPayDisplayMode" "rosterPayDisplayMode" (SurfaceIR.WireClosedIR "RosterPayDisplayMode" "Generated.Types" "RosterPayDisplayMode") SurfaceIR.RequiredField, SurfaceIR.FieldIR "IncludeSalaries" "includeSalaries" (SurfaceIR.WireBoolIR) SurfaceIR.OptionalFieldPresence] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "none" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSyncIR (SurfaceIR.HtmxTypedSyntaxIR "#roster-week-shell:replace" ["roster-week-shell"]))])
 
 toggleRosterWageEstimatesAction :: ActionFields ToggleRosterWageEstimatesActionOperation -> FrontendSurfaceAction
 toggleRosterWageEstimatesAction =

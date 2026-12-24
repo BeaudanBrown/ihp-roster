@@ -14,7 +14,10 @@ import Application.Helper.Export.PayrollWorkbookModel
 import Application.Helper.Export.ReadModel
 import Application.Helper.Export.XeroPayItems
 import Application.Helper.VenueScopedQueries (fetchActiveVenueShiftTypes)
+import Application.Helper.WeekBoundaries (startOfWeekFor)
+import Application.SalaryCost
 import qualified Data.Bifunctor as Bifunctor
+import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Generated.Types
 import IHP.ControllerPrelude
@@ -51,7 +54,29 @@ generateWorkbookForVenue venueId config entries definition rangeStart rangeEnd
                         quantities <- if PayrollWorkbookXeroPayItems `elem` definition.payrollWorkbookDefinitionSheetFamilies
                             then fmap Just <$> fetchWorkbookXeroQuantities venueId included
                             else pure (Right Nothing)
+                        salaryLines <- if PayrollWorkbookSalaries `elem` definition.payrollWorkbookDefinitionSheetFamilies
+                            then Just <$> fetchWorkbookSalaryLines venueId config.rosterWeekStartsOn rangeStart rangeEnd
+                            else pure Nothing
                         pure $ Bifunctor.first ExportMessage do
                             resolved <- quantities
-                            workbook <- payrollWorkbookFromDefinitionWithXeroQuantities resolved definition config.rosterWeekStartsOn facts
+                            workbook <- payrollWorkbookFromDefinitionWithSources PayrollWorkbookSources { sourceXeroQuantities = resolved, sourceSalaryLines = salaryLines } definition config.rosterWeekStartsOn facts
                             Right (Just GeneratedWorkbook { entries = included, manifests, facts, workbook })
+
+-- | Every salaried person in the period, with or without approved Timesheets.
+fetchWorkbookSalaryLines :: (?modelContext :: ModelContext) => Id Venue -> Int -> Day -> Day -> IO [PayrollWorkbookSalaryLine]
+fetchWorkbookSalaryLines venueId rosterWeekStartsOn rangeStart rangeEnd = do
+    costs <- fetchSalaryCostLines (unpackId venueId)
+        [ (max rangeStart weekStart, min (addDays 1 rangeEnd) (addDays 7 weekStart)) | weekStart <- weekStarts ]
+    staff <- query @Staff |> filterWhereIn (#id, List.nub (map (Id . (.salaryCostStaffId) . snd) costs)) |> fetch
+    let namesById = Map.fromList [(unpackId person.id, person.lastName <> ", " <> person.firstName) | person <- staff]
+    pure $ List.sortOn (\line -> (line.salaryLineEmployee, line.salaryLineWeekStart))
+        [ PayrollWorkbookSalaryLine
+            { salaryLineWeekStart = startOfWeekFor rosterWeekStartsOn windowStart
+            , salaryLineEmployee = Map.findWithDefault "Unknown staff" cost.salaryCostStaffId namesById
+            , salaryLineAnnualSalary = cost.salaryCostAnnualSalary
+            , salaryLineAmount = cost.salaryCostAmount
+            }
+        | (windowStart, cost) <- costs
+        ]
+  where
+    weekStarts = takeWhile (<= rangeEnd) (iterate (addDays 7) (startOfWeekFor rosterWeekStartsOn rangeStart))

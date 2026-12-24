@@ -220,6 +220,8 @@ removeStaffMember staff
                         now <- getCurrentTime
                         removedRosterAssignmentCount <- removeCurrentAndFutureRosterAssignments now lockedStaff
                         denyPendingStaffLeaveRequests lockedStaff
+                        lastDay <- currentVenueOperationalDay
+                        void (applyStaffSalaryChangeInCurrentTransaction authenticatedCurrentUser.id lockedStaff (EndStaffSalary (addDays 1 lastDay)))
                         removedStaff <- lockedStaff
                             |> set #isActive False
                             |> set #archivedAt (Just now)

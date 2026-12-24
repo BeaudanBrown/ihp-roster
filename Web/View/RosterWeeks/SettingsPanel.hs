@@ -69,6 +69,7 @@ rosterSettingsFromStaffPanel panel = RosterSettingsRenderModel
     , settingsCurrentRosterGroup = panel.staffPanelCurrentRosterGroup
     , settingsViewCapabilities = panel.staffPanelViewCapabilities
     , settingsRosterPayDisplayMode = panel.staffPanelRosterPayDisplayMode
+    , settingsIncludeSalaries = panel.staffPanelIncludeSalaries
     , settingsShowRosterWarnings = panel.staffPanelShowRosterWarnings
     , settingsHighlightOwnLiveShifts = panel.staffPanelHighlightOwnLiveShifts
     , settingsFitPreference = panel.staffPanelFitPreference
@@ -83,12 +84,12 @@ rosterSettingsFromStaffPanel panel = RosterSettingsRenderModel
     }
 
 renderRosterSettingsPanel :: (?context :: ControllerContext) => RosterSettingsRenderModel -> Html
-renderRosterSettingsPanel settings@RosterSettingsRenderModel { settingsWeekStartDate, settingsRosterGroups, settingsCurrentRosterGroup, settingsViewCapabilities, settingsRosterPayDisplayMode, settingsShowRosterWarnings, settingsHighlightOwnLiveShifts, settingsFitPreference, settingsManagement } = [hsx|
+renderRosterSettingsPanel settings@RosterSettingsRenderModel { settingsWeekStartDate, settingsRosterGroups, settingsCurrentRosterGroup, settingsViewCapabilities, settingsRosterPayDisplayMode, settingsIncludeSalaries, settingsShowRosterWarnings, settingsHighlightOwnLiveShifts, settingsFitPreference, settingsManagement } = [hsx|
     <div id={surfaceFragmentTargetId @Surface.RosterSurface @Surface.RosterSettingsContent noSurfaceFields} class="roster-settings-panel roster-settings-stack">
         {when managerModeToggleVisible (renderRosterManagerModePreferenceForm settingsWeekStartDate settingsCurrentRosterGroup.id)}
         {when (length settingsRosterGroups > 1) $ renderRosterSettingsSection "bi-people" "Roster group" (renderRosterGroupSwitcher settingsWeekStartDate settingsRosterGroups settingsCurrentRosterGroup)}
         {forEach settingsManagement (\management -> renderRosterSettingsSection "bi-layout-split" "Roster layout" (renderRosterLayoutSection settingsWeekStartDate settingsCurrentRosterGroup.id management.settingsRosterLayoutMode management.settingsViewMode))}
-        {renderRosterSettingsSection "bi-eye" "Display" (renderRosterDisplayPreferencesSection settingsWeekStartDate settingsCurrentRosterGroup settingsViewCapabilities settingsRosterPayDisplayMode settingsShowRosterWarnings settingsHighlightOwnLiveShifts settingsFitPreference)}
+        {renderRosterSettingsSection "bi-eye" "Display" (renderRosterDisplayPreferencesSection settingsWeekStartDate settingsCurrentRosterGroup settingsViewCapabilities settingsRosterPayDisplayMode settingsIncludeSalaries settingsShowRosterWarnings settingsHighlightOwnLiveShifts settingsFitPreference)}
         {forEach settingsManagement (renderRosterManagementSettings settings)}
     </div>
 |]
@@ -214,12 +215,12 @@ renderRosterLayoutModeOption selectedLayoutMode layoutMode =
         <label class="btn btn-outline-secondary btn-sm" for={inputId}>{rosterLayoutModeLabel layoutMode}</label>
     |]
 
-renderRosterDisplayPreferencesSection :: (?context :: ControllerContext) => Day -> RosterGroup -> RosterViewCapabilities -> RosterPayDisplayMode -> Bool -> Bool -> Maybe Bool -> Html
-renderRosterDisplayPreferencesSection anchorDate rosterGroup viewCapabilities rosterPayDisplayMode showRosterWarnings highlightOwnLiveShifts fitPreference = [hsx|
+renderRosterDisplayPreferencesSection :: (?context :: ControllerContext) => Day -> RosterGroup -> RosterViewCapabilities -> RosterPayDisplayMode -> Maybe Bool -> Bool -> Bool -> Maybe Bool -> Html
+renderRosterDisplayPreferencesSection anchorDate rosterGroup viewCapabilities rosterPayDisplayMode includeSalaries showRosterWarnings highlightOwnLiveShifts fitPreference = [hsx|
     <div class="roster-settings-toggle-grid">
         {forEach fitPreference (renderRosterFitWholeWeekPreference anchorDate rosterGroup)}
         {when viewCapabilities.canManageRosterWarnings (renderRosterWarningPreferenceForm anchorDate rosterGroupId showRosterWarnings)}
-        {renderRosterWageEstimatePreferenceForm anchorDate rosterGroupId viewCapabilities rosterPayDisplayMode}
+        {renderRosterWageEstimatePreferenceForm anchorDate rosterGroupId viewCapabilities rosterPayDisplayMode includeSalaries}
         {renderRosterOwnLiveShiftHighlightPreferenceForm anchorDate rosterGroupId highlightOwnLiveShifts}
     </div>
 |]
@@ -281,8 +282,8 @@ renderRosterWarningPreferenceForm anchorDate rosterGroupId showRosterWarnings =
   where
     fields = RosterAction.toggleRosterWarningsActionFields showRosterWarnings
 
-renderRosterWageEstimatePreferenceForm :: (?context :: ControllerContext) => Day -> Id RosterGroup -> RosterViewCapabilities -> RosterPayDisplayMode -> Html
-renderRosterWageEstimatePreferenceForm anchorDate rosterGroupId viewCapabilities rosterPayDisplayMode
+renderRosterWageEstimatePreferenceForm :: (?context :: ControllerContext) => Day -> Id RosterGroup -> RosterViewCapabilities -> RosterPayDisplayMode -> Maybe Bool -> Html
+renderRosterWageEstimatePreferenceForm anchorDate rosterGroupId viewCapabilities rosterPayDisplayMode includeSalaries
     | not viewCapabilities.canViewWageEstimates = mempty
     | otherwise =
         renderFrontendSurfaceActionForm
@@ -291,9 +292,9 @@ renderRosterWageEstimatePreferenceForm anchorDate rosterGroupId viewCapabilities
                 { actionRouteStandardUrl = Just (rosterWageEstimatePreferenceUrl anchorDate rosterGroupId)
                 , actionRouteExtraAttrs = [("class", "mb-0")]
                 }
-            [hsx|<div class="roster-display-toggle">{renderRosterWageEstimateToggle fields rosterPayDisplayMode}</div>|]
+            [hsx|<div class="roster-display-toggle">{renderRosterWageEstimateToggle fields rosterPayDisplayMode}</div>{forEach includeSalaries (renderRosterIncludeSalariesToggle fields)}|]
   where
-    fields = RosterAction.toggleRosterWageEstimatesActionFields rosterPayDisplayMode
+    fields = RosterAction.toggleRosterWageEstimatesActionFields rosterPayDisplayMode includeSalaries
 
 renderRosterOwnLiveShiftHighlightToggle :: ActionFields RosterAction.ToggleRosterOwnLiveShiftHighlightActionOperation -> Bool -> Html
 renderRosterOwnLiveShiftHighlightToggle fields highlightOwnLiveShifts =
@@ -316,6 +317,20 @@ renderRosterWarningToggle fields showRosterWarnings =
             (surfaceToggleScalarField @Surface.ShowRosterWarnings fields True False)
             showRosterWarnings
             [hsx|<span class="small">Show roster warnings</span>|]
+        )
+            { appToggleButtonClass = "btn-sm w-100 justify-content-start"
+            , appToggleSubmitPolicy = ToggleSubmitImmediate
+            }
+
+renderRosterIncludeSalariesToggle :: ActionFields RosterAction.ToggleRosterWageEstimatesActionOperation -> Bool -> Html
+renderRosterIncludeSalariesToggle fields includeSalaries = [hsx|<div class="roster-display-toggle mt-2">{toggle}</div>|]
+  where
+    toggle = renderAppToggleButton $
+        ( defaultAppToggleButtonConfig
+            "roster-include-salaries"
+            (surfaceToggleScalarField @Surface.IncludeSalaries fields True False)
+            includeSalaries
+            [hsx|<span class="small">Include salaries</span>|]
         )
             { appToggleButtonClass = "btn-sm w-100 justify-content-start"
             , appToggleSubmitPolicy = ToggleSubmitImmediate

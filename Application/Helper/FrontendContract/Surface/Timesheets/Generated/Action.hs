@@ -289,6 +289,7 @@ type instance ActionFieldSpecs ToggleTimesheetWageEstimatesActionOperation =
     '[ 'Field Types1.AnchorDate 'WireDay
      , 'Field Types1.RosterCalendarRevision 'WireInt
      , 'Field Types1.TimesheetWageDisplayMode ('WireClosed Types3.WageDisplayModeEnum)
+     , 'OptionalField Types1.IncludeSalaries 'WireBool
      , 'OptionalField Types1.StaffFilterIds ('WireList 'WireUUID)
      , 'OptionalField Types1.RosterGroupFilterIds ('WireList 'WireUUID)
      , 'OptionalField Types1.ShiftTypeFilterIds ('WireList 'WireUUID)
@@ -298,15 +299,17 @@ toggleTimesheetWageEstimatesActionFields ::
     Day ->
     Int ->
     Types3.WageDisplayModeEnum ->
+    Maybe Bool ->
     Maybe [UUID.UUID] ->
     Maybe [UUID.UUID] ->
     Maybe [UUID.UUID] ->
     ActionFields ToggleTimesheetWageEstimatesActionOperation
-toggleTimesheetWageEstimatesActionFields anchorDate rosterCalendarRevision timesheetWageDisplayMode staffFilterIds rosterGroupFilterIds shiftTypeFilterIds =
+toggleTimesheetWageEstimatesActionFields anchorDate rosterCalendarRevision timesheetWageDisplayMode includeSalaries staffFilterIds rosterGroupFilterIds shiftTypeFilterIds =
     actionFields
         (surfaceField @Types1.AnchorDate anchorDate)
         ( surfaceField @Types1.RosterCalendarRevision rosterCalendarRevision
             &: surfaceField @Types1.TimesheetWageDisplayMode timesheetWageDisplayMode
+            &: surfaceOptionalField @Types1.IncludeSalaries includeSalaries
             &: surfaceOptionalField @Types1.StaffFilterIds staffFilterIds
             &: surfaceOptionalField @Types1.RosterGroupFilterIds rosterGroupFilterIds
             &: surfaceOptionalField @Types1.ShiftTypeFilterIds shiftTypeFilterIds
@@ -315,7 +318,7 @@ toggleTimesheetWageEstimatesActionFields anchorDate rosterCalendarRevision times
 
 toggleTimesheetWageEstimatesActionEvidence :: ActionEvidence ToggleTimesheetWageEstimatesActionOperation
 toggleTimesheetWageEstimatesActionEvidence =
-    actionEvidence (SurfaceIR.HtmxActionIR "ToggleTimesheetWageEstimates" "toggle-timesheet-wage-estimates" [SurfaceIR.FieldIR "AnchorDate" "anchorDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterCalendarRevision" "rosterCalendarRevision" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "TimesheetWageDisplayMode" "timesheetWageDisplayMode" (SurfaceIR.WireClosedIR "WageDisplayModeEnum" "Generated.Types" "WageDisplayModeEnum") SurfaceIR.RequiredField, SurfaceIR.FieldIR "StaffFilterIds" "staffFilterIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "RosterGroupFilterIds" "rosterGroupFilterIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "ShiftTypeFilterIds" "shiftTypeFilterIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "none" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR)])
+    actionEvidence (SurfaceIR.HtmxActionIR "ToggleTimesheetWageEstimates" "toggle-timesheet-wage-estimates" [SurfaceIR.FieldIR "AnchorDate" "anchorDate" (SurfaceIR.WireDayIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "RosterCalendarRevision" "rosterCalendarRevision" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "TimesheetWageDisplayMode" "timesheetWageDisplayMode" (SurfaceIR.WireClosedIR "WageDisplayModeEnum" "Generated.Types" "WageDisplayModeEnum") SurfaceIR.RequiredField, SurfaceIR.FieldIR "IncludeSalaries" "includeSalaries" (SurfaceIR.WireBoolIR) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "StaffFilterIds" "staffFilterIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "RosterGroupFilterIds" "rosterGroupFilterIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "ShiftTypeFilterIds" "shiftTypeFilterIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionSwapIR (SurfaceIR.HtmxTypedSyntaxIR "none" [])), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR)])
 
 toggleTimesheetWageEstimatesAction :: ActionFields ToggleTimesheetWageEstimatesActionOperation -> FrontendSurfaceAction
 toggleTimesheetWageEstimatesAction =

@@ -40,7 +40,8 @@ import Application.Helper.FrontendContract.Surface.Timesheets.StaffPanel (Timesh
                                                                           timesheetStaffPanelSortRootAttrs,
                                                                           timesheetStaffPanelSortRowAttrs)
 import Application.Helper.FrontendContract.Surface.Values
-import Application.Helper.RosterWagePrediction (formatMoneyAmount)
+import Application.Helper.RosterWagePrediction (wageTotalWithSalaryText)
+import Application.SalaryCost (SalaryTotal)
 import Application.Helper.View.FilterSelection
 import Application.VenueRole (parseVenueRole, venueRoleLabel)
 import Application.VenueTime.Model
@@ -78,6 +79,7 @@ data IndexView = IndexView
     , hideApproved             :: Bool
     , timesheetWageDisplayMode   :: WageDisplayModeEnum
     , wageEstimates            :: Maybe TimesheetWageEstimates
+    , includeSalaries          :: Maybe Bool
     , rosterGroups             :: [RosterGroup]
     , rosterGroupLabels        :: [RosterGroup]
     , viewFilters              :: TimesheetViewFilters
@@ -241,16 +243,16 @@ renderTimesheetWeekHeader weekStartDate today wageEstimates filters =
 renderTimesheetWeekWageEstimate :: (?context :: ControllerContext) => Maybe TimesheetWageEstimates -> Html
 renderTimesheetWeekWageEstimate Nothing = mempty
 renderTimesheetWeekWageEstimate (Just estimates) =
-    renderTimesheetWageEstimateSummary "timesheet-wage-summary" estimates estimates.timesheetWeekVisibleEstimate estimates.timesheetWeekAllEstimate
+    renderTimesheetWageEstimateSummary "timesheet-wage-summary" estimates (estimates.timesheetWeekVisibleSalary, estimates.timesheetWeekAllSalary) estimates.timesheetWeekVisibleEstimate estimates.timesheetWeekAllEstimate
 
 renderTimesheetDayWageEstimate :: (?context :: ControllerContext) => Day -> Maybe TimesheetWageEstimates -> Html
 renderTimesheetDayWageEstimate _ Nothing = mempty
 renderTimesheetDayWageEstimate day (Just estimates) =
     let (visibleSummary, allSummary) = lookupTimesheetDayWageEstimates estimates day
-     in renderTimesheetWageEstimateSummary "timesheet-day-wage-summary" estimates visibleSummary allSummary
+     in renderTimesheetWageEstimateSummary "timesheet-day-wage-summary" estimates (Nothing, Nothing) visibleSummary allSummary
 
-renderTimesheetWageEstimateSummary :: (?context :: ControllerContext) => Text -> TimesheetWageEstimates -> TimesheetWageEstimateSummary -> TimesheetWageEstimateSummary -> Html
-renderTimesheetWageEstimateSummary cssClass estimates visibleSummary allSummary = [hsx|
+renderTimesheetWageEstimateSummary :: (?context :: ControllerContext) => Text -> TimesheetWageEstimates -> (Maybe SalaryTotal, Maybe SalaryTotal) -> TimesheetWageEstimateSummary -> TimesheetWageEstimateSummary -> Html
+renderTimesheetWageEstimateSummary cssClass estimates (visibleSalary, allSalary) visibleSummary allSummary = [hsx|
     <div class={cssClass} aria-label={timesheetWageEstimateLabel estimates.timesheetPayAudience}>
         <span class="timesheet-wage-estimate-label">{timesheetWageEstimateLabel estimates.timesheetPayAudience}</span>
         <span class="timesheet-wage-estimate-total">{renderAmounts estimates.timesheetWageDisplayMode visibleSummary allSummary}</span>
@@ -259,10 +261,13 @@ renderTimesheetWageEstimateSummary cssClass estimates visibleSummary allSummary 
     </div>
 |]
   where
-    renderAmounts VisibleTimesheets visible _ = formatMoneyAmount visible.wageEstimateAmount
-    renderAmounts AllTimesheets _ allEntries = formatMoneyAmount allEntries.wageEstimateAmount
-    renderAmounts VisibleAndAllTimesheets visible allEntries = formatMoneyAmount visible.wageEstimateAmount <> " (" <> formatMoneyAmount allEntries.wageEstimateAmount <> ")"
+    renderAmounts VisibleTimesheets visible _ = withSalary visible.wageEstimateAmount visibleSalary
+    renderAmounts AllTimesheets _ allEntries = withSalary allEntries.wageEstimateAmount allSalary
+    renderAmounts VisibleAndAllTimesheets visible allEntries = withSalary visible.wageEstimateAmount visibleSalary <> " (" <> withSalary allEntries.wageEstimateAmount allSalary <> ")"
     renderAmounts Hidden _ _ = ""
+    withSalary = wageTotalWithSalaryText $ case estimates.timesheetPayAudience of
+        PersonalPayAudience   -> "salary"
+        ManagementPayAudience -> "salaries"
     relevantSummary VisibleTimesheets visible _          = visible
     relevantSummary AllTimesheets _ allEntries           = allEntries
     relevantSummary VisibleAndAllTimesheets _ allEntries = allEntries
@@ -340,11 +345,11 @@ renderTimesheetSettingsFragment maybeSwapOob view = [hsx|
 |]
 
 renderTimesheetSettings :: (?context :: ControllerContext) => IndexView -> Html
-renderTimesheetSettings IndexView { weekStartDate, calendarRevision, hideApproved, timesheetWageDisplayMode, viewFilters } = [hsx|
+renderTimesheetSettings IndexView { weekStartDate, calendarRevision, hideApproved, timesheetWageDisplayMode, includeSalaries, viewFilters } = [hsx|
     <div class="timesheet-settings-toggle-grid mb-2">
         {when managerModeToggleVisible (renderTimesheetManagerModePreferenceForm weekStartDate viewFilters)}
         {renderTimesheetShowApprovedPreferenceForm weekStartDate calendarRevision viewFilters hideApproved}
-        {when canConfigureTimesheetWageEstimates (renderTimesheetWageDisplayModePreferenceForm weekStartDate calendarRevision viewFilters timesheetWageDisplayMode)}
+        {when canConfigureTimesheetWageEstimates (renderTimesheetWageDisplayModePreferenceForm weekStartDate calendarRevision viewFilters timesheetWageDisplayMode includeSalaries)}
     </div>
     {renderTimesheetFilterButtons weekStartDate viewFilters}
 |]
@@ -441,8 +446,8 @@ renderTimesheetShowApprovedPreferenceForm anchorDate calendarRevision filters hi
   where
     fields = TimesheetsAction.toggleTimesheetHideApprovedActionFields anchorDate calendarRevision hideApproved (Just filters.filterStaffIds) (Just filters.filterRosterGroupIds) (Just filters.filterShiftTypeIds)
 
-renderTimesheetWageDisplayModePreferenceForm :: Day -> Int -> TimesheetViewFilters -> WageDisplayModeEnum -> Html
-renderTimesheetWageDisplayModePreferenceForm anchorDate calendarRevision filters displayMode =
+renderTimesheetWageDisplayModePreferenceForm :: Day -> Int -> TimesheetViewFilters -> WageDisplayModeEnum -> Maybe Bool -> Html
+renderTimesheetWageDisplayModePreferenceForm anchorDate calendarRevision filters displayMode includeSalaries =
     renderFrontendSurfaceActionForm
         (TimesheetsAction.toggleTimesheetWageEstimatesAction fields)
         (timesheetsActionRoute (pathTo ToggleTimesheetWageEstimatesAction))
@@ -457,9 +462,11 @@ renderTimesheetWageDisplayModePreferenceForm anchorDate calendarRevision filters
             <select id="timesheet-wage-display-mode" class="form-select form-select-sm" name={surfaceFieldNameFrom @Surface.TimesheetWageDisplayMode fields} onchange="this.form.requestSubmit();">
                 {forEach wageDisplayModes renderModeOption}
             </select>
+            {forEach includeSalaries renderIncludeSalaries}
         |]
   where
-    fields = TimesheetsAction.toggleTimesheetWageEstimatesActionFields anchorDate calendarRevision displayMode (Just filters.filterStaffIds) (Just filters.filterRosterGroupIds) (Just filters.filterShiftTypeIds)
+    fields = TimesheetsAction.toggleTimesheetWageEstimatesActionFields anchorDate calendarRevision displayMode includeSalaries (Just filters.filterStaffIds) (Just filters.filterRosterGroupIds) (Just filters.filterShiftTypeIds)
+    renderIncludeSalaries included = [hsx|<div class="mt-2">{renderTimesheetPreferenceToggle "timesheet-include-salaries" (surfaceToggleScalarField @Surface.IncludeSalaries fields True False) included "Include salaries"}</div>|]
     wageDisplayModes = [Hidden, VisibleTimesheets, AllTimesheets, VisibleAndAllTimesheets]
     renderModeOption mode = [hsx|<option value={inputValue mode} selected={mode == displayMode}>{wageDisplayModeLabel mode}</option>|]
     wageDisplayModeLabel Hidden = "Hidden" :: Text

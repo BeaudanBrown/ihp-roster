@@ -17,7 +17,7 @@ import Application.Helper.FrontendContract.Surface.Runtime (FrontendSurfaceActio
 import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.View.ToggleButton
 import Application.Helper.RosterWagePrediction (RosterWagePrediction (..),
-                                                formatMoneyAmount)
+                                                wageTotalWithSalaryText)
 import qualified Data.Text as Text
 import qualified Data.Time.Calendar as Calendar
 import Web.RosterWeeks.Dom (rosterWeekShellId)
@@ -26,7 +26,8 @@ import Web.RosterWeeks.Paths (rosterTimelineWindowUrl, rosterWindowUrl)
 import Web.RosterWeeks.Types (RosterGridViewMode (..),
                               RosterViewCapabilities (..),
                               RosterWindowState (..))
-import Web.RosterWeeks.WageEstimates (rosterPayAudienceForCurrentUser,
+import Web.RosterWeeks.WageEstimates (RosterPayAudience (..),
+                                      rosterPayAudienceForCurrentUser,
                                       rosterPayAudienceLabel)
 import Web.View.Prelude
 import Web.View.RosterWeeks.Overview (renderRosterWeekLabel)
@@ -64,11 +65,15 @@ renderRosterWeekWageSummary (Just prediction) =
         Just (audience, _) -> [hsx|
         <div class="roster-wage-summary" aria-label="Week wage estimate">
             <span class="roster-wage-summary-label">{rosterPayAudienceLabel audience}:</span>
-            <span class="roster-wage-summary-total">{formatMoneyAmount prediction.predictionWeekTotal}</span>
+            <span class="roster-wage-summary-total">{wageTotalWithSalaryText (salaryNoun audience) prediction.predictionWeekTotal prediction.predictionSalary}</span>
             {renderRosterWageFailures prediction}
             {renderRosterWageSourceWarnings prediction}
         </div>
     |]
+
+salaryNoun :: RosterPayAudience -> Text
+salaryNoun PersonalRosterPayAudience   = "salary"
+salaryNoun ManagementRosterPayAudience = "salaries"
 
 renderRosterWageFailures :: RosterWagePrediction -> Html
 renderRosterWageFailures prediction

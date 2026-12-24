@@ -143,6 +143,7 @@ renderRosterLayout gridModel@RosterGridRenderModel { gridRosterWeek, gridRosterD
                     , staffPanelViewCapabilities = gridModel.gridViewCapabilities
                     , staffPanelRosterLayoutMode = gridModel.gridRosterLayoutMode
                     , staffPanelRosterPayDisplayMode = gridModel.gridRosterPayDisplayMode
+                    , staffPanelIncludeSalaries = gridModel.gridIncludeSalaries
                     , staffPanelShowRosterWarnings = gridModel.gridShowRosterWarnings
                     , staffPanelHighlightOwnLiveShifts = gridModel.gridHighlightOwnLiveShifts
                     , staffPanelFitPreference =

@@ -14,6 +14,7 @@ module Application.Helper.UserPreferences
     , upsertCurrentUserShowRosterWarnings
     , upsertCurrentUserRosterPayDisplayMode
     , saveCurrentUserFitWholeWeek
+    , saveCurrentUserIncludeSalaries
     , upsertCurrentUserHighlightOwnLiveShifts
     , upsertCurrentUserTimesheetShowApproved
     , upsertCurrentUserTimesheetWageDisplayMode
@@ -31,12 +32,14 @@ data UserRosterPreferences = UserRosterPreferences
     { userShowRosterWarnings     :: Bool
     , userRosterPayDisplayMode      :: RosterPayDisplayMode
     , userFitWholeWeek :: Bool
+    , userIncludeSalaries :: Bool
     , userHighlightOwnLiveShifts :: Bool
     }
 
 data UserTimesheetPreferences = UserTimesheetPreferences
     { userTimesheetShowApproved      :: Bool
     , userTimesheetWageDisplayMode   :: WageDisplayModeEnum
+    , userTimesheetIncludeSalaries   :: Bool
     }
     deriving (Eq, Show)
 
@@ -48,6 +51,7 @@ normaliseUserRosterPreferences maybePreferences =
           userShowRosterWarnings = maybe False (\preferences -> not preferences.showShiftTypeHighlights) maybePreferences
         , userRosterPayDisplayMode = maybe RosterPayHidden (.rosterPayDisplayMode) maybePreferences
         , userFitWholeWeek = maybe False (.rosterFitWholeWeek) maybePreferences
+        , userIncludeSalaries = maybe True (.includeSalariesInWageTotals) maybePreferences
         , userHighlightOwnLiveShifts = maybe True (.highlightOwnLiveShifts) maybePreferences
         }
 
@@ -88,6 +92,7 @@ fetchCurrentUserTimesheetPreferences = do
           -- Timesheets semantics stop at this storage boundary.
           userTimesheetShowApproved = not preferences.hideApproved
         , userTimesheetWageDisplayMode = preferences.timesheetWageDisplayMode
+        , userTimesheetIncludeSalaries = preferences.includeSalariesInWageTotals
         }
 
 fetchOrInitializeCurrentUserTimesheetPreferences :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => IO UserPreference
@@ -166,6 +171,12 @@ saveCurrentUserFitWholeWeek desired = do
     let userId = unpackId effectiveCurrentUser.id
     -- One field-only upsert: concurrent first saves cannot lose another setting.
     void $ unsafeSqlExec "INSERT INTO user_preferences (user_id, roster_fit_whole_week) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET roster_fit_whole_week = EXCLUDED.roster_fit_whole_week" (userId, desired)
+
+-- | Shared by the roster and Timesheet wage totals.
+saveCurrentUserIncludeSalaries :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Bool -> IO ()
+saveCurrentUserIncludeSalaries desired = do
+    let userId = unpackId effectiveCurrentUser.id
+    void $ unsafeSqlExec "INSERT INTO user_preferences (user_id, include_salaries_in_wage_totals) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET include_salaries_in_wage_totals = EXCLUDED.include_salaries_in_wage_totals" (userId, desired)
 
 upsertCurrentUserHighlightOwnLiveShifts ::
     (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request, ?respond :: Respond) =>

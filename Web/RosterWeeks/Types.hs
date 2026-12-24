@@ -104,6 +104,8 @@ data RosterSettingsRenderModel = RosterSettingsRenderModel
     , settingsCurrentRosterGroup     :: RosterGroup
     , settingsViewCapabilities       :: RosterViewCapabilities
     , settingsRosterPayDisplayMode   :: RosterPayDisplayMode
+    -- | Absent when the viewer or venue has no salary total to toggle.
+    , settingsIncludeSalaries        :: Maybe Bool
     , settingsShowRosterWarnings     :: Bool
     , settingsHighlightOwnLiveShifts :: Bool
     -- | Personal Fit whole week value; Nothing where the current layout cannot fit.
@@ -130,6 +132,7 @@ data RosterStaffPanelRenderModel = RosterStaffPanelRenderModel
     , staffPanelViewCapabilities       :: RosterViewCapabilities
     , staffPanelRosterLayoutMode       :: RosterLayoutModeEnum
     , staffPanelRosterPayDisplayMode   :: RosterPayDisplayMode
+    , staffPanelIncludeSalaries        :: Maybe Bool
     , staffPanelShowRosterWarnings     :: Bool
     , staffPanelHighlightOwnLiveShifts :: Bool
     , staffPanelFitPreference          :: Maybe Bool
@@ -199,6 +202,7 @@ data RosterRenderData = RosterRenderData
     , rosterTimePickerFinalSelectableMinute :: Int
     , rosterWagePrediction               :: Maybe RosterWagePrediction
     , rosterPayDisplayMode     :: RosterPayDisplayMode
+    , rosterIncludeSalaries    :: Maybe Bool
     , showRosterWarnings    :: Bool
     , fitWholeWeek :: Bool
     , highlightOwnLiveShifts :: Bool
@@ -245,6 +249,7 @@ data RosterGridRenderModel = RosterGridRenderModel
     , gridRosterTimePickerFinalSelectableMinute :: Int
     , gridRosterWagePrediction               :: Maybe RosterWagePrediction
     , gridRosterPayDisplayMode     :: RosterPayDisplayMode
+    , gridIncludeSalaries          :: Maybe Bool
     , gridShowRosterWarnings    :: Bool
     , gridFitWholeWeek :: Bool
     , gridHighlightOwnLiveShifts :: Bool

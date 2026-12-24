@@ -28,6 +28,8 @@ import IHP.ControllerPrelude
 data PayrollWorkbookPayBucketKey
     = PayrollWorkbookAwardLevel !UUID
     | PayrollWorkbookImportedPayItem !UUID
+    -- | Hours paid by a fixed salary, so they carry no wages.
+    | PayrollWorkbookSalaried
     deriving (Eq, Ord, Show)
 
 data PayrollWorkbookPayBucket = PayrollWorkbookPayBucket

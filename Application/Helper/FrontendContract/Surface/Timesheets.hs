@@ -5,6 +5,7 @@ module Application.Helper.FrontendContract.Surface.Timesheets
     ( OperationalDate
     , HideApproved
     , TimesheetWageDisplayMode
+    , IncludeSalaries
     , ManagerModeEnabled
     , StaffFilterIds
     , RosterGroupFilterIds
@@ -81,6 +82,7 @@ data RosterCalendarRevision
 data TimesheetsMountState
 data HideApproved
 data TimesheetWageDisplayMode
+data IncludeSalaries
 data ManagerModeEnabled
 data StaffFilterIds
 data RosterGroupFilterIds
@@ -194,7 +196,7 @@ type TimesheetActionBundle =
          , 'HtmxPushUrl 'HtmxPushUrlFalse
          ]
      , Action ToggleTimesheetWageEstimates
-        (Field AnchorDate 'WireDay ': Field RosterCalendarRevision 'WireInt ': Field TimesheetWageDisplayMode ('WireClosed WageDisplayModeEnum) ': TimesheetFilterFields)
+        (Field AnchorDate 'WireDay ': Field RosterCalendarRevision 'WireInt ': Field TimesheetWageDisplayMode ('WireClosed WageDisplayModeEnum) ': OptionalField IncludeSalaries 'WireBool ': TimesheetFilterFields)
         '[ 'HtmxMethod 'HtmxPost
          , 'HtmxSwap 'HtmxNoSwap
          , 'HtmxPushUrl 'HtmxPushUrlFalse

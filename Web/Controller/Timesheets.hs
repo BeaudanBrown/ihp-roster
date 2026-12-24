@@ -7,7 +7,8 @@ import Application.Helper.FrontendContract.Surface.Request (SurfaceRequestFieldE
 import qualified Application.Helper.FrontendContract.Surface.Timesheets as Surface
 import qualified Application.Helper.FrontendContract.Surface.Timesheets.Action as TimesheetsAction
 import Application.Helper.FrontendContract.Surface.Values (surfaceFieldValue)
-import Application.Helper.UserPreferences (upsertCurrentUserTimesheetShowApproved,
+import Application.Helper.UserPreferences (saveCurrentUserIncludeSalaries,
+                                           upsertCurrentUserTimesheetShowApproved,
                                            upsertCurrentUserTimesheetWageDisplayMode)
 import Application.VenueTime.Model
 import qualified Data.UUID as UUID
@@ -27,7 +28,9 @@ import Web.Timesheets.Paths (                             timesheetDayColumnsFra
 import Web.Timesheets.Projection
 import Web.Timesheets.Responses
 import Web.Timesheets.Validation (requireBlankTimesheetClassification)
-import Web.Timesheets.WageEstimates (canConfigureTimesheetWageEstimates)
+import Web.Timesheets.WageEstimates (TimesheetPayAudience (..),
+                                     canConfigureTimesheetWageEstimates,
+                                     timesheetPayAudienceForCurrentUser)
 import Web.View.Timesheets.Edit (renderTimesheetDeleteConfirmation)
 import Web.View.Timesheets.Index (TimesheetFiltersView (..),
                                   renderTimesheetFiltersDialog)
@@ -181,6 +184,8 @@ instance Controller TimesheetsController where
                 filters <- canonicalTimesheetFilters anchorDate (filtersFromFields fields)
                 accessDeniedUnless canConfigureTimesheetWageEstimates
                 upsertCurrentUserTimesheetWageDisplayMode (surfaceFieldValue @Surface.TimesheetWageDisplayMode fields)
+                when ((fst <$> timesheetPayAudienceForCurrentUser) == Just ManagementPayAudience) $
+                    forM_ (surfaceFieldValue @Surface.IncludeSalaries fields) saveCurrentUserIncludeSalaries
                 if isHtmxRequest
                     then respondWithTimesheetPreferenceUpdate timesheetScope (timesheetsMountStateForFilters filters)
                     else redirectToPath (timesheetWindowUrlWithFilters anchorDate filters)

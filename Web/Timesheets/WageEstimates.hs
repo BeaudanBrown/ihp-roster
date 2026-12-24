@@ -3,13 +3,17 @@ module Web.Timesheets.WageEstimates
     , TimesheetWageEstimateSummary (..)
     , TimesheetWageEstimates (..)
     , canConfigureTimesheetWageEstimates
+    , addTimesheetSalaryTotals
     , evaluateTimesheetWageEstimates
+    , fetchTimesheetIncludeSalariesSetting
     , fetchAuthorizedTimesheetWageEntries
     , lookupTimesheetDayWageEstimates
     , timesheetPayAudienceFor
+    , timesheetPayAudienceForCurrentUser
     , timesheetWageEstimateLabel
     ) where
 
+import Application.SalaryCost
 import Application.VenueTime.Model (timesheetEntryOperationalDate)
 import Application.WageEngine (FinalEarningsSummary (..), WageCalculation (..),
                                deriveFinalEarnings)
@@ -21,6 +25,7 @@ import qualified Data.Set as Set
 import Data.Scientific (Scientific)
 import qualified Data.Scientific as Scientific
 import Web.Controller.Prelude
+import Web.Timesheets.Filters (TimesheetViewFilters (..))
 
 data TimesheetPayAudience = PersonalPayAudience | ManagementPayAudience
     deriving (Eq, Show)
@@ -37,6 +42,9 @@ data TimesheetWageEstimates = TimesheetWageEstimates
     , timesheetPayAudience           :: !TimesheetPayAudience
     , timesheetWeekVisibleEstimate   :: !TimesheetWageEstimateSummary
     , timesheetWeekAllEstimate       :: !TimesheetWageEstimateSummary
+    -- | Filtered and overall week salaries; never part of the day amounts.
+    , timesheetWeekVisibleSalary     :: !(Maybe SalaryTotal)
+    , timesheetWeekAllSalary         :: !(Maybe SalaryTotal)
     , timesheetDayVisibleEstimates   :: !(Map.Map Day TimesheetWageEstimateSummary)
     , timesheetDayAllEstimates       :: !(Map.Map Day TimesheetWageEstimateSummary)
     }
@@ -105,6 +113,8 @@ evaluateTimesheetWageEstimates displayMode audience visibleEntries allEntries = 
         , timesheetPayAudience = audience
         , timesheetWeekVisibleEstimate = summarize visibleItems
         , timesheetWeekAllEstimate = summarize items
+        , timesheetWeekVisibleSalary = Nothing
+        , timesheetWeekAllSalary = Nothing
         , timesheetDayVisibleEstimates = summariesByDay visibleItems
         , timesheetDayAllEstimates = summariesByDay items
         }
@@ -117,6 +127,31 @@ evaluateTimesheetWageEstimates displayMode audience visibleEntries allEntries = 
             , wageEstimateItemSourceWarning = not entry.isApproved && not (null outcome.outcomeSourceDiagnostics)
             }
     eitherToMaybe = either (const Nothing) Just
+
+-- | A shift-type filter leaves salaries out: a salary belongs to no shift type.
+addTimesheetSalaryTotals :: (?context :: ControllerContext, ?modelContext :: ModelContext) => Bool -> Day -> Day -> TimesheetViewFilters -> TimesheetWageEstimates -> IO TimesheetWageEstimates
+addTimesheetSalaryTotals includeSalaries windowStart windowEndExclusive filters estimates =
+    case (estimates.timesheetPayAudience, effectiveStaffOrNothing) of
+        (ManagementPayAudience, _) -> do
+            overall <- total includeSalaries VenueSalaryCost
+            filtered <- if null filters.filterShiftTypeIds
+                then total includeSalaries (FilteredSalaryCost filters.filterStaffIds filters.filterRosterGroupIds)
+                else pure Nothing
+            pure estimates { timesheetWeekVisibleSalary = filtered, timesheetWeekAllSalary = overall }
+        (PersonalPayAudience, Just staff) -> do
+            own <- total True (PersonalSalaryCost (unpackId staff.id))
+            pure estimates { timesheetWeekVisibleSalary = own, timesheetWeekAllSalary = own }
+        (PersonalPayAudience, Nothing) -> pure estimates
+  where
+    total included = fetchSalaryTotal (unpackId currentVenueId) included windowStart windowEndExclusive
+
+-- | Absent when the viewer or venue has no salary total to toggle.
+fetchTimesheetIncludeSalariesSetting :: (?context :: ControllerContext, ?modelContext :: ModelContext) => WageDisplayModeEnum -> Bool -> IO (Maybe Bool)
+fetchTimesheetIncludeSalariesSetting displayMode includeSalaries = case fst <$> timesheetPayAudienceForCurrentUser of
+    Just ManagementPayAudience | displayMode /= Hidden -> do
+        hasSalaries <- venueHasSalaries (unpackId currentVenueId)
+        pure (if hasSalaries then Just includeSalaries else Nothing)
+    _ -> pure Nothing
 
 summariesByDay :: [WageEstimateItem] -> Map.Map Day TimesheetWageEstimateSummary
 summariesByDay items =

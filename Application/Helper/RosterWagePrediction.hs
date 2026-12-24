@@ -9,6 +9,7 @@ module Application.Helper.RosterWagePrediction
     , fetchRosterWagePredictionForWindow
     , lookupRosterWagePredictionDayByDate
     , formatMoneyAmount
+    , wageTotalWithSalaryText
     ) where
 
 import Application.Helper.TimeRules (automaticMealBreakMinutes)
@@ -17,6 +18,7 @@ import Application.PayAssignment (EffectivePayAssignment (..),
                                   StaffPayAssignment (..), resolvePayAssignment,
                                   staffAssignmentSuppressesTimesheets)
 import Application.RosterShiftAssignment (rosterShiftIsStaffAssigned)
+import Application.SalaryCost (SalaryTotal (..))
 import Application.WageEngine (FinalEarningsSummary (..))
 import Application.WageEvaluation
 import Application.WageSourcePolicy (SourceDiagnostic)
@@ -31,6 +33,8 @@ import IHP.ControllerPrelude
 data RosterWagePrediction = RosterWagePrediction
     { predictionDays                 :: ![RosterWagePredictionDay]
     , predictionWeekTotal            :: !Scientific
+    -- | Kept apart from the shift and day amounts, which it never changes.
+    , predictionSalary               :: !(Maybe SalaryTotal)
     , predictionCompleteShiftCount   :: !Int
     , predictionIncompleteShiftCount :: !Int
     , predictionBreakMinutes         :: !Int
@@ -114,6 +118,7 @@ fetchRosterWagePredictionForWindow venueConfig rosterDays rosterSlots = do
     pure RosterWagePrediction
         { predictionDays
         , predictionWeekTotal = sum (map (.predictionDayTotal) predictionDays)
+        , predictionSalary = Nothing
         , predictionCompleteShiftCount = length subjects
         , predictionIncompleteShiftCount = incompleteCount
         , predictionBreakMinutes = automaticMealBreakMinutes
@@ -164,3 +169,15 @@ calculationAmount outcome =
 formatMoneyAmount :: Scientific -> Text
 formatMoneyAmount value =
     "$" <> cs (Scientific.formatScientific Scientific.Fixed (Just 2) value)
+
+-- | "$8,200 + salaries $1,731 = $9,931", or the wages alone and a note that
+-- salaries were left out. The noun is "salary" for one person's own pay.
+wageTotalWithSalaryText :: Text -> Scientific -> Maybe SalaryTotal -> Text
+wageTotalWithSalaryText noun wages = \case
+    Nothing -> formatMoneyAmount wages
+    Just salary
+        | not salary.salaryTotalIncluded -> formatMoneyAmount wages <> " excluding " <> noun
+        | wages == 0 -> formatMoneyAmount salary.salaryTotalAmount <> " " <> noun
+        | otherwise ->
+            formatMoneyAmount wages <> " + " <> noun <> " " <> formatMoneyAmount salary.salaryTotalAmount
+                <> " = " <> formatMoneyAmount (wages + salary.salaryTotalAmount)

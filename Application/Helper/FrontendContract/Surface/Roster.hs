@@ -217,6 +217,7 @@ module Application.Helper.FrontendContract.Surface.Roster
     , ShowRosterWarnings
     , IsLive
     , RosterPayDisplayMode
+    , IncludeSalaries
     , ManagerModeEnabled
     , HighlightOwnLiveShifts
     , HideStaffAtIdealShifts
@@ -514,6 +515,7 @@ data ShowRosterWarnings
 data HighlightOwnLiveShifts
 data IsLive
 data RosterPayDisplayMode
+data IncludeSalaries
 data ManagerModeEnabled
 data HideStaffAtIdealShifts
 data HideStaffUnavailable
@@ -683,7 +685,9 @@ type RosterActionBundle =
          , 'HtmxSync ('HtmxSyncOn ('HtmxId RosterWeekShell) 'HtmxSyncReplace)
          ]
      , Action ToggleRosterWageEstimates
-        '[ Field RosterPayDisplayMode ('WireClosed Model.RosterPayDisplayMode) ]
+        '[ Field RosterPayDisplayMode ('WireClosed Model.RosterPayDisplayMode)
+         , OptionalField IncludeSalaries 'WireBool
+         ]
         '[ 'HtmxMethod 'HtmxPost
          , 'HtmxSwap 'HtmxNoSwap
          , 'HtmxPushUrl 'HtmxPushUrlFalse

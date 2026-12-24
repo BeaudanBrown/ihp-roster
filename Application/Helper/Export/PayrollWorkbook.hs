@@ -8,7 +8,10 @@ module Application.Helper.Export.PayrollWorkbook
     , PayrollWorkbookFilter (..)
     , PayrollWorkbookSheet (..)
     , PayrollWorkbookSheetFamily (..)
+    , PayrollWorkbookSalaryLine (..)
+    , PayrollWorkbookSources (..)
     , PayrollWorkbookXeroQuantity (..)
+    , payrollWorkbookFromDefinitionWithSources
     , payrollWorkbookFromDefinitionWithXeroQuantities
     , availablePayrollWorkbookSheetFamilies
     , currentPayrollWorkbookDefinitionVersion
@@ -41,8 +44,11 @@ import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Char as Char
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import Data.Scientific (Scientific)
+import qualified Data.Scientific as Scientific
 import qualified Data.Text as Text
 import Data.Text.Encoding (decodeUtf8)
+import qualified Data.UUID as UUID
 import IHP.ControllerPrelude
 import qualified Text.XML as Xml
 
@@ -105,6 +111,7 @@ data PayrollWorkbookSheetFamily
     | PayrollWorkbookEmployeePayBucketWages
     | PayrollWorkbookShiftTypeWages
     | PayrollWorkbookXeroPayItems
+    | PayrollWorkbookSalaries
     deriving (Eq, Ord, Show, Enum, Bounded)
 
 instance InputValue PayrollWorkbookSheetFamily where
@@ -122,7 +129,7 @@ defaultPayrollWorkbookDefinition =
     PayrollWorkbookDefinition
         { payrollWorkbookDefinitionKey = "builtin-default"
         , payrollWorkbookDefinitionVersion = currentPayrollWorkbookDefinitionVersion
-        , payrollWorkbookDefinitionSheetFamilies = filter (/= PayrollWorkbookXeroPayItems) availablePayrollWorkbookSheetFamilies
+        , payrollWorkbookDefinitionSheetFamilies = filter (`notElem` [PayrollWorkbookXeroPayItems, PayrollWorkbookSalaries]) availablePayrollWorkbookSheetFamilies
         }
 
 currentPayrollWorkbookDefinitionVersion :: Int
@@ -136,6 +143,7 @@ availablePayrollWorkbookSheetFamilies =
     , PayrollWorkbookEmployeePayBucketWages
     , PayrollWorkbookShiftTypeWages
     , PayrollWorkbookXeroPayItems
+    , PayrollWorkbookSalaries
     ]
 
 payrollWorkbookSheetFamilyKey :: PayrollWorkbookSheetFamily -> Text
@@ -146,6 +154,7 @@ payrollWorkbookSheetFamilyKey = \case
     PayrollWorkbookEmployeePayBucketWages -> "employee-pay-bucket-wages"
     PayrollWorkbookShiftTypeWages         -> "shift-type-wages"
     PayrollWorkbookXeroPayItems           -> "xero-pay-items"
+    PayrollWorkbookSalaries               -> "salaries"
 
 payrollWorkbookSheetFamilyConfigurationLabel :: PayrollWorkbookSheetFamily -> Text
 payrollWorkbookSheetFamilyConfigurationLabel = \case
@@ -155,6 +164,7 @@ payrollWorkbookSheetFamilyConfigurationLabel = \case
     PayrollWorkbookEmployeePayBucketWages -> "Wages by Staff"
     PayrollWorkbookShiftTypeWages         -> "Wages by Shift Type"
     PayrollWorkbookXeroPayItems           -> "Xero pay items"
+    PayrollWorkbookSalaries               -> "Salaries"
 
 payrollWorkbookSheetFamilyFromText :: Text -> Either Text PayrollWorkbookSheetFamily
 payrollWorkbookSheetFamilyFromText value =
@@ -165,6 +175,7 @@ payrollWorkbookSheetFamilyFromText value =
         "employee-pay-bucket-wages" -> Right PayrollWorkbookEmployeePayBucketWages
         "shift-type-wages"          -> Right PayrollWorkbookShiftTypeWages
         "xero-pay-items"            -> Right PayrollWorkbookXeroPayItems
+        "salaries"                  -> Right PayrollWorkbookSalaries
         unsupported                 -> Left ("Unsupported Payroll Workbook sheet family: " <> unsupported <> ".")
 
 defaultPayrollWorkbookCellStyle :: PayrollWorkbookCellStyle
@@ -202,18 +213,38 @@ data PayrollWorkbookXeroQuantity = PayrollWorkbookXeroQuantity
     } deriving (Eq, Show)
 
 payrollWorkbookFromDefinitionWithXeroQuantities :: Maybe [PayrollWorkbookXeroQuantity] -> PayrollWorkbookDefinition -> Int -> PayrollWorkbookFactModel -> Either Text PayrollWorkbook
-payrollWorkbookFromDefinitionWithXeroQuantities quantities definition rosterWeekStartsOn factModel = do
+payrollWorkbookFromDefinitionWithXeroQuantities quantities =
+    payrollWorkbookFromDefinitionWithSources PayrollWorkbookSources { sourceXeroQuantities = quantities, sourceSalaryLines = Nothing }
+
+-- | One person's salary cost for one roster week, or the part of it exported.
+data PayrollWorkbookSalaryLine = PayrollWorkbookSalaryLine
+    { salaryLineWeekStart    :: !Day
+    , salaryLineEmployee     :: !Text
+    , salaryLineAnnualSalary :: !Scientific
+    , salaryLineAmount       :: !Scientific
+    } deriving (Eq, Show)
+
+-- | Facts only some sheets need. Absent means not loaded, never empty.
+data PayrollWorkbookSources = PayrollWorkbookSources
+    { sourceXeroQuantities :: !(Maybe [PayrollWorkbookXeroQuantity])
+    , sourceSalaryLines    :: !(Maybe [PayrollWorkbookSalaryLine])
+    }
+
+payrollWorkbookFromDefinitionWithSources :: PayrollWorkbookSources -> PayrollWorkbookDefinition -> Int -> PayrollWorkbookFactModel -> Either Text PayrollWorkbook
+payrollWorkbookFromDefinitionWithSources sources definition rosterWeekStartsOn factModel = do
     validatePayrollWorkbookDefinition definition
-    when (PayrollWorkbookXeroPayItems `elem` definition.payrollWorkbookDefinitionSheetFamilies && isNothing quantities)
+    when (PayrollWorkbookXeroPayItems `elem` definition.payrollWorkbookDefinitionSheetFamilies && isNothing sources.sourceXeroQuantities)
         (Left "Xero pay-items sheet requires resolved selected earnings quantities.")
-    pure (payrollWorkbookFromValidatedDefinition (fromMaybe [] quantities) definition rosterWeekStartsOn factModel)
+    when (PayrollWorkbookSalaries `elem` definition.payrollWorkbookDefinitionSheetFamilies && isNothing sources.sourceSalaryLines)
+        (Left "Salaries sheet requires resolved salaries.")
+    pure (payrollWorkbookFromValidatedDefinition (fromMaybe [] sources.sourceXeroQuantities) (fromMaybe [] sources.sourceSalaryLines) definition rosterWeekStartsOn factModel)
 
 payrollWorkbookFromValidatedDefinition ::
-    [PayrollWorkbookXeroQuantity] -> PayrollWorkbookDefinition ->
+    [PayrollWorkbookXeroQuantity] -> [PayrollWorkbookSalaryLine] -> PayrollWorkbookDefinition ->
     Int ->
     PayrollWorkbookFactModel ->
     PayrollWorkbook
-payrollWorkbookFromValidatedDefinition quantities definition rosterWeekStartsOn factModel =
+payrollWorkbookFromValidatedDefinition quantities salaryLines definition rosterWeekStartsOn factModel =
     let projected = payrollWorkbookHourlyModelFromFacts factModel
      in PayrollWorkbook
             { sheets = concatMap (familySheets projected) definition.payrollWorkbookDefinitionSheetFamilies <> [dataSheet factModel]
@@ -232,7 +263,38 @@ payrollWorkbookFromValidatedDefinition quantities definition rosterWeekStartsOn 
             map (shiftTypeSheet factModel shiftTypeModel ShiftTypeWages) [factModel.payrollFactModelRangeStart .. factModel.payrollFactModelRangeEnd]
         PayrollWorkbookXeroPayItems ->
             map (xeroPayItemsSheet quantities) (summaryWeekAnchors rosterWeekStartsOn projected)
+        PayrollWorkbookSalaries ->
+            [salariesSheet salaryLines]
     shiftTypeModel = shiftTypeModelFromFacts factModel.payrollFactModelFacts
+
+salariesSheet :: [PayrollWorkbookSalaryLine] -> PayrollWorkbookSheet
+salariesSheet salaryLines = PayrollWorkbookSheet
+    { name = "Salaries"
+    , hidden = False
+    , cells = sheetCells
+    , columnWidths = [(1, 24), (2, 16), (3, 16), (4, 16)]
+    , hiddenColumns = []
+    , tabColor = Nothing
+    , autoFilter = Nothing
+    , frozenRows = 1
+    , frozenColumns = 0
+    }
+  where
+    bold = defaultPayrollWorkbookCellStyle { bold = True }
+    money = dailyNumberStyle DailyWages
+    totalRow = length salaryLines + 2
+    sheetCells =
+        zipWith (\column title -> textCell 1 column title bold) [1 ..] ["Employee", "Week starting", "Yearly salary", "Salary cost"]
+            <> concat (zipWith lineCells [2 ..] salaryLines)
+            <> [ textCell totalRow 1 "Total" bold
+               , numberCell totalRow 4 (Scientific.toRealFloat (sum (map (.salaryLineAmount) salaryLines))) money { bold = True }
+               ]
+    lineCells row line =
+        [ textCell row 1 line.salaryLineEmployee defaultPayrollWorkbookCellStyle
+        , textCell row 2 (tshow line.salaryLineWeekStart) defaultPayrollWorkbookCellStyle
+        , numberCell row 3 (Scientific.toRealFloat line.salaryLineAnnualSalary) money
+        , numberCell row 4 (Scientific.toRealFloat line.salaryLineAmount) money
+        ]
 
 xeroPayItemsSheet :: [PayrollWorkbookXeroQuantity] -> Day -> PayrollWorkbookSheet
 xeroPayItemsSheet quantities weekStart = PayrollWorkbookSheet
@@ -383,6 +445,7 @@ payBucketIdentity :: PayrollWorkbookPayBucketKey -> (Text, UUID)
 payBucketIdentity = \case
     PayrollWorkbookAwardLevel identifier     -> ("award_level", identifier)
     PayrollWorkbookImportedPayItem identifier -> ("imported_pay_item", identifier)
+    PayrollWorkbookSalaried -> ("salaried", UUID.nil)
 
 hourOccurrenceText :: HourlyOccurrence -> Text
 hourOccurrenceText FirstHourlyOccurrence  = "first"
@@ -747,6 +810,7 @@ payBucketKeyText :: PayrollWorkbookPayBucketKey -> Text
 payBucketKeyText = \case
     PayrollWorkbookAwardLevel identifier -> "award_level:" <> tshow identifier
     PayrollWorkbookImportedPayItem identifier -> "imported_pay_item:" <> tshow identifier
+    PayrollWorkbookSalaried -> "salaried"
 
 quoteSheetName :: Text -> Text
 quoteSheetName name = "'" <> Text.replace "'" "''" name <> "'"

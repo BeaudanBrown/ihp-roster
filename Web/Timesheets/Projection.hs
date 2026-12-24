@@ -40,6 +40,7 @@ import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.Profiling
 import Application.Helper.RosterTimesheetBoundaries (projectRosterSlotTimesheetBoundaries)
 import Application.Helper.UserPreferences (fetchCurrentUserTimesheetPreferences,
+                                           userTimesheetIncludeSalaries,
                                            userTimesheetShowApproved,
                                            userTimesheetWageDisplayMode)
 import Application.Helper.VenueScopedQueries (fetchActiveVenueMembershipsByUserIds,
@@ -104,6 +105,7 @@ data TimesheetWeekProjection = TimesheetWeekProjection
     , timesheetHideApproved         :: Bool
     , timesheetWageDisplayMode      :: WageDisplayModeEnum
     , timesheetWageEstimates        :: !(Maybe TimesheetWageEstimates)
+    , timesheetIncludeSalaries      :: !(Maybe Bool)
     , timesheetRosterGroups         :: [RosterGroup]
     , timesheetRosterGroupLabels    :: [RosterGroup]
     , timesheetFilters              :: TimesheetViewFilters
@@ -415,7 +417,9 @@ fetchTimesheetWeekProjection TimesheetProjectionRequest { projectionWindowStart 
         Nothing -> pure Nothing
         Just (audience, allPayEntries) ->
             Just <$> profileActionSpan "timesheets.calculate_wage_estimates"
-                (evaluateTimesheetWageEstimates wageDisplayMode audience entries allPayEntries)
+                (evaluateTimesheetWageEstimates wageDisplayMode audience entries allPayEntries
+                    >>= addTimesheetSalaryTotals preferences.userTimesheetIncludeSalaries weekStartDate weekEndExclusive filters)
+    timesheetIncludeSalaries <- fetchTimesheetIncludeSalariesSetting wageDisplayMode preferences.userTimesheetIncludeSalaries
     today <- currentOperationalDayForVenue venueConfig
     let editWindowDays = venueConfig.staffTimesheetEditWindowDays
 
@@ -433,6 +437,7 @@ fetchTimesheetWeekProjection TimesheetProjectionRequest { projectionWindowStart 
             , timesheetHideApproved = hideApproved
             , timesheetWageDisplayMode = wageDisplayMode
             , timesheetWageEstimates = wageEstimates
+            , timesheetIncludeSalaries
             , timesheetRosterGroups = rosterGroups
             , timesheetRosterGroupLabels = rosterGroupLabels
             , timesheetFilters = filters
@@ -526,7 +531,7 @@ timesheetDayRenderModelFromProjection projection dayOffset =
         }
 
 timesheetIndexView :: (?context :: ControllerContext) => TimesheetWeekProjection -> IndexView
-timesheetIndexView TimesheetWeekProjection { timesheetEntries, timesheetTimingByEntryId, timesheetStaffMembers, timesheetShiftTypes, timesheetToday, timesheetEditWindowDays, timesheetWeekStartDate, timesheetWeekEndDate, timesheetCalendarRevision, timesheetHideApproved, timesheetWageDisplayMode = projectionWageDisplayMode, timesheetWageEstimates, timesheetRosterGroups, timesheetRosterGroupLabels, timesheetFilters, timesheetCurrentViewerStaffId, timesheetStaffPanelEntries } =
+timesheetIndexView TimesheetWeekProjection { timesheetIncludeSalaries, timesheetEntries, timesheetTimingByEntryId, timesheetStaffMembers, timesheetShiftTypes, timesheetToday, timesheetEditWindowDays, timesheetWeekStartDate, timesheetWeekEndDate, timesheetCalendarRevision, timesheetHideApproved, timesheetWageDisplayMode = projectionWageDisplayMode, timesheetWageEstimates, timesheetRosterGroups, timesheetRosterGroupLabels, timesheetFilters, timesheetCurrentViewerStaffId, timesheetStaffPanelEntries } =
     IndexView
         { entries = timesheetEntries
         , timingByEntryId = timesheetTimingByEntryId
@@ -540,6 +545,7 @@ timesheetIndexView TimesheetWeekProjection { timesheetEntries, timesheetTimingBy
         , hideApproved = timesheetHideApproved
         , timesheetWageDisplayMode = projectionWageDisplayMode
         , wageEstimates = timesheetWageEstimates
+        , includeSalaries = timesheetIncludeSalaries
         , rosterGroups = timesheetRosterGroups
         , rosterGroupLabels = timesheetRosterGroupLabels
         , viewFilters = timesheetFilters
