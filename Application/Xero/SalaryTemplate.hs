@@ -15,6 +15,7 @@ module Application.Xero.SalaryTemplate
     , nextPayPeriodStart
     , planSalaryTemplate
     , salaryPayPeriod
+    , salaryMissingSuperGuarantee
     , salaryPlanConfirmed
     , salaryPlanProblemText
     , salaryStartsPayPeriod
@@ -147,6 +148,12 @@ salaryPlanConfirmed plan after =
   where
     sectionConfirmed expected actual =
         length expected == length actual && all (\line -> any (lineApplied line) actual) expected
+
+-- | Xero won't post an adult's payslip without a super guarantee line. This is
+-- a warning only: super is not part of what the owner approves.
+salaryMissingSuperGuarantee :: XeroSalaryEmployee -> Bool
+salaryMissingSuperGuarantee employee =
+    not (any (\line -> (Text.toUpper <$> textField "ContributionType" line) == Just "SGC") employee.salaryEmployeeSuperLines)
 
 -- | What an approval relied on. A different value later means Xero changed.
 salaryTemplateFingerprint :: XeroSalaryEmployee -> Aeson.Value

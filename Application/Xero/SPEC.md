@@ -436,6 +436,8 @@ their focused/golden tests.
 - A write replaces the salary, ordinary pay, annual leave and personal leave
   lines. All other earnings and leave lines are sent back as read, and other
   template sections are omitted so Xero keeps them.
+- Super is never written. The approval page warns when the employee has no super
+  guarantee line, because Xero won't post their payslip without one.
 - Ending a salary does not change Xero; the owner updates it there.
 
 ## Leave Backlog Diagnostic

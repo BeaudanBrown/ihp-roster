@@ -744,6 +744,8 @@ data XeroSalaryEmployee = XeroSalaryEmployee
     , salaryEmployeeBasis          :: !(Maybe Text)
     , salaryEmployeeEarningsLines  :: ![Aeson.Object]
     , salaryEmployeeLeaveLines     :: ![Aeson.Object]
+    -- | Read only to warn when super is missing. Bepis never writes it.
+    , salaryEmployeeSuperLines     :: ![Aeson.Object]
     }
     deriving (Eq, Show)
 
@@ -767,6 +769,7 @@ instance Aeson.FromJSON XeroSalaryEmployeeResponse where
                 <*> (presentText <$> taxDeclaration Aeson..:? "EmploymentBasis")
                 <*> (fromMaybe [] <$> template Aeson..:? "EarningsLines")
                 <*> (fromMaybe [] <$> template Aeson..:? "LeaveLines")
+                <*> (fromMaybe [] <$> template Aeson..:? "SuperLines")
         presentText = (>>= \value -> if Text.null (Text.strip value) then Nothing else Just value)
 
 -- | Complete earnings and leave sections. Omitted sections are kept by Xero.

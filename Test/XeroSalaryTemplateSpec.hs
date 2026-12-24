@@ -63,6 +63,12 @@ tests = describe "Xero salary pay template" do
         salaryStartsPayPeriod WeeklySalaryPeriod start (addDays 21 start) `shouldBe` True
         salaryStartsPayPeriod FortnightlySalaryPeriod start (addDays (-7) start) `shouldBe` False
 
+    it "warns about missing super without making it part of the approval" do
+        let superLine kind = KeyMap.fromList [("ContributionType", Aeson.String kind)]
+            withSuper kind = employee { salaryEmployeeSuperLines = [superLine kind] }
+        map salaryMissingSuperGuarantee [employee, withSuper "SALARYSACRIFICE", withSuper "SGC"] `shouldBe` [True, True, False]
+        salaryTemplateFingerprint (withSuper "SGC") `shouldBe` salaryTemplateFingerprint employee
+
     it "offers paid leave types by name" do
         let leaveType name = XeroLeaveTypeRef name name
             (annual, personal) = leaveTypeCandidates [leaveType "Annual Leave" True, leaveType "Personal (Sick/Carer's) Leave" True, leaveType "Unpaid sick leave" False, leaveType "Long Service Leave" True]
@@ -81,6 +87,7 @@ tests = describe "Xero salary pay template" do
         , salaryEmployeeBasis = Just "FULLTIME"
         , salaryEmployeeEarningsLines = [oldSalary "ordinary", allowance]
         , salaryEmployeeLeaveLines = [longService]
+        , salaryEmployeeSuperLines = []
         }
     oldSalary rateId = KeyMap.fromList [("EarningsRateID", Aeson.String rateId), ("CalculationType", Aeson.String "ANNUALSALARY"), ("AnnualSalary", Aeson.Number 70000), ("NumberOfUnitsPerWeek", Aeson.Number 38)]
     allowance = KeyMap.fromList [("EarningsRateID", Aeson.String "allowance"), ("CalculationType", Aeson.String "ENTEREARNINGSRATE"), ("RatePerUnit", Aeson.Number 12.5)]

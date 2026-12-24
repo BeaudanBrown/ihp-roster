@@ -56,6 +56,7 @@ renderReview salary review
             <li>Sick and carer’s leave: 76 hours a year, not paid out</li>
         </ul>
         <p>This replaces their current ordinary pay, any other salary, and these two leave types. Everything else on their pay template stays the same, including leave balances.</p>
+        {when (salaryMissingSuperGuarantee review.reviewEmployee) missingSuper}
         <form method="POST" action={CreateStaffSalaryXeroApprovalAction salary.id}>
             <input type="hidden" name="fingerprint" value={salaryFingerprintHash review.reviewEmployee}/>
             {leaveSelect "annualLeaveTypeId" "Annual leave in Xero" annualCandidates}
@@ -72,6 +73,7 @@ renderReview salary review
         {currentPayLines}
     |]
 
+    missingSuper = [hsx|<div class="alert alert-warning" data-salary-xero-missing-super="true">Super isn’t set up for this person in Xero, and Bepis doesn’t set it up. Add it in Xero before their first salaried pay run.</div>|]
     currentPayLines
         | null currentLines = [hsx|<p>No salary, ordinary pay or leave is set up.</p>|]
         | otherwise = [hsx|<ul>{forEach currentLines renderLine}</ul>|]

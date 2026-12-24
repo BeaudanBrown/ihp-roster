@@ -112,7 +112,7 @@ tests = aroundAll withDatabaseTestContext $ describe "Approved Xero salary updat
             |> set #effectiveFrom start
             |> set #createdByUserId (unpackId fixture.owner.id)
             |> createRecord
-        worldEmployee <- IORef.newIORef (XeroSalaryEmployee "employee" (Just "ordinary") (Just "calendar") (Just "FULLTIME") [hourlyLine 30] [])
+        worldEmployee <- IORef.newIORef (XeroSalaryEmployee "employee" (Just "ordinary") (Just "calendar") (Just "FULLTIME") [hourlyLine 30] [] [])
         worldPayRuns <- IORef.newIORef [payRun "POSTED" (-7)]
         worldWrites <- IORef.newIORef 0
         worldApplies <- IORef.newIORef True
