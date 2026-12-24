@@ -140,6 +140,18 @@ data and is not a production/staging upgrade path. Use the advisory
 named deployed predecessor through the pinned IHP runner before final
 production-clone staging acceptance.
 
+### Development credentials
+
+`secretspec.toml` declares the development settings that hold credentials; it
+never contains values. Run commands through `sec`, for example `sec just dev`,
+and use `sec check` to see which settings are present without printing them.
+Operators' values come from their vault (`sec set XERO_CLIENT_ID ...`). Agents
+get mocks, or sandbox credentials the operator has placed outside the workspace.
+
+The app also runs without `sec`; Xero is then simply not configured. `.envrc`
+loads `.env` afterwards, so remove a setting from `.env` once `sec` supplies it.
+Staging and production keep using their NixOS environment files.
+
 ## Generated Boundaries
 
 Do not hand-edit generated browser output under `static/app*.js` or generated
