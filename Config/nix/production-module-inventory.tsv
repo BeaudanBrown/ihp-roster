@@ -616,6 +616,7 @@ Web/RosterWeeks/WageEstimates.hs	production	runtime	Main	Reachable from Main
 Web/Routes.hs	production	runtime	Main	Reachable from Main
 Web/Staff/Mutations.hs	production	runtime	Main	Reachable from Main
 Web/Staff/ProfileSurfaceRequest.hs	production	runtime	Main	Reachable from Main
+Web/Staff/SalaryForm.hs	production	runtime	Main	Reachable from Main
 Web/StaffDocuments/Mutations.hs	production	runtime	Main	Reachable from Main
 Web/SurfaceInvalidation.hs	production	runtime	Main	Reachable from Main
 Web/TimesheetSelection.hs	production	runtime	Main	Reachable from Main

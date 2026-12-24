@@ -28,6 +28,7 @@ import Web.LeaveRequests.SelfService (renderStaffLeaveHistory,
                                       renderVisibleUnavailabilityBlackoutsMount)
 import Web.Profiles.FrontendSurface (ProfileScopeValue (..), staffSurfaceImpl,
                                      staffVisibleUnavailabilityBlackoutsMountedFragment)
+import Web.Staff.SalaryForm (StaffSalaryForm)
 import Web.View.LeaveRequests.New (LeaveRequestFieldNames (..),
                                    renderLeaveRequestFormFieldsWithNames)
 import Web.View.Prelude
@@ -64,6 +65,7 @@ data StaffEditRenderContext = StaffEditRenderContext
     , awardLevels                   :: [AwardLevel]
     , awardLevelBaseRates           :: [AwardLevelBaseRate]
     , importedPayItems              :: [XeroImportedPayItem]
+    , staffSalaryForm               :: StaffSalaryForm
     , selectedRosterGroupIds        :: [Id RosterGroup]
     , maybeVenueMembership          :: Maybe VenueMembership
     , preferenceWeekdays            :: [PreferenceWeekday]
@@ -148,6 +150,7 @@ renderNewStaffBody formMode staff rosterGroups awardLevels awardLevelBaseRates i
             , managementAwardLevels = awardLevels
             , managementAwardLevelBaseRates = awardLevelBaseRates
             , managementImportedPayItems = importedPayItems
+            , managementSalaryForm = Nothing
             , managementSelectedRosterGroupIds = selectedRosterGroupIds
             , managementVenueMembership = Nothing
             , managementAnchorDate = Just anchorDate
@@ -167,6 +170,8 @@ renderNewStaffBody formMode staff rosterGroups awardLevels awardLevelBaseRates i
             values.profileDetailsVenueRole
             values.profileDetailsEmploymentBasis
             values.profileDetailsPayRateSelection
+            values.profileDetailsAnnualSalary
+            values.profileDetailsSalaryStartDate
             values.profileDetailsRosterGroupIds
 
 renderStaffEditModalFragment :: StaffEditBodyRenderContext -> Html
@@ -250,6 +255,7 @@ staffEditManagementFields StaffEditRenderContext { .. } =
         , managementAwardLevels = awardLevels
         , managementAwardLevelBaseRates = awardLevelBaseRates
         , managementImportedPayItems = importedPayItems
+        , managementSalaryForm = Just staffSalaryForm
         , managementSelectedRosterGroupIds = selectedRosterGroupIds
         , managementVenueMembership = maybeVenueMembership
         , managementAnchorDate = Just anchorDate
@@ -455,6 +461,8 @@ renderStaffDetailsForm formMode staff maybeLinkedUserEmail managementFields acti
             values.profileDetailsVenueRole
             values.profileDetailsEmploymentBasis
             values.profileDetailsPayRateSelection
+            values.profileDetailsAnnualSalary
+            values.profileDetailsSalaryStartDate
             values.profileDetailsRosterGroupIds
 
 renderTrialStaffInvitationModalFragment :: UTCTime -> Staff -> [VenueInvitation] -> Maybe Text -> Maybe Text -> Day -> Maybe (Id RosterGroup) -> Html

@@ -35,6 +35,7 @@ data AuditEventType
     | PasswordResetCompletedAudit
     | TimesheetDeletedAudit
     | StaffRemovedAudit
+    | StaffSalaryChangedAudit
     | RsaDocumentUploadedAudit
     | RsaDocumentReviewedAudit
     | BillingCustomerCreatedAudit
@@ -100,6 +101,7 @@ auditEventTypeText StaffPasswordResetRequestedAudit = "staff_password_reset_requ
 auditEventTypeText PasswordResetCompletedAudit = "password_reset_completed"
 auditEventTypeText TimesheetDeletedAudit = "timesheet_deleted"
 auditEventTypeText StaffRemovedAudit = "staff_removed"
+auditEventTypeText StaffSalaryChangedAudit = "staff_salary_changed"
 auditEventTypeText RsaDocumentUploadedAudit = "rsa_document_uploaded"
 auditEventTypeText RsaDocumentReviewedAudit = "rsa_document_reviewed"
 auditEventTypeText BillingCustomerCreatedAudit = "billing_customer_created"

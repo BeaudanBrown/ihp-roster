@@ -21,6 +21,8 @@ fields =
         Nothing
         Nothing
         Nothing
+        Nothing
+        Nothing
 
 invalidListItemBinding :: ToggleFieldBinding
 invalidListItemBinding =

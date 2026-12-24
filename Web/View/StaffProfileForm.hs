@@ -14,9 +14,13 @@ import Application.Helper.FrontendContract.Surface.Values
 import Application.Helper.StaffShiftPreferences
 import Application.PayAssignment (StaffPayAssignment (..),
                                   staffPayAssignmentRequiresRemediation)
-import Application.PayRateSelection (StaffPayRateSelection (..))
+import Application.PayRateSelection (StaffEmploymentSelection (..),
+                                     StaffPayRateSelection (..))
+import Data.Scientific (Scientific)
+import qualified Data.Scientific as Scientific
 import qualified Data.Text as Text
 import qualified Data.UUID as UUID
+import Web.Staff.SalaryForm (StaffSalaryForm (..), salaryFormShowsFullTime)
 import Web.View.Prelude
 
 data StaffManagementFieldData = StaffManagementFieldData
@@ -25,6 +29,8 @@ data StaffManagementFieldData = StaffManagementFieldData
     , managementAwardLevels            :: [AwardLevel]
     , managementAwardLevelBaseRates    :: [AwardLevelBaseRate]
     , managementImportedPayItems       :: [XeroImportedPayItem]
+    -- | Absent while creating trial staff, who cannot be salaried.
+    , managementSalaryForm             :: Maybe StaffSalaryForm
     , managementSelectedRosterGroupIds :: [Id RosterGroup]
     , managementVenueMembership        :: Maybe VenueMembership
     , managementAnchorDate             :: Maybe Day
@@ -41,8 +47,10 @@ data StaffProfileDetailsSurfaceValues = StaffProfileDetailsSurfaceValues
     , profileDetailsEmergencyContactPhone :: !Text
     , profileDetailsSection               :: !StaffProfileSectionValue
     , profileDetailsVenueRole             :: !(Maybe VenueRoleEnum)
-    , profileDetailsEmploymentBasis       :: !(Maybe StaffEmploymentBasisEnum)
+    , profileDetailsEmploymentBasis       :: !(Maybe StaffEmploymentSelection)
     , profileDetailsPayRateSelection      :: !(Maybe StaffPayRateSelection)
+    , profileDetailsAnnualSalary          :: !(Maybe Text)
+    , profileDetailsSalaryStartDate       :: !(Maybe Text)
     , profileDetailsRosterGroupIds        :: !(Maybe [UUID.UUID])
     }
 
@@ -58,10 +66,37 @@ staffProfileDetailsSurfaceValues section staff maybeManagement =
         , profileDetailsEmergencyContactPhone = staff.emergencyContactPhone
         , profileDetailsSection = section
         , profileDetailsVenueRole = (.venueRole) <$> (maybeManagement >>= (.managementVenueMembership))
-        , profileDetailsEmploymentBasis = (.employmentBasis) . (.managementStaff) <$> maybeManagement
+        , profileDetailsEmploymentBasis = managementEmploymentSelection <$> maybeManagement
         , profileDetailsPayRateSelection = staffPayRateSelectionValue . (.managementStaff) <$> maybeManagement
+        , profileDetailsAnnualSalary = fst <$> maybeSalaryText
+        , profileDetailsSalaryStartDate = snd <$> maybeSalaryText
         , profileDetailsRosterGroupIds = fmap (map unpackId . (.managementSelectedRosterGroupIds)) maybeManagement
         }
+  where
+    maybeSalaryText = salaryFieldText <$> (maybeManagement >>= (.managementSalaryForm))
+
+managementEmploymentSelection :: StaffManagementFieldData -> StaffEmploymentSelection
+managementEmploymentSelection management
+    | maybe False salaryFormShowsFullTime management.managementSalaryForm = StaffEmploymentFullTime
+    | otherwise = StaffEmploymentHourly management.managementStaff.employmentBasis
+
+-- | What was just rejected, else the latest saved salary.
+salaryFieldText :: StaffSalaryForm -> (Text, Text)
+salaryFieldText form =
+    fromMaybe (maybe ("", "") savedText (listToMaybe form.salaryFormSalaries)) form.salaryFormRejectedText
+  where
+    savedText salary = (trimZeroCents salary.annualSalary, tshow salary.effectiveFrom)
+
+withThousandsCommas :: Text -> Text
+withThousandsCommas amount =
+    Text.reverse (Text.intercalate "," (Text.chunksOf 3 (Text.reverse dollars))) <> cents
+  where
+    (dollars, cents) = Text.breakOn "." amount
+
+trimZeroCents :: Scientific -> Text
+trimZeroCents amount = fromMaybe rendered (Text.stripSuffix ".00" rendered)
+  where
+    rendered = cs (Scientific.formatScientific Scientific.Fixed (Just 2) amount)
 
 data StaffShiftPreferencesSurfaceValues = StaffShiftPreferencesSurfaceValues
     { shiftPreferencesSection :: !StaffProfileSectionValue
@@ -336,12 +371,12 @@ hasStaffErrorFor :: Staff -> Text -> Bool
 hasStaffErrorFor staff fieldName = isJust (lookup fieldName staff.meta.annotations)
 
 renderStaffManagementFields :: SurfaceFieldBundleOf Surface.StaffProfileFields fields => fields -> StaffManagementFieldData -> Html
-renderStaffManagementFields fields StaffManagementFieldData { managementStaff = staff, managementRosterGroups = rosterGroups, managementAwardLevels = awardLevels, managementAwardLevelBaseRates = awardLevelBaseRates, managementImportedPayItems = importedPayItems, managementSelectedRosterGroupIds = selectedRosterGroupIds, managementVenueMembership = maybeMembership, managementAnchorDate = maybeAnchorDate, managementRosterGroupId = maybeRosterGroupId } = [hsx|
+renderStaffManagementFields fields StaffManagementFieldData { managementStaff = staff, managementRosterGroups = rosterGroups, managementAwardLevels = awardLevels, managementAwardLevelBaseRates = awardLevelBaseRates, managementImportedPayItems = importedPayItems, managementSalaryForm = maybeSalaryForm, managementSelectedRosterGroupIds = selectedRosterGroupIds, managementVenueMembership = maybeMembership, managementAnchorDate = maybeAnchorDate, managementRosterGroupId = maybeRosterGroupId } = [hsx|
     {maybe mempty renderAnchorDateHiddenInput maybeAnchorDate}
     {renderRosterGroupHiddenInput maybeRosterGroupId}
     {forEach retainedRosterGroupIds (renderStaffRosterGroupAssignmentHiddenInput fields)}
     {when currentUserIsAdmin (renderStaffRoleField fields maybeMembership)}
-    {when currentUserIsAdmin (renderStaffPayFields fields staff awardLevels awardLevelBaseRates importedPayItems)}
+    {when currentUserIsAdmin (renderStaffPayFields fields staff maybeSalaryForm awardLevels awardLevelBaseRates importedPayItems)}
     {renderRosterGroupChoices fields activeRosterGroups selectedRosterGroupIds}
 |]
   where
@@ -402,18 +437,19 @@ renderVenueRoleOption membership venueRole = [hsx|
     <option value={venueRoleToText venueRole} selected={membership.venueRole == venueRole}>{venueRoleLabel venueRole}</option>
 |]
 
-renderStaffPayFields :: SurfaceFieldBundleOf Surface.StaffProfileFields fields => fields -> Staff -> [AwardLevel] -> [AwardLevelBaseRate] -> [XeroImportedPayItem] -> Html
-renderStaffPayFields fields staff awardLevels awardLevelBaseRates importedPayItems = [hsx|
+renderStaffPayFields :: SurfaceFieldBundleOf Surface.StaffProfileFields fields => fields -> Staff -> Maybe StaffSalaryForm -> [AwardLevel] -> [AwardLevelBaseRate] -> [XeroImportedPayItem] -> Html
+renderStaffPayFields fields staff maybeSalaryForm awardLevels awardLevelBaseRates importedPayItems = [hsx|
     <div class="row g-3 mt-3 staff-pay-field-grid">
         <div class="col-12 col-md-6">
             <label for="employmentBasis" class="form-label">Employment Basis</label>
-            <select name={surfaceFieldNameFrom @Surface.EmploymentBasisField fields} id="employmentBasis" class={selectClass staff (surfaceFieldNameFrom @Surface.EmploymentBasisField fields)}>
-                <option value="permanent" selected={staff.employmentBasis == Permanent}>Part-time</option>
-                <option value="casual" selected={staff.employmentBasis == Casual}>Casual</option>
+            <select name={surfaceFieldNameFrom @Surface.EmploymentBasisField fields} id="employmentBasis" class={selectClass staff (surfaceFieldNameFrom @Surface.EmploymentBasisField fields)} disabled={payIsReadOnly}>
+                {when offersFullTime fullTimeOption}
+                <option value="permanent" selected={not isFullTime && staff.employmentBasis == Permanent}>Part-time</option>
+                <option value="casual" selected={not isFullTime && staff.employmentBasis == Casual}>Casual</option>
             </select>
             {renderStaffFieldError staff (surfaceFieldNameFrom @Surface.EmploymentBasisField fields)}
         </div>
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-6 staff-pay-hourly-fields">
             <label for="payRateSelection" class="form-label">Default Pay Rate</label>
             <select name={surfaceFieldNameFrom @Surface.PayRateSelectionField fields} id="payRateSelection" class={selectClass staff "defaultAwardLevelId"}>
                 {renderLegacyPaySelectionOption staff}
@@ -424,9 +460,60 @@ renderStaffPayFields fields staff awardLevels awardLevelBaseRates importedPayIte
             {renderStaffPayAssignmentWarning staff awardLevels importedPayItems}
             {renderStaffFieldError staff "defaultAwardLevelId"}
             {renderStaffFieldError staff "importedXeroPayItemId"}
+            {when (isJust savedSalary && not payIsReadOnly) endSalaryNote}
         </div>
+        {forEach maybeSalaryForm (renderStaffSalaryFields fields staff)}
     </div>
 |]
+  where
+    isFullTime = maybe False salaryFormShowsFullTime maybeSalaryForm
+    savedSalary = maybeSalaryForm >>= listToMaybe . (.salaryFormSalaries)
+    offersFullTime = maybe False (.salaryFormCanEdit) maybeSalaryForm || isFullTime
+    -- Admins see a salary but only owners can change it.
+    payIsReadOnly = isJust savedSalary && maybe False (not . (.salaryFormCanEdit)) maybeSalaryForm
+    fullTimeOption = [hsx|<option value="full-time" selected={isFullTime}>Full-time</option>|]
+    endSalaryNote = [hsx|<div class="form-text">{endSalaryText} Update their pay in Xero as well.</div>|]
+    salaryHasStarted = maybe False (\form -> any ((< form.salaryFormToday) . (.effectiveFrom)) form.salaryFormSalaries) maybeSalaryForm
+    endSalaryText :: Text
+    endSalaryText
+        | salaryHasStarted = "Saving ends their salary. Shifts from today use this hourly pay."
+        | otherwise = "Saving cancels their salary."
+
+renderStaffSalaryFields :: SurfaceFieldBundleOf Surface.StaffProfileFields fields => fields -> Staff -> StaffSalaryForm -> Html
+renderStaffSalaryFields fields staff form = [hsx|
+    <div class="col-12 staff-pay-salary-fields">
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <label for="annualSalary" class="form-label">Yearly salary, before tax</label>
+                <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input type="text" autocomplete="off" {...decimalKeyboardAttrs} name={surfaceFieldNameFrom @Surface.AnnualSalaryField fields} id="annualSalary" value={amountText} class={inputClass staff "annualSalary"} disabled={not form.salaryFormCanEdit}/>
+                </div>
+                {renderStaffFieldError staff "annualSalary"}
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="salaryStartDate" class="form-label">Starts on</label>
+                <input type="date" name={surfaceFieldNameFrom @Surface.SalaryStartDateField fields} id="salaryStartDate" value={startText} class={inputClass staff "salaryStartDate"} disabled={not form.salaryFormCanEdit}/>
+                {renderStaffFieldError staff "salaryStartDate"}
+            </div>
+        </div>
+        {forEach (reverse form.salaryFormSalaries) renderSavedSalary}
+        <div class="form-text">Shifts before the start date keep their hourly pay. For a pay rise, enter the new salary and the date it starts. Excludes super. Bepis doesn’t check salaries against the award.</div>
+        {unless form.salaryFormCanEdit ownerOnlyNote}
+    </div>
+|]
+  where
+    (amountText, startText) = salaryFieldText form
+    -- HSX does not know this attribute, so it is spread in.
+    decimalKeyboardAttrs = [("inputmode", "decimal")] :: [(Text, Text)]
+    ownerOnlyNote = [hsx|<div class="form-text">Only venue owners can change a salary.</div>|]
+    renderSavedSalary salary = [hsx|<div class="form-text">{savedSalaryText salary}</div>|]
+    savedSalaryText salary =
+        "$" <> withThousandsCommas (trimZeroCents salary.annualSalary) <> " a year (about $"
+            <> withThousandsCommas (cs (Scientific.formatScientific Scientific.Fixed (Just 2) (weeklySalary salary)))
+            <> " a week) from " <> cs (formatTime defaultTimeLocale "%-d %B %Y" salary.effectiveFrom)
+            <> maybe "" (\day -> " until " <> cs (formatTime defaultTimeLocale "%-d %B %Y" (addDays (-1) day))) salary.effectiveTo
+    weeklySalary salary = fst (Scientific.fromRationalRepetendUnlimited (toRational salary.annualSalary / 52)) :: Scientific
 
 renderLegacyPaySelectionOption :: Staff -> Html
 renderLegacyPaySelectionOption staff

@@ -204,3 +204,9 @@
         font-size: 0.68rem;
     }
 }
+
+/* Employment Basis chooses between hourly and salary fields. */
+.staff-pay-field-grid:has(option[value="full-time"]:checked) .staff-pay-hourly-fields,
+.staff-pay-field-grid:not(:has(option[value="full-time"]:checked)) .staff-pay-salary-fields {
+    display: none;
+}

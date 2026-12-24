@@ -163,6 +163,8 @@ renderInvitedProfileDetailsForm NewAccountProfileFormConfig { .. } user staff em
             values.profileDetailsVenueRole
             values.profileDetailsEmploymentBasis
             values.profileDetailsPayRateSelection
+            values.profileDetailsAnnualSalary
+            values.profileDetailsSalaryStartDate
             values.profileDetailsRosterGroupIds
 
 renderAccountPasswordFields :: User -> Html

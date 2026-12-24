@@ -150,6 +150,8 @@ module Application.Helper.FrontendContract.AppShell
     , VenueRoleField
     , EmploymentBasisField
     , PayRateSelectionField
+    , AnnualSalaryField
+    , SalaryStartDateField
     , RosterGroupIdsField
     , RosterGroupIdField
     , ShiftPreferenceKeysField
@@ -167,9 +169,10 @@ import Application.Helper.Export.Types (ExportJobType)
 import Application.Helper.FrontendContract.DSL
 import Application.Helper.FrontendContract.Overlay (DialogOverlayMount)
 import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue)
-import Application.PayRateSelection (StaffPayRateSelection)
+import Application.PayRateSelection (StaffEmploymentSelection,
+                                     StaffPayRateSelection)
 import Application.Xero.EmployeeId (XeroEmployeeSelection)
-import Generated.Types (FeedbackTypeEnum, StaffEmploymentBasisEnum,
+import Generated.Types (FeedbackTypeEnum,
                         VenueRoleEnum)
 
 data AppShell
@@ -321,6 +324,8 @@ data SectionField
 data VenueRoleField
 data EmploymentBasisField
 data PayRateSelectionField
+data AnnualSalaryField
+data SalaryStartDateField
 data RosterGroupIdsField
 data RosterGroupIdField
 data ShiftPreferenceKeysField
@@ -774,8 +779,10 @@ type StaffProfileFields =
      , Field AnchorDateField 'WireText
      , Field RosterGroupIdField 'WireText
      , Field VenueRoleField ('WireClosed VenueRoleEnum)
-     , Field EmploymentBasisField ('WireClosed StaffEmploymentBasisEnum)
+     , Field EmploymentBasisField ('WireDomain StaffEmploymentSelection)
      , Field PayRateSelectionField ('WireDomain StaffPayRateSelection)
+     , Field AnnualSalaryField 'WireText
+     , Field SalaryStartDateField 'WireText
      , Field RosterGroupIdsField 'WireText
      ]
 

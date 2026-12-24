@@ -33,9 +33,11 @@ import Application.Helper.View (ConfirmationDialogConfig (..),
                                 renderDialogOverlayClearOob, renderToastOob,
                                 successToast)
 import Application.PayAssignment (selectableStaffAssignmentMode)
-import Application.PayRateSelection (StaffPayRateSelection (StaffPayRateDefault))
+import Application.PayRateSelection (StaffEmploymentSelection (..),
+                                     StaffPayRateSelection (StaffPayRateDefault))
 import Application.StaffDefaults (applyVenueDefaultStaffPayAssignment,
                                   validateStaffAwardRateAvailability)
+import Application.StaffSalary (StaffSalaryChange (KeepStaffSalary))
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.UUID as UUID
@@ -56,6 +58,7 @@ import Web.Staff.ProfileSurfaceRequest (StaffProfileDetailsSubmission (..),
                                         StaffProfileSurfaceSubmission (..),
                                         StaffShiftPreferencesSubmission (..),
                                         parseStaffSurfaceSubmission)
+import Web.Staff.SalaryForm
 import Web.View.Staff.Edit
 
 instance Controller StaffController where
@@ -138,6 +141,7 @@ instance Controller StaffController where
         awardLevels <- fetchAwardLevelsForStaffForm
         awardLevelBaseRates <- fetchAwardLevelBaseRatesForStaffForm
         importedPayItems <- fetchActiveImportedXeroPayItems
+        staffSalaryForm <- fetchStaffSalaryForm staff
         selectedRosterGroupIds <- fetchStaffRosterGroupIds staff
         let preferenceWeekdays = allPreferenceWeekdays venueConfig
         selectedShiftPreferences <- fetchStaffShiftPreferenceSelections staff
@@ -164,6 +168,7 @@ instance Controller StaffController where
         awardLevels <- fetchAwardLevelsForStaffForm
         awardLevelBaseRates <- fetchAwardLevelBaseRatesForStaffForm
         importedPayItems <- fetchActiveImportedXeroPayItems
+        staffSalaryForm <- fetchStaffSalaryForm staff
         selectedRosterGroupIds <- fetchStaffRosterGroupIds staff
         let preferenceWeekdays = allPreferenceWeekdays venueConfig
         selectedShiftPreferences <- fetchStaffShiftPreferenceSelections staff
@@ -197,6 +202,7 @@ instance Controller StaffController where
         awardLevels <- fetchAwardLevelsForStaffForm
         awardLevelBaseRates <- fetchAwardLevelBaseRatesForStaffForm
         importedPayItems <- fetchActiveImportedXeroPayItems
+        staffSalaryForm <- fetchStaffSalaryForm staff
         currentSelectedRosterGroupIds <- fetchStaffRosterGroupIds staff
         let submittedRosterGroupIds =
                 case submissionResult of
@@ -217,10 +223,12 @@ instance Controller StaffController where
         let staffLeaveSectionVisible = hasRole Manager
         let staffCredentialControlsAllowed = currentUserCanSendStaffCredentialLink
         let staffEditContext = StaffEditRenderContext { selectedRosterGroupIds = currentSelectedRosterGroupIds, .. }
-        let renderStaffEditResponse renderedStaff renderedRosterGroupIds renderedPreferences =
+        let renderStaffEditResponse = renderStaffEditResponseWith staffSalaryForm
+            renderStaffEditResponseWith renderedSalaryForm renderedStaff renderedRosterGroupIds renderedPreferences =
                 let renderedStaffEditContext =
                         staffEditContext
                             { staff = renderedStaff
+                            , staffSalaryForm = renderedSalaryForm
                             , selectedRosterGroupIds = renderedRosterGroupIds
                             , selectedShiftPreferences = renderedPreferences
                             }
@@ -280,24 +288,30 @@ instance Controller StaffController where
                     setErrorMessage "Choose a valid staff profile section."
                     renderStaffEditResponse staff submittedRosterGroupIds selectedShiftPreferences
                 | otherwise -> do
-                    maybeSelectedRosterGroupIds <- validateSubmittedRosterGroupIds staff submitted.submittedRosterGroupIds
-                    maybeSubmittedVenueRole <- if canManageStaffPay then validateSubmittedStaffVenueRole maybeVenueMembership submitted.submittedVenueRole else pure (Just Nothing)
-                    maybeSubmittedPayRateSelection <- if canManageStaffPay then parseSubmittedStaffPayRateSelectionValue (fromMaybe StaffPayRateDefault submitted.submittedPayRateSelection) else pure (Just emptyStaffPayRateSelection)
-                    let maybeSubmittedDefaultAwardLevelId = submittedAwardLevelId <$> maybeSubmittedPayRateSelection
-                    let maybeSubmittedImportedXeroPayItemId = submittedImportedXeroPayItemId <$> maybeSubmittedPayRateSelection
-                    staff
-                        |> buildStaffFromSurfaceSubmission canManageStaffPay maybeSubmittedDefaultAwardLevelId maybeSubmittedImportedXeroPayItemId submitted
-                        |> ifValid \case
-                            Left invalidStaff -> renderStaffEditResponse invalidStaff submittedRosterGroupIds selectedShiftPreferences
-                            Right validStaff ->
-                                case (maybeSelectedRosterGroupIds, maybeSubmittedVenueRole, maybeSubmittedDefaultAwardLevelId, maybeSubmittedImportedXeroPayItemId) of
-                                    (Just selectedRosterGroupIds, Just submittedVenueRole, Just _, Just _) -> do
-                                        updateStaffMember originalStaff validStaff selectedRosterGroupIds maybeVenueMembership submittedVenueRole >>= \case
-                                            Nothing -> do
-                                                setErrorMessage "This staff member is no longer active."
-                                                renderStaffEditResponse originalStaff currentSelectedRosterGroupIds selectedShiftPreferences
-                                            Just mutationResult -> respondStaffUpdateSuccess mutationResult "Staff member updated"
-                                    _ -> renderStaffEditResponse validStaff submittedRosterGroupIds selectedShiftPreferences
+                    salarySubmission <- if canManageStaffPay then resolveSalarySubmission staffSalaryForm staff submitted else pure (SalaryAccepted KeepStaffSalary False)
+                    case salarySubmission of
+                      SalaryRejected rejectedForm attachError message -> do
+                        setErrorMessage message
+                        renderStaffEditResponseWith rejectedForm (staff |> buildStaffFromSurfaceSubmission False Nothing Nothing submitted |> attachError) submittedRosterGroupIds selectedShiftPreferences
+                      SalaryAccepted salaryChange savesHourlyPay -> do
+                        maybeSelectedRosterGroupIds <- validateSubmittedRosterGroupIds staff submitted.submittedRosterGroupIds
+                        maybeSubmittedVenueRole <- if canManageStaffPay then validateSubmittedStaffVenueRole maybeVenueMembership submitted.submittedVenueRole else pure (Just Nothing)
+                        maybeSubmittedPayRateSelection <- if savesHourlyPay then parseSubmittedStaffPayRateSelectionValue (fromMaybe StaffPayRateDefault submitted.submittedPayRateSelection) else pure (Just emptyStaffPayRateSelection)
+                        let maybeSubmittedDefaultAwardLevelId = submittedAwardLevelId <$> maybeSubmittedPayRateSelection
+                        let maybeSubmittedImportedXeroPayItemId = submittedImportedXeroPayItemId <$> maybeSubmittedPayRateSelection
+                        staff
+                            |> buildStaffFromSurfaceSubmission savesHourlyPay maybeSubmittedDefaultAwardLevelId maybeSubmittedImportedXeroPayItemId submitted
+                            |> ifValid \case
+                                Left invalidStaff -> renderStaffEditResponse invalidStaff submittedRosterGroupIds selectedShiftPreferences
+                                Right validStaff ->
+                                    case (maybeSelectedRosterGroupIds, maybeSubmittedVenueRole, maybeSubmittedDefaultAwardLevelId, maybeSubmittedImportedXeroPayItemId) of
+                                        (Just selectedRosterGroupIds, Just submittedVenueRole, Just _, Just _) -> do
+                                            updateStaffMember originalStaff validStaff salaryChange selectedRosterGroupIds maybeVenueMembership submittedVenueRole >>= \case
+                                                Nothing -> do
+                                                    setErrorMessage "This staff member is no longer active."
+                                                    renderStaffEditResponse originalStaff currentSelectedRosterGroupIds selectedShiftPreferences
+                                                Just mutationResult -> respondStaffUpdateSuccess mutationResult "Staff member updated"
+                                        _ -> renderStaffEditResponse validStaff submittedRosterGroupIds selectedShiftPreferences
 
     action currentAction@NewRemoveStaffAction { staffId } = runBepis currentAction BepisDialogAction do
         ensureCanRemoveStaff
@@ -555,7 +569,9 @@ buildStaffFromSurfaceSubmission canManageStaffPay maybeSubmittedDefaultAwardLeve
              in applySelectableStaffPayMode withImportedPayItem
 
     applyEmploymentBasis currentStaff =
-        maybe currentStaff (\employmentBasis -> currentStaff |> set #employmentBasis employmentBasis) submitted.submittedEmploymentBasis
+        case submitted.submittedEmploymentBasis of
+            Just (StaffEmploymentHourly employmentBasis) -> currentStaff |> set #employmentBasis employmentBasis
+            _ -> currentStaff
 
 validateSubmittedRosterGroupIds ::
     (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) =>

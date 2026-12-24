@@ -43,6 +43,7 @@ auditEventWireContract =
     , (PasswordResetCompletedAudit, "password_reset_completed")
     , (TimesheetDeletedAudit, "timesheet_deleted")
     , (StaffRemovedAudit, "staff_removed")
+    , (StaffSalaryChangedAudit, "staff_salary_changed")
     , (RsaDocumentUploadedAudit, "rsa_document_uploaded")
     , (RsaDocumentReviewedAudit, "rsa_document_reviewed")
     , (BillingCustomerCreatedAudit, "billing_customer_created")

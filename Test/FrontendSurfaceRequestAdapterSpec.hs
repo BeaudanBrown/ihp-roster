@@ -935,6 +935,8 @@ profileDetailsFields =
         (Just Manager)
         Nothing
         (Just fixtureStaffPayRateSelection)
+        (Just "85000")
+        (Just "2026-07-20")
         (Just [firstRosterGroupId, secondRosterGroupId])
 
 staffProfileDetailsFields :: ActionFields ProfileAction.UpdateStaffProfileActionOperation
@@ -951,6 +953,8 @@ staffProfileDetailsFields =
         (Just Manager)
         Nothing
         (Just fixtureStaffPayRateSelection)
+        (Just "85000")
+        (Just "2026-07-20")
         (Just [firstRosterGroupId, secondRosterGroupId])
 
 preferenceFields :: ActionFields ProfileAction.UpdateProfileShiftPreferencesActionOperation
@@ -994,6 +998,8 @@ validDetailsParams =
     , ("venueRole", Just "manager")
     , ("employmentBasis", Just "")
     , ("payRateSelection", Just "award:33333333-3333-3333-3333-333333333333")
+    , ("annualSalary", Just "85000")
+    , ("salaryStartDate", Just "2026-07-20")
     , ("isActive", Just "on")
     , ("rosterGroupIds", Just "11111111-1111-1111-1111-111111111111")
     , ("rosterGroupIds", Just "22222222-2222-2222-2222-222222222222")
@@ -1047,6 +1053,8 @@ assertDetailsSubmission family = \case
         submission.submittedVenueRole `shouldBe` Just Manager
         submission.submittedEmploymentBasis `shouldBe` Nothing
         submission.submittedPayRateSelection `shouldBe` Just fixtureStaffPayRateSelection
+        submission.submittedAnnualSalary `shouldBe` Just "85000"
+        submission.submittedSalaryStartDate `shouldBe` Just "2026-07-20"
         submission.submittedRosterGroupIds `shouldBe` Just [firstRosterGroupId, secondRosterGroupId]
 
 assertPreferencesSubmission :: Text -> Either [SurfaceRequestFieldError] StaffProfileSurfaceSubmission -> Expectation

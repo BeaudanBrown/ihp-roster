@@ -6,7 +6,10 @@
 -- keep the staff member's hourly pay even when they are approved later. The
 -- staff row keeps its own hourly or roster-only assignment throughout.
 module Application.StaffSalary
-    ( ensureSalariedPayVersion
+    ( StaffSalaryChange (..)
+    , applyStaffSalaryChangeInCurrentTransaction
+    , currentOrUpcomingSalaries
+    , ensureSalariedPayVersion
     , excludeSalariedEntries
     , fetchActiveStaffSalaries
     , fetchSalariedPayVersionIds
@@ -19,7 +22,9 @@ module Application.StaffSalary
 
 import Application.PayAssignment (StaffPayAssignment (..),
                                   staffAssignmentAllowsTimesheets)
+import Control.Monad (void)
 import qualified Data.List as List
+import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import Generated.Types
 import IHP.ControllerPrelude
@@ -31,6 +36,53 @@ fetchActiveStaffSalaries staffIds =
         |> filterWhereIn (#staffId, List.nub staffIds)
         |> filterWhere (#cancelledAt, Nothing)
         |> fetch
+
+data StaffSalaryChange
+    = KeepStaffSalary
+    -- | A yearly amount from a first day, replacing anything later.
+    | StartStaffSalary !Scientific !Day
+    -- | Hourly pay again from this day.
+    | EndStaffSalary !Day
+    deriving (Eq, Show)
+
+-- | Salaries still in force on or after a day, latest start first.
+currentOrUpcomingSalaries :: Day -> [StaffSalary] -> [StaffSalary]
+currentOrUpcomingSalaries day =
+    List.sortOn (Down . (.effectiveFrom)) . filter (maybe True (> day) . (.effectiveTo))
+
+-- | Later salaries are cancelled, not deleted, and the one covering the change
+-- day ends there, so an ended raise can never uncover an older salary.
+applyStaffSalaryChangeInCurrentTransaction :: (?modelContext :: ModelContext) => Id User -> Staff -> StaffSalaryChange -> IO (Maybe StaffSalary)
+applyStaffSalaryChangeInCurrentTransaction actorUserId staff = \case
+    KeepStaffSalary -> pure Nothing
+    EndStaffSalary day -> do
+        clearFrom day
+        pure Nothing
+    StartStaffSalary amount day -> do
+        clearFrom day
+        Just <$> (newRecord @StaffSalary
+            |> set #venueId staff.venueId
+            |> set #staffId (unpackId staff.id)
+            |> set #annualSalary amount
+            |> set #effectiveFrom day
+            |> set #createdByUserId (unpackId actorUserId)
+            |> createRecord)
+  where
+    clearFrom day = do
+        now <- getCurrentTime
+        salaries <- fetchActiveStaffSalaries [unpackId staff.id]
+        forM_ salaries \salary ->
+            if salary.effectiveFrom >= day
+                then void $ salary
+                    |> set #cancelledAt (Just now)
+                    |> set #cancelledByUserId (Just (unpackId actorUserId))
+                    |> set #updatedAt now
+                    |> updateRecord
+                else when (maybe True (> day) salary.effectiveTo) $
+                    void $ salary
+                        |> set #effectiveTo (Just day)
+                        |> set #updatedAt now
+                        |> updateRecord
 
 -- | The latest-starting salary wins. 'effectiveTo' is exclusive.
 salaryCoveringDay :: UUID -> Day -> [StaffSalary] -> Maybe StaffSalary

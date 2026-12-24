@@ -39,6 +39,8 @@ module Application.Helper.FrontendContract.Surface.Profile
     , VenueRoleField
     , EmploymentBasisField
     , PayRateSelectionField
+    , AnnualSalaryField
+    , SalaryStartDateField
     , RosterGroupIdsField
     , ShiftPreferenceKeysField
     , StartDate
@@ -52,9 +54,10 @@ module Application.Helper.FrontendContract.Surface.Profile
     ) where
 
 import Application.Helper.FrontendContract.Surface.DSL hiding (Enum)
-import Application.PayRateSelection (StaffPayRateSelection)
+import Application.PayRateSelection (StaffEmploymentSelection,
+                                     StaffPayRateSelection)
 import qualified Application.Helper.FrontendContract.Surface.SelfServiceLeave as SelfServiceLeave
-import Generated.Types (StaffEmploymentBasisEnum, VenueRoleEnum)
+import Generated.Types (VenueRoleEnum)
 import IHP.ModelSupport (InputValue (..))
 import IHP.Prelude
 
@@ -129,6 +132,8 @@ data RosterGroupIdField
 data VenueRoleField
 data EmploymentBasisField
 data PayRateSelectionField
+data AnnualSalaryField
+data SalaryStartDateField
 data RosterGroupIdsField
 data ShiftPreferenceKeysField
 data StaffProfileSectionHtmxAttrs
@@ -154,8 +159,10 @@ type StaffProfileFields =
      , Field EmergencyContactPhoneField 'WireText
      , Field SectionField ('WireClosed StaffProfileSectionValue)
      , OptionalField VenueRoleField ('WireClosed VenueRoleEnum)
-     , OptionalField EmploymentBasisField ('WireClosed StaffEmploymentBasisEnum)
+     , OptionalField EmploymentBasisField ('WireDomain StaffEmploymentSelection)
      , OptionalField PayRateSelectionField ('WireDomain StaffPayRateSelection)
+     , OptionalField AnnualSalaryField 'WireText
+     , OptionalField SalaryStartDateField 'WireText
      , OptionalField RosterGroupIdsField ('WireList 'WireUUID)
      ]
 

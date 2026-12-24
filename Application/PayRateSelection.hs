@@ -1,5 +1,6 @@
 module Application.PayRateSelection
-    ( StaffPayRateSelection (..)
+    ( StaffEmploymentSelection (..)
+    , StaffPayRateSelection (..)
     , ShiftTypePayRateSelection (..)
     ) where
 
@@ -9,6 +10,23 @@ import qualified Data.Text as Text
 import Generated.Types
 import IHP.ModelSupport.Types (Id' (Id))
 import IHP.Prelude
+
+-- | The Employment Basis choice. Full-time staff are paid a dated salary, so
+-- choosing it leaves the staff row's hourly basis unchanged.
+data StaffEmploymentSelection
+    = StaffEmploymentFullTime
+    | StaffEmploymentHourly !StaffEmploymentBasisEnum
+    deriving (Eq, Show)
+
+instance NominalText StaffEmploymentSelection where
+    renderNominalText StaffEmploymentFullTime           = "full-time"
+    renderNominalText (StaffEmploymentHourly Permanent) = "permanent"
+    renderNominalText (StaffEmploymentHourly Casual)    = "casual"
+    parseNominalText = \case
+        "full-time" -> Right StaffEmploymentFullTime
+        "permanent" -> Right (StaffEmploymentHourly Permanent)
+        "casual"    -> Right (StaffEmploymentHourly Casual)
+        _           -> Left "Choose an employment basis from the list."
 
 -- These intentionally distinct values prevent staff defaults and shift-type
 -- overrides from crossing request boundaries while retaining the legacy wire.

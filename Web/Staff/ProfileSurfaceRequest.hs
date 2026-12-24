@@ -16,7 +16,8 @@ import Application.Helper.FrontendContract.Surface.Request (SurfaceRequestFieldE
 import Application.Helper.FrontendContract.Surface.Values (LookupSurfaceFieldBundle,
                                                            SurfaceFieldBundleOf,
                                                            surfaceFieldValue)
-import Application.PayRateSelection (StaffPayRateSelection)
+import Application.PayRateSelection (StaffEmploymentSelection,
+                                     StaffPayRateSelection)
 import qualified Data.UUID as UUID
 import Web.Controller.Prelude
 
@@ -30,8 +31,10 @@ data StaffProfileDetailsSubmission = StaffProfileDetailsSubmission
     , submittedEmergencyContactPhone :: !Text
     , submittedProfileSection        :: !StaffProfileSectionValue
     , submittedVenueRole             :: !(Maybe VenueRoleEnum)
-    , submittedEmploymentBasis       :: !(Maybe StaffEmploymentBasisEnum)
+    , submittedEmploymentBasis       :: !(Maybe StaffEmploymentSelection)
     , submittedPayRateSelection      :: !(Maybe StaffPayRateSelection)
+    , submittedAnnualSalary          :: !(Maybe Text)
+    , submittedSalaryStartDate       :: !(Maybe Text)
     , submittedRosterGroupIds        :: !(Maybe [UUID.UUID])
     }
 
@@ -95,6 +98,8 @@ type StaffProfileFieldLookups fields =
     , LookupSurfaceFieldBundle Surface.VenueRoleField fields
     , LookupSurfaceFieldBundle Surface.EmploymentBasisField fields
     , LookupSurfaceFieldBundle Surface.PayRateSelectionField fields
+    , LookupSurfaceFieldBundle Surface.AnnualSalaryField fields
+    , LookupSurfaceFieldBundle Surface.SalaryStartDateField fields
     , LookupSurfaceFieldBundle Surface.RosterGroupIdsField fields
     )
 
@@ -112,5 +117,7 @@ detailsSubmission fields =
         , submittedVenueRole = surfaceFieldValue @Surface.VenueRoleField fields
         , submittedEmploymentBasis = surfaceFieldValue @Surface.EmploymentBasisField fields
         , submittedPayRateSelection = surfaceFieldValue @Surface.PayRateSelectionField fields
+        , submittedAnnualSalary = surfaceFieldValue @Surface.AnnualSalaryField fields
+        , submittedSalaryStartDate = surfaceFieldValue @Surface.SalaryStartDateField fields
         , submittedRosterGroupIds = surfaceFieldValue @Surface.RosterGroupIdsField fields
         }

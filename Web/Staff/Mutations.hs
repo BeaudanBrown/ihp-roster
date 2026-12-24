@@ -39,6 +39,8 @@ import Application.Helper.VenueInvitation (accountInvitationConflictMessage,
 import Application.InvitationDelivery.Enqueue (enqueueVenueInvitationEmail)
 import Application.Staff.Mutations (withStaffOperationalLocksInCurrentTransaction,
                                     withStaffRemovalLockInCurrentTransaction)
+import Application.StaffSalary (StaffSalaryChange (..),
+                                applyStaffSalaryChangeInCurrentTransaction)
 import Application.VenueInvitation.Mutations (withTrialStaffInvitationLockInCurrentTransaction,
                                               withVenueInvitationRenewalLockInCurrentTransaction)
 import Application.Xero.StaffMappings (ClearedXeroStaffMapping (..),
@@ -424,8 +426,8 @@ updateStaffShiftPreferences staff submittedSelections =
                             ] <> activeRosterResourcesForStaffGroups lockedStaff.venueId [] groupIds
                     pure (Just (liveMutationResult lockedStaff resources))
 
-updateStaffMember :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Staff -> Staff -> [Id RosterGroup] -> Maybe VenueMembership -> Maybe VenueRoleEnum -> IO (Maybe (LiveMutationResult Staff))
-updateStaffMember originalStaff staff selectedRosterGroupIds maybeMembership maybeVenueRole =
+updateStaffMember :: (?context :: ControllerContext, ?modelContext :: ModelContext, ?request :: Request) => Staff -> Staff -> StaffSalaryChange -> [Id RosterGroup] -> Maybe VenueMembership -> Maybe VenueRoleEnum -> IO (Maybe (LiveMutationResult Staff))
+updateStaffMember originalStaff staff salaryChange selectedRosterGroupIds maybeMembership maybeVenueRole =
     withDurableLiveMutationOutcome publicationFor do
         previousRosterGroupIds <- fetchStaffRosterGroupIds originalStaff
         maybeUpdatedStaff <- fmap join $ withStaffOperationalLocksInCurrentTransaction [unpackId originalStaff.id] do
@@ -435,6 +437,7 @@ updateStaffMember originalStaff staff selectedRosterGroupIds maybeMembership may
                 else do
                     updatedStaff <- staff |> updateRecord
                     syncStaffRosterGroupAssignments updatedStaff selectedRosterGroupIds
+                    changeStaffSalary updatedStaff
                     when (staffXeroPayItemScopeChanged originalStaff updatedStaff) do
                         today <- utctDay <$> getCurrentTime
                         void (ensureStaffPayVersionForStaff authenticatedCurrentUser.id updatedStaff today)
@@ -451,12 +454,20 @@ updateStaffMember originalStaff staff selectedRosterGroupIds maybeMembership may
             activeTimesheetScopes <- activeTimesheetWindowScopes
             let affectedRosterGroupIds = nub (previousRosterGroupIds <> selectedRosterGroupIds)
                 payResources =
-                    if staffPayDispositionChanged originalStaff updatedStaff
+                    if staffPayDispositionChanged originalStaff updatedStaff || salaryChange /= KeepStaffSalary
                         then staffTimesheetResources (unpackId currentVenueId) activeTimesheetScopes
                         else []
             pure (liveMutationResult updatedStaff (staffUpdateTouchedResources updatedStaff <> staffRosterGroupResources (unpackId currentVenueId) activeRosterScopes affectedRosterGroupIds <> payResources))
   where
     publicationFor = fmap (\result -> ("staff.update", result.liveMutationTouchedResources))
+    -- The amount stays in staff_salaries; the audit event names the change only.
+    changeStaffSalary updatedStaff = unless (salaryChange == KeepStaffSalary) do
+        newSalary <- applyStaffSalaryChangeInCurrentTransaction authenticatedCurrentUser.id updatedStaff salaryChange
+        let payload = case salaryChange of
+                KeepStaffSalary -> []
+                StartStaffSalary _ day -> ["change" Aeson..= ("started" :: Text), "effectiveFrom" Aeson..= day, "staffSalaryId" Aeson..= fmap (unpackId . (.id)) newSalary]
+                EndStaffSalary day -> ["change" Aeson..= ("ended" :: Text), "effectiveTo" Aeson..= day]
+        void $ recordCurrentUserAuditEvent StaffSalaryChangedAudit "staff" (unpackId updatedStaff.id) (Aeson.object payload)
 
 staffUpdateTouchedResources :: Staff -> [SurfaceResourceValue]
 staffUpdateTouchedResources staff =

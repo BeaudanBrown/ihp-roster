@@ -17,6 +17,7 @@ import Application.Helper.SurfaceResource (LiveMutationResult (..))
 import Application.Helper.View (ToastOverlayPosition (ToastBottomCenter),
                                 renderToastOob, successToast)
 import Application.PayRateSelection (StaffPayRateSelection (StaffPayRateDefault))
+import Application.StaffSalary (StaffSalaryChange (KeepStaffSalary))
 import Web.Controller.Admin.Support (SubmittedPayRateSelection (..),
                                      fetchActiveImportedXeroPayItems,
                                      parseSubmittedStaffPayRateSelectionValue)
@@ -35,6 +36,7 @@ import Web.Staff.ProfileSurfaceRequest (StaffProfileDetailsSubmission (..),
                                         StaffProfileSurfaceSubmission (..),
                                         StaffShiftPreferencesSubmission (..),
                                         parseProfileSurfaceSubmission)
+import Web.Staff.SalaryForm
 import Web.View.Profiles.Edit
 import Web.View.StaffProfileForm (StaffManagementFieldData (..))
 
@@ -151,31 +153,39 @@ instance Controller ProfilesController where
                     renderProfileResponse staff selectedShiftPreferences
                 | otherwise -> do
                     let canManageProfileStaff = hasRole VenueAdmin && isJust maybeExistingStaff
-                    maybeSelectedRosterGroupIds <- if canManageProfileStaff then validateSubmittedRosterGroupIds staff submitted.submittedRosterGroupIds else pure Nothing
-                    maybeSubmittedPayRateSelection <- if canManageProfileStaff then parseSubmittedStaffPayRateSelectionValue (fromMaybe StaffPayRateDefault submitted.submittedPayRateSelection) else pure (Just emptyStaffPayRateSelection)
-                    let maybeSubmittedDefaultAwardLevelId = submittedAwardLevelId <$> maybeSubmittedPayRateSelection
-                    let maybeSubmittedImportedXeroPayItemId = submittedImportedXeroPayItemId <$> maybeSubmittedPayRateSelection
-                    staff
-                        |> buildStaffFromSurfaceSubmission canManageProfileStaff maybeSubmittedDefaultAwardLevelId maybeSubmittedImportedXeroPayItemId submitted
-                        |> ifValid \case
-                            Left invalidStaff -> renderProfileResponse invalidStaff selectedShiftPreferences
-                            Right validStaff ->
-                                if canManageProfileStaff
-                                    then case (maybeExistingStaff, maybeSelectedRosterGroupIds, maybeSubmittedDefaultAwardLevelId, maybeSubmittedImportedXeroPayItemId) of
-                                        (Just originalStaff, Just selectedRosterGroupIds, Just _, Just _) -> do
-                                            updateStaffMember originalStaff validStaff selectedRosterGroupIds Nothing Nothing >>= \case
-                                                Nothing -> do
-                                                    setErrorMessage "This staff member is no longer active."
-                                                    renderProfileResponse originalStaff selectedShiftPreferences
-                                                Just mutationResult -> do
-                                                    let updatedStaff = mutationResult.liveMutationValue
-                                                    if isHtmxRequest
-                                                        then respondWithProfileActorInvalidation updatedStaff mutationResult "Profile updated"
-                                                        else do
-                                                            setSuccessMessage "Profile updated"
-                                                            redirectTo EditProfileAction
-                                        _ -> renderProfileResponse validStaff selectedShiftPreferences
-                                    else finishCurrentUserUpdate "profile" validStaff "Profile updated"
+                    salarySubmission <- if canManageProfileStaff
+                        then fetchStaffSalaryForm staff >>= \salaryForm -> resolveSalarySubmission salaryForm staff submitted
+                        else pure (SalaryAccepted KeepStaffSalary False)
+                    case salarySubmission of
+                      SalaryRejected _ _ message -> do
+                        setErrorMessage message
+                        renderProfileResponse staff selectedShiftPreferences
+                      SalaryAccepted salaryChange savesHourlyPay -> do
+                        maybeSelectedRosterGroupIds <- if canManageProfileStaff then validateSubmittedRosterGroupIds staff submitted.submittedRosterGroupIds else pure Nothing
+                        maybeSubmittedPayRateSelection <- if savesHourlyPay then parseSubmittedStaffPayRateSelectionValue (fromMaybe StaffPayRateDefault submitted.submittedPayRateSelection) else pure (Just emptyStaffPayRateSelection)
+                        let maybeSubmittedDefaultAwardLevelId = submittedAwardLevelId <$> maybeSubmittedPayRateSelection
+                        let maybeSubmittedImportedXeroPayItemId = submittedImportedXeroPayItemId <$> maybeSubmittedPayRateSelection
+                        staff
+                            |> buildStaffFromSurfaceSubmission savesHourlyPay maybeSubmittedDefaultAwardLevelId maybeSubmittedImportedXeroPayItemId submitted
+                            |> ifValid \case
+                                Left invalidStaff -> renderProfileResponse invalidStaff selectedShiftPreferences
+                                Right validStaff ->
+                                    if canManageProfileStaff
+                                        then case (maybeExistingStaff, maybeSelectedRosterGroupIds, maybeSubmittedDefaultAwardLevelId, maybeSubmittedImportedXeroPayItemId) of
+                                            (Just originalStaff, Just selectedRosterGroupIds, Just _, Just _) -> do
+                                                updateStaffMember originalStaff validStaff salaryChange selectedRosterGroupIds Nothing Nothing >>= \case
+                                                    Nothing -> do
+                                                        setErrorMessage "This staff member is no longer active."
+                                                        renderProfileResponse originalStaff selectedShiftPreferences
+                                                    Just mutationResult -> do
+                                                        let updatedStaff = mutationResult.liveMutationValue
+                                                        if isHtmxRequest
+                                                            then respondWithProfileActorInvalidation updatedStaff mutationResult "Profile updated"
+                                                            else do
+                                                                setSuccessMessage "Profile updated"
+                                                                redirectTo EditProfileAction
+                                            _ -> renderProfileResponse validStaff selectedShiftPreferences
+                                        else finishCurrentUserUpdate "profile" validStaff "Profile updated"
 
 respondWithProfileActorInvalidation :: (?context :: ControllerContext, ?request :: Request, ?respond :: Respond) => Staff -> LiveMutationResult value -> Text -> IO ResponseReceived
 respondWithProfileActorInvalidation staff mutationResult successMessage = do
@@ -200,6 +210,7 @@ fetchProfileStaffManagementFields (Just staff) maybeSubmittedRosterGroupIds
         awardLevels <- fetchAwardLevelsForStaffForm
         awardLevelBaseRates <- fetchAwardLevelBaseRatesForStaffForm
         importedPayItems <- fetchActiveImportedXeroPayItems
+        salaryForm <- fetchStaffSalaryForm staff
         selectedRosterGroupIds <- maybe (fetchStaffRosterGroupIds staff) pure maybeSubmittedRosterGroupIds
         pure $
             Just
@@ -209,6 +220,7 @@ fetchProfileStaffManagementFields (Just staff) maybeSubmittedRosterGroupIds
                     , managementAwardLevels = awardLevels
                     , managementAwardLevelBaseRates = awardLevelBaseRates
                     , managementImportedPayItems = importedPayItems
+                    , managementSalaryForm = Just salaryForm
                     , managementSelectedRosterGroupIds = selectedRosterGroupIds
                     , managementVenueMembership = Nothing
                     , managementAnchorDate = Nothing

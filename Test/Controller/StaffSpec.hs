@@ -19,10 +19,12 @@ import Application.Helper.StaffShiftPreferences (encodeShiftPreferenceKey,
 import Application.Helper.LiveUpdate.DurableCodec (DurableResource (..), encodeDurableResource)
 import Application.Helper.TimeRules (operationalDayForUtcTime)
 import Application.InvitationDelivery.Enqueue (enqueueVenueInvitationEmail)
+import Application.StaffSalary (fetchActiveStaffSalaries)
 import Config
 import Control.Monad (void)
 import Data.Coerce (coerce)
 import qualified Data.List as List
+import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Generated.Types
@@ -1222,6 +1224,81 @@ tests = aroundAll withDatabaseTestContext do
                 xeroVersionAfter <- LiveUpdate.currentLiveUpdateVersion (AdminLive.adminXeroLiveScope (unpackId venue.id))
                 xeroVersionAfter `shouldBe` xeroVersionBefore
 
+        it "lets owners put staff on a salary, raise it and return them to hourly pay" $ withContext do
+            withCleanDb do
+                (venue, staff, rosterGroup, payLevel) <- createSalaryProfileFixture
+                owner <- createUserRecord "salary-owner@example.com" "admin" True
+                _ <- createVenueMembershipRecord venue owner VenueOwner
+                let submit extra = withPasskeyVerifiedUserAndCurrentVenue owner venue.id do
+                        callActionWithParams (UpdateStaffAction staff.id) (salaryProfileParams rosterGroup <> extra)
+                    active = sortOn (.effectiveFrom) <$> fetchActiveStaffSalaries [unpackId staff.id]
+
+                started <- submit [("employmentBasis", "full-time"), ("payRateSelection", ""), ("annualSalary", "$85,000"), ("salaryStartDate", "2030-01-07")]
+                started `responseStatusShouldBe` status302
+                active >>= (`shouldBe` [(85000, fromGregorian 2030 1 7, Nothing)]) . map salaryFacts
+                hourly <- fetch staff.id
+                -- Hidden hourly fields must not overwrite the earlier rate.
+                (hourly.payAssignmentMode, hourly.defaultAwardLevelId, hourly.employmentBasis) `shouldBe` (AwardRate, Just payLevel.id, Permanent)
+
+                raised <- submit [("employmentBasis", "full-time"), ("annualSalary", "90000"), ("salaryStartDate", "2030-07-01")]
+                raised `responseStatusShouldBe` status302
+                active >>= (`shouldBe` [(85000, fromGregorian 2030 1 7, Just (fromGregorian 2030 7 1)), (90000, fromGregorian 2030 7 1, Nothing)]) . map salaryFacts
+
+                -- Saving other details again changes nothing.
+                _ <- submit [("employmentBasis", "full-time"), ("annualSalary", "90000"), ("salaryStartDate", "2030-07-01")]
+                query @StaffSalary |> fetchCount >>= (`shouldBe` 2)
+
+                ended <- submit [("employmentBasis", "casual"), ("payRateSelection", ""), ("annualSalary", "90000"), ("salaryStartDate", "2030-07-01")]
+                ended `responseStatusShouldBe` status302
+                active >>= (`shouldBe` 0) . length
+                casual <- fetch staff.id
+                (casual.payAssignmentMode, casual.employmentBasis) `shouldBe` (RosterOnly, Casual)
+                audits <- query @AuditEvent |> filterWhere (#eventType, "staff_salary_changed" :: Text) |> fetch
+                length audits `shouldBe` 3
+                tshow (map (.payload) audits) `shouldNotSatisfy` Text.isInfixOf "85000"
+
+        it "shows a salary to admins without letting them change it" $ withContext do
+            withCleanDb do
+                (venue, staff, rosterGroup, payLevel) <- createSalaryProfileFixture
+                admin <- createUserRecord "salary-admin@example.com" "admin" True
+                _ <- createVenueMembershipRecord venue admin VenueAdmin
+                let asAdmin action params = withPasskeyVerifiedUserAndCurrentVenue admin venue.id (callActionWithParams action params)
+                    salaryParams = [("employmentBasis", "full-time"), ("annualSalary", "99000"), ("salaryStartDate", "2030-01-07")]
+
+                hourlyPage <- asAdmin (EditStaffAction staff.id) []
+                hourlyPage `responseBodyShouldNotContain` "value=\"full-time\""
+                refused <- asAdmin (UpdateStaffAction staff.id) (salaryProfileParams rosterGroup <> salaryParams)
+                refused `responseStatusShouldBe` status200
+                query @StaffSalary |> fetchCount >>= (`shouldBe` 0)
+
+                _ <- newRecord @StaffSalary
+                    |> set #venueId (unpackId venue.id)
+                    |> set #staffId (unpackId staff.id)
+                    |> set #annualSalary 85000
+                    |> set #effectiveFrom (fromGregorian 2030 1 7)
+                    |> set #createdByUserId (unpackId admin.id)
+                    |> createRecord
+                salariedPage <- asAdmin (EditStaffAction staff.id) []
+                salariedPage `responseBodyShouldContain` "$85,000 a year (about $1,634.62 a week) from 7 January 2030"
+                salariedPage `responseBodyShouldContain` "Only venue owners can change a salary."
+                _ <- asAdmin (UpdateStaffAction staff.id) (salaryProfileParams rosterGroup <> salaryParams)
+                _ <- asAdmin (UpdateStaffAction staff.id) (salaryProfileParams rosterGroup <> [("employmentBasis", "casual"), ("payRateSelection", "")])
+                map salaryFacts <$> fetchActiveStaffSalaries [unpackId staff.id] >>= (`shouldBe` [(85000, fromGregorian 2030 1 7, Nothing)])
+                unchanged <- fetch staff.id
+                (unchanged.payAssignmentMode, unchanged.defaultAwardLevelId) `shouldBe` (AwardRate, Just payLevel.id)
+
+        it "rejects unusable salaries and keeps what was typed" $ withContext do
+            withCleanDb do
+                (venue, staff, rosterGroup, _) <- createSalaryProfileFixture
+                owner <- createUserRecord "salary-typo-owner@example.com" "admin" True
+                _ <- createVenueMembershipRecord venue owner VenueOwner
+                forM_ [("lots", "2030-01-07"), ("0", "2030-01-07"), ("85000.123", "2030-01-07"), ("85000", "")] \(amount, start) -> do
+                    response <- withPasskeyVerifiedUserAndCurrentVenue owner venue.id do
+                        callActionWithParams (UpdateStaffAction staff.id) (salaryProfileParams rosterGroup <> [("employmentBasis", "full-time"), ("annualSalary", amount), ("salaryStartDate", start)])
+                    response `responseStatusShouldBe` status200
+                    response `responseBodyShouldContain` cs ("value=\"" <> amount <> "\"")
+                query @StaffSalary |> fetchCount >>= (`shouldBe` 0)
+
         it "shows synced award level hourly rates in the staff pay selector" $ withContext do
             withCleanDb do
                 venue <- createVenueWithConfig "Venue A"
@@ -2244,3 +2321,32 @@ shouldContainInOrder haystack needles =
             case List.dropWhile (not . List.isPrefixOf needle) (List.tails value) of
                 []        -> Nothing
                 match : _ -> Just (drop (length needle) match)
+
+salaryFacts :: StaffSalary -> (Scientific, Day, Maybe Day)
+salaryFacts salary = (salary.annualSalary, salary.effectiveFrom, salary.effectiveTo)
+
+createSalaryProfileFixture :: (?modelContext :: ModelContext) => IO (Venue, Staff, RosterGroup, AwardLevel)
+createSalaryProfileFixture = do
+    venue <- createVenueWithConfig "Salary Profile Venue"
+    payLevel <- createPayLevelRecord venue "Level 2"
+    staff <- createStaffRecord venue Nothing "Sal" "Aried"
+        >>= updateRecord
+            . set #employmentBasis Permanent
+            . set #payAssignmentMode AwardRate
+            . set #defaultAwardLevelId (Just payLevel.id)
+    rosterGroup <- query @RosterGroup |> filterWhere (#venueId, unpackId venue.id) |> filterWhere (#isDefault, True) |> fetchOne
+    pure (venue, staff, rosterGroup, payLevel)
+
+salaryProfileParams :: RosterGroup -> [(ByteString, ByteString)]
+salaryProfileParams rosterGroup =
+    [ ("section", "profile")
+    , ("firstName", "Sal")
+    , ("lastName", "Aried")
+    , ("preferredName", "")
+    , ("phone", "0400000000")
+    , ("emergencyContactName", "Jordan Crew")
+    , ("emergencyContactPhone", "0411111111")
+    , ("idealShiftsPerWeek", "4")
+    , ("anchorDate", "2025-01-06")
+    , ("rosterGroupIds", cs (tshow rosterGroup.id))
+    ]

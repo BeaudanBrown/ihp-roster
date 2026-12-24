@@ -247,6 +247,8 @@ renderProfileForm staff currentUserEmail staffManagementFields =
             values.profileDetailsVenueRole
             values.profileDetailsEmploymentBasis
             values.profileDetailsPayRateSelection
+            values.profileDetailsAnnualSalary
+            values.profileDetailsSalaryStartDate
             values.profileDetailsRosterGroupIds
 
 renderProfileShiftPreferencesForm :: [PreferenceWeekday] -> [ShiftPreferenceSelection] -> Html

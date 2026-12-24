@@ -2,7 +2,9 @@ module Test.StaffSalarySpec where
 
 import Application.Helper.Audit.Vocabulary (AuditSourceChannel (SystemAuditSource))
 import Application.Helper.TimesheetPayLedger (loadApprovedTimesheetPayCalculations)
+import Application.Helper.FrontendContract.Surface.Profile (StaffProfileSectionValue (..))
 import Application.PayAssignment
+import Application.PayRateSelection (StaffEmploymentSelection (..))
 import Application.StaffSalary
 import Application.TimesheetApproval
 import Application.WageEngine (WageCalculation (..), paidTimeDurationSeconds,
@@ -17,6 +19,8 @@ import IHP.Test.Mocking
 import Test.Hspec
 import Test.Support
 import qualified Test.XeroTimesheetReadinessSpec as Readiness
+import Web.Staff.ProfileSurfaceRequest (StaffProfileDetailsSubmission (..))
+import Web.Staff.SalaryForm
 
 tests :: Spec
 tests = aroundAll withDatabaseTestContext $ describe "Staff salaries" do
@@ -94,6 +98,39 @@ tests = aroundAll withDatabaseTestContext $ describe "Staff salaries" do
             current (on (addDays 3 monday)) `shouldBe` True
             resolvePayAssignment (on (addDays 3 monday)) shift `shouldBe` EffectiveSalaried
             resolvePayAssignment (on (addDays 3 monday)) rosterOnlyShift `shouldBe` EffectiveRosterOnly
+
+    it "refuses a start date that would cover already approved hourly shifts" $ withContext do
+        withCleanDb do
+            fixture <- createFixture
+            _ <- approve fixture =<< draftOn fixture (addDays 3 monday)
+            let form = StaffSalaryForm
+                    { salaryFormCanEdit = True
+                    , salaryFormToday = monday
+                    , salaryFormSalaries = []
+                    , salaryFormRejectedText = Nothing
+                    }
+                submitFrom day = resolveSalarySubmission form fixture.staff StaffProfileDetailsSubmission
+                    { submittedFirstName = "Ada"
+                    , submittedLastName = "Lovelace"
+                    , submittedPreferredName = ""
+                    , submittedPhone = ""
+                    , submittedIdealShiftsPerWeek = 0
+                    , submittedEmergencyContactName = ""
+                    , submittedEmergencyContactPhone = ""
+                    , submittedProfileSection = StaffProfileDetailsSection
+                    , submittedVenueRole = Nothing
+                    , submittedEmploymentBasis = Just StaffEmploymentFullTime
+                    , submittedPayRateSelection = Nothing
+                    , submittedAnnualSalary = Just "80000"
+                    , submittedSalaryStartDate = Just (tshow day)
+                    , submittedRosterGroupIds = Nothing
+                    }
+            submitFrom (addDays 3 monday) >>= \case
+                SalaryRejected rejected _ _ -> rejected.salaryFormRejectedText `shouldBe` Just ("80000", tshow (addDays 3 monday))
+                SalaryAccepted _ _ -> expectationFailure "accepted a salary over approved hourly pay"
+            submitFrom (addDays 30 monday) >>= \case
+                SalaryAccepted change savesHourlyPay -> (change, savesHourlyPay) `shouldBe` (StartStaffSalary 80000 (addDays 30 monday), False)
+                SalaryRejected _ _ message -> expectationFailure (cs message)
 
     it "ignores cancelled salaries" $ withContext do
         withCleanDb do

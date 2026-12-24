@@ -160,8 +160,10 @@ type instance ActionFieldSpecs UpdateProfileDetailsActionOperation =
      , 'Field Types1.EmergencyContactPhoneField 'WireText
      , 'Field Types1.SectionField ('WireClosed Types1.StaffProfileSectionValue)
      , 'OptionalField Types1.VenueRoleField ('WireClosed Types4.VenueRoleEnum)
-     , 'OptionalField Types1.EmploymentBasisField ('WireClosed Types4.StaffEmploymentBasisEnum)
+     , 'OptionalField Types1.EmploymentBasisField ('WireDomain Types3.StaffEmploymentSelection)
      , 'OptionalField Types1.PayRateSelectionField ('WireDomain Types3.StaffPayRateSelection)
+     , 'OptionalField Types1.AnnualSalaryField 'WireText
+     , 'OptionalField Types1.SalaryStartDateField 'WireText
      , 'OptionalField Types1.RosterGroupIdsField ('WireList 'WireUUID)
      ]
 
@@ -175,11 +177,13 @@ updateProfileDetailsActionFields ::
     Text ->
     Types1.StaffProfileSectionValue ->
     Maybe Types4.VenueRoleEnum ->
-    Maybe Types4.StaffEmploymentBasisEnum ->
+    Maybe Types3.StaffEmploymentSelection ->
     Maybe Types3.StaffPayRateSelection ->
+    Maybe Text ->
+    Maybe Text ->
     Maybe [UUID.UUID] ->
     ActionFields UpdateProfileDetailsActionOperation
-updateProfileDetailsActionFields firstName lastName preferredName phone idealShiftsPerWeek emergencyContactName emergencyContactPhone section venueRole employmentBasis payRateSelection rosterGroupIds =
+updateProfileDetailsActionFields firstName lastName preferredName phone idealShiftsPerWeek emergencyContactName emergencyContactPhone section venueRole employmentBasis payRateSelection annualSalary salaryStartDate rosterGroupIds =
     actionFields
         (surfaceField @Types1.FirstNameField firstName)
         ( surfaceField @Types1.LastNameField lastName
@@ -192,13 +196,15 @@ updateProfileDetailsActionFields firstName lastName preferredName phone idealShi
             &: surfaceOptionalField @Types1.VenueRoleField venueRole
             &: surfaceOptionalField @Types1.EmploymentBasisField employmentBasis
             &: surfaceOptionalField @Types1.PayRateSelectionField payRateSelection
+            &: surfaceOptionalField @Types1.AnnualSalaryField annualSalary
+            &: surfaceOptionalField @Types1.SalaryStartDateField salaryStartDate
             &: surfaceOptionalField @Types1.RosterGroupIdsField rosterGroupIds
             &: noSurfaceFields
         )
 
 updateProfileDetailsActionEvidence :: ActionEvidence UpdateProfileDetailsActionOperation
 updateProfileDetailsActionEvidence =
-    actionEvidence (SurfaceIR.HtmxActionIR "UpdateProfileDetails" "update-profile-details" [SurfaceIR.FieldIR "FirstNameField" "firstName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "LastNameField" "lastName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PreferredNameField" "preferredName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PhoneField" "phone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "IdealShiftsPerWeekField" "idealShiftsPerWeek" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactNameField" "emergencyContactName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactPhoneField" "emergencyContactPhone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "SectionField" "section" (SurfaceIR.WireClosedIR "StaffProfileSectionValue" "Application.Helper.FrontendContract.Surface.Profile" "StaffProfileSectionValue") SurfaceIR.RequiredField, SurfaceIR.FieldIR "VenueRoleField" "venueRole" (SurfaceIR.WireClosedIR "VenueRoleEnum" "Generated.Types" "VenueRoleEnum") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "EmploymentBasisField" "employmentBasis" (SurfaceIR.WireClosedIR "StaffEmploymentBasisEnum" "Generated.Types" "StaffEmploymentBasisEnum") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "PayRateSelectionField" "payRateSelection" (SurfaceIR.WireDomainIR "Application.PayRateSelection" "StaffPayRateSelection") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "RosterGroupIdsField" "rosterGroupIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionCustomHtmxIR "staff-profile-section-htmx-attrs" "profile and staff forms provide their concrete section target and swap modifier at the route boundary")])
+    actionEvidence (SurfaceIR.HtmxActionIR "UpdateProfileDetails" "update-profile-details" [SurfaceIR.FieldIR "FirstNameField" "firstName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "LastNameField" "lastName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PreferredNameField" "preferredName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PhoneField" "phone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "IdealShiftsPerWeekField" "idealShiftsPerWeek" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactNameField" "emergencyContactName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactPhoneField" "emergencyContactPhone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "SectionField" "section" (SurfaceIR.WireClosedIR "StaffProfileSectionValue" "Application.Helper.FrontendContract.Surface.Profile" "StaffProfileSectionValue") SurfaceIR.RequiredField, SurfaceIR.FieldIR "VenueRoleField" "venueRole" (SurfaceIR.WireClosedIR "VenueRoleEnum" "Generated.Types" "VenueRoleEnum") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "EmploymentBasisField" "employmentBasis" (SurfaceIR.WireDomainIR "Application.PayRateSelection" "StaffEmploymentSelection") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "PayRateSelectionField" "payRateSelection" (SurfaceIR.WireDomainIR "Application.PayRateSelection" "StaffPayRateSelection") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "AnnualSalaryField" "annualSalary" (SurfaceIR.WireTextIR) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "SalaryStartDateField" "salaryStartDate" (SurfaceIR.WireTextIR) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "RosterGroupIdsField" "rosterGroupIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionCustomHtmxIR "staff-profile-section-htmx-attrs" "profile and staff forms provide their concrete section target and swap modifier at the route boundary")])
 
 updateProfileDetailsAction :: ActionFields UpdateProfileDetailsActionOperation -> FrontendSurfaceAction
 updateProfileDetailsAction =
@@ -260,8 +266,10 @@ type instance ActionFieldSpecs UpdateStaffProfileActionOperation =
      , 'Field Types1.EmergencyContactPhoneField 'WireText
      , 'Field Types1.SectionField ('WireClosed Types1.StaffProfileSectionValue)
      , 'OptionalField Types1.VenueRoleField ('WireClosed Types4.VenueRoleEnum)
-     , 'OptionalField Types1.EmploymentBasisField ('WireClosed Types4.StaffEmploymentBasisEnum)
+     , 'OptionalField Types1.EmploymentBasisField ('WireDomain Types3.StaffEmploymentSelection)
      , 'OptionalField Types1.PayRateSelectionField ('WireDomain Types3.StaffPayRateSelection)
+     , 'OptionalField Types1.AnnualSalaryField 'WireText
+     , 'OptionalField Types1.SalaryStartDateField 'WireText
      , 'OptionalField Types1.RosterGroupIdsField ('WireList 'WireUUID)
      ]
 
@@ -275,11 +283,13 @@ updateStaffProfileActionFields ::
     Text ->
     Types1.StaffProfileSectionValue ->
     Maybe Types4.VenueRoleEnum ->
-    Maybe Types4.StaffEmploymentBasisEnum ->
+    Maybe Types3.StaffEmploymentSelection ->
     Maybe Types3.StaffPayRateSelection ->
+    Maybe Text ->
+    Maybe Text ->
     Maybe [UUID.UUID] ->
     ActionFields UpdateStaffProfileActionOperation
-updateStaffProfileActionFields firstName lastName preferredName phone idealShiftsPerWeek emergencyContactName emergencyContactPhone section venueRole employmentBasis payRateSelection rosterGroupIds =
+updateStaffProfileActionFields firstName lastName preferredName phone idealShiftsPerWeek emergencyContactName emergencyContactPhone section venueRole employmentBasis payRateSelection annualSalary salaryStartDate rosterGroupIds =
     actionFields
         (surfaceField @Types1.FirstNameField firstName)
         ( surfaceField @Types1.LastNameField lastName
@@ -292,13 +302,15 @@ updateStaffProfileActionFields firstName lastName preferredName phone idealShift
             &: surfaceOptionalField @Types1.VenueRoleField venueRole
             &: surfaceOptionalField @Types1.EmploymentBasisField employmentBasis
             &: surfaceOptionalField @Types1.PayRateSelectionField payRateSelection
+            &: surfaceOptionalField @Types1.AnnualSalaryField annualSalary
+            &: surfaceOptionalField @Types1.SalaryStartDateField salaryStartDate
             &: surfaceOptionalField @Types1.RosterGroupIdsField rosterGroupIds
             &: noSurfaceFields
         )
 
 updateStaffProfileActionEvidence :: ActionEvidence UpdateStaffProfileActionOperation
 updateStaffProfileActionEvidence =
-    actionEvidence (SurfaceIR.HtmxActionIR "UpdateStaffProfile" "update-staff-profile" [SurfaceIR.FieldIR "FirstNameField" "firstName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "LastNameField" "lastName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PreferredNameField" "preferredName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PhoneField" "phone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "IdealShiftsPerWeekField" "idealShiftsPerWeek" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactNameField" "emergencyContactName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactPhoneField" "emergencyContactPhone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "SectionField" "section" (SurfaceIR.WireClosedIR "StaffProfileSectionValue" "Application.Helper.FrontendContract.Surface.Profile" "StaffProfileSectionValue") SurfaceIR.RequiredField, SurfaceIR.FieldIR "VenueRoleField" "venueRole" (SurfaceIR.WireClosedIR "VenueRoleEnum" "Generated.Types" "VenueRoleEnum") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "EmploymentBasisField" "employmentBasis" (SurfaceIR.WireClosedIR "StaffEmploymentBasisEnum" "Generated.Types" "StaffEmploymentBasisEnum") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "PayRateSelectionField" "payRateSelection" (SurfaceIR.WireDomainIR "Application.PayRateSelection" "StaffPayRateSelection") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "RosterGroupIdsField" "rosterGroupIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionCustomHtmxIR "staff-profile-section-htmx-attrs" "profile and staff forms provide their concrete section target and swap modifier at the route boundary")])
+    actionEvidence (SurfaceIR.HtmxActionIR "UpdateStaffProfile" "update-staff-profile" [SurfaceIR.FieldIR "FirstNameField" "firstName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "LastNameField" "lastName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PreferredNameField" "preferredName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "PhoneField" "phone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "IdealShiftsPerWeekField" "idealShiftsPerWeek" (SurfaceIR.WireIntIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactNameField" "emergencyContactName" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "EmergencyContactPhoneField" "emergencyContactPhone" (SurfaceIR.WireTextIR) SurfaceIR.RequiredField, SurfaceIR.FieldIR "SectionField" "section" (SurfaceIR.WireClosedIR "StaffProfileSectionValue" "Application.Helper.FrontendContract.Surface.Profile" "StaffProfileSectionValue") SurfaceIR.RequiredField, SurfaceIR.FieldIR "VenueRoleField" "venueRole" (SurfaceIR.WireClosedIR "VenueRoleEnum" "Generated.Types" "VenueRoleEnum") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "EmploymentBasisField" "employmentBasis" (SurfaceIR.WireDomainIR "Application.PayRateSelection" "StaffEmploymentSelection") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "PayRateSelectionField" "payRateSelection" (SurfaceIR.WireDomainIR "Application.PayRateSelection" "StaffPayRateSelection") SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "AnnualSalaryField" "annualSalary" (SurfaceIR.WireTextIR) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "SalaryStartDateField" "salaryStartDate" (SurfaceIR.WireTextIR) SurfaceIR.OptionalFieldPresence, SurfaceIR.FieldIR "RosterGroupIdsField" "rosterGroupIds" (SurfaceIR.WireListIR (SurfaceIR.WireUuidIR)) SurfaceIR.OptionalFieldPresence] [SurfaceIR.HtmxOption (SurfaceIR.HtmxActionMethodIR SurfaceIR.HtmxPostIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionPushUrlIR SurfaceIR.HtmxPushUrlFalseIR), SurfaceIR.HtmxOption (SurfaceIR.HtmxActionCustomHtmxIR "staff-profile-section-htmx-attrs" "profile and staff forms provide their concrete section target and swap modifier at the route boundary")])
 
 updateStaffProfileAction :: ActionFields UpdateStaffProfileActionOperation -> FrontendSurfaceAction
 updateStaffProfileAction =
