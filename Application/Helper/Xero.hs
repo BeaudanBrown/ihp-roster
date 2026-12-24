@@ -46,6 +46,10 @@ module Application.Helper.Xero
     , buildFetchEmployeePayTemplateRequestWith
     , buildWriteEmployeePayTemplateRequestWith
     , XeroEmployeePayTemplate (..)
+    , XeroLeaveTypeRef (..)
+    , XeroSalaryEmployee (..)
+    , XeroSalaryTemplateWrite (..)
+    , buildWriteSalaryTemplateRequestWith
     , XeroEmployeePayTemplateWrite (..)
     , buildRefreshXeroTokenRequest
     , buildReplaceTimesheetDraftRequest
@@ -250,6 +254,9 @@ defaultXeroClient =
         , revertTimesheetToDraft = timesheetStatusActionRequest RevertXeroTimesheetToDraft
         , fetchEmployeePayTemplate = fetchEmployeePayTemplateRequest
         , writeEmployeePayTemplate = writeEmployeePayTemplateRequest
+        , fetchLeaveTypes = fetchLeaveTypesRequest
+        , fetchSalaryEmployee = fetchSalaryEmployeeRequest
+        , writeSalaryTemplate = writeSalaryTemplateRequest
         }
 
 xeroClientRef :: IORef.IORef XeroClient
@@ -436,6 +443,36 @@ writeEmployeePayTemplateRequest :: Text -> Text -> Text -> Text -> XeroEmployeeP
 writeEmployeePayTemplateRequest accessToken tenantId idempotencyKey employeeId write = do
     urls <- currentXeroRequestBaseUrls
     sendXeroEmptyRequest "Xero payroll employee pay template write" (buildWriteEmployeePayTemplateRequestWith urls accessToken tenantId idempotencyKey employeeId write)
+
+fetchLeaveTypesRequest :: Text -> Text -> IO (Either XeroClientError [XeroLeaveTypeRef])
+fetchLeaveTypesRequest accessToken tenantId = do
+    urls <- currentXeroRequestBaseUrls
+    fmap unXeroLeaveTypesResponse <$>
+        sendXeroJsonRequest "Xero payroll leave types request" (buildXeroPayrollGetRequest accessToken tenantId (urls.xeroPayrollBaseUrl <> "/PayItems") [])
+
+fetchSalaryEmployeeRequest :: Text -> Text -> Text -> IO (Either XeroClientError XeroSalaryEmployee)
+fetchSalaryEmployeeRequest accessToken tenantId employeeId = do
+    urls <- currentXeroRequestBaseUrls
+    fmap unXeroSalaryEmployeeResponse <$>
+        sendXeroJsonRequest "Xero payroll employee request" (buildFetchEmployeePayTemplateRequestWith urls accessToken tenantId employeeId)
+
+writeSalaryTemplateRequest :: Text -> Text -> Text -> Text -> XeroSalaryTemplateWrite -> IO (Either XeroClientError ())
+writeSalaryTemplateRequest accessToken tenantId idempotencyKey employeeId write = do
+    urls <- currentXeroRequestBaseUrls
+    sendXeroEmptyRequest "Xero payroll salary write" (buildWriteSalaryTemplateRequestWith urls accessToken tenantId idempotencyKey employeeId write)
+
+buildWriteSalaryTemplateRequestWith :: XeroRequestBaseUrls -> Text -> Text -> Text -> Text -> XeroSalaryTemplateWrite -> XeroHttpRequest
+buildWriteSalaryTemplateRequestWith urls accessToken tenantId idempotencyKey employeeId write =
+    buildXeroPayrollPostRequest accessToken tenantId idempotencyKey (urls.xeroPayrollBaseUrl <> "/Employees/" <> employeeId) $
+        Aeson.toJSON
+            [ Aeson.object
+                [ "EmployeeID" Aeson..= employeeId
+                , "PayTemplate" Aeson..= Aeson.object
+                    [ "EarningsLines" Aeson..= write.salaryTemplateWriteEarningsLines
+                    , "LeaveLines" Aeson..= write.salaryTemplateWriteLeaveLines
+                    ]
+                ]
+            ]
 
 buildFetchEmployeePayTemplateRequestWith :: XeroRequestBaseUrls -> Text -> Text -> Text -> XeroHttpRequest
 buildFetchEmployeePayTemplateRequestWith urls accessToken tenantId employeeId =

@@ -33,6 +33,11 @@ module Application.Helper.Xero.Types
     , XeroPayrollCalendarsResponse (..)
     , XeroAccountsResponse (..)
     , XeroEmployeePayTemplate (..)
+    , XeroLeaveTypeRef (..)
+    , XeroLeaveTypesResponse (..)
+    , XeroSalaryEmployee (..)
+    , XeroSalaryEmployeeResponse (..)
+    , XeroSalaryTemplateWrite (..)
     , XeroEmployeePayTemplateResponse (..)
     , XeroEmployeePayTemplateWrite (..)
     , firstPresent
@@ -372,6 +377,9 @@ data XeroPayrollClient = XeroPayrollClient
     , payrollRevertTimesheetToDraft :: Text -> Text -> Text -> Text -> IO (Either XeroClientError XeroTimesheetRef)
     , payrollFetchEmployeePayTemplate :: Text -> Text -> Text -> IO (Either XeroClientError XeroEmployeePayTemplate)
     , payrollWriteEmployeePayTemplate :: Text -> Text -> Text -> Text -> XeroEmployeePayTemplateWrite -> IO (Either XeroClientError ())
+    , payrollFetchLeaveTypes :: Text -> Text -> IO (Either XeroClientError [XeroLeaveTypeRef])
+    , payrollFetchSalaryEmployee :: Text -> Text -> Text -> IO (Either XeroClientError XeroSalaryEmployee)
+    , payrollWriteSalaryTemplate :: Text -> Text -> Text -> Text -> XeroSalaryTemplateWrite -> IO (Either XeroClientError ())
     }
 
 data XeroClient = XeroClient
@@ -405,6 +413,10 @@ data XeroClient = XeroClient
     -- | Payroll AU v1 @POST /Employees/{id}@: access token, tenant,
     -- idempotency key, employee, write.
     , writeEmployeePayTemplate :: Text -> Text -> Text -> Text -> XeroEmployeePayTemplateWrite -> IO (Either XeroClientError ())
+    , fetchLeaveTypes :: Text -> Text -> IO (Either XeroClientError [XeroLeaveTypeRef])
+    -- | The same v1 employee read, with the leave and tax fields a salary needs.
+    , fetchSalaryEmployee :: Text -> Text -> Text -> IO (Either XeroClientError XeroSalaryEmployee)
+    , writeSalaryTemplate :: Text -> Text -> Text -> Text -> XeroSalaryTemplateWrite -> IO (Either XeroClientError ())
     }
 
 xeroConnectionClient :: XeroClient -> XeroConnectionClient
@@ -436,6 +448,9 @@ xeroPayrollClient client =
         , payrollRevertTimesheetToDraft = client.revertTimesheetToDraft
         , payrollFetchEmployeePayTemplate = client.fetchEmployeePayTemplate
         , payrollWriteEmployeePayTemplate = client.writeEmployeePayTemplate
+        , payrollFetchLeaveTypes = client.fetchLeaveTypes
+        , payrollFetchSalaryEmployee = client.fetchSalaryEmployee
+        , payrollWriteSalaryTemplate = client.writeSalaryTemplate
         }
 
 newtype XeroEmployeesResponse = XeroEmployeesResponse { unXeroEmployeesResponse :: [XeroEmployeeRef] }
@@ -693,5 +708,70 @@ instance Aeson.FromJSON XeroEmployeePayTemplateResponse where
 data XeroEmployeePayTemplateWrite = XeroEmployeePayTemplateWrite
     { payTemplateWriteOrdinaryEarningsRateId :: !Text
     , payTemplateWriteEarningsLines          :: ![Aeson.Object]
+    }
+    deriving (Eq, Show)
+
+data XeroLeaveTypeRef = XeroLeaveTypeRef
+    { xeroLeaveTypeId   :: !Text
+    , xeroLeaveTypeName :: !Text
+    , xeroLeaveTypePaid :: !Bool
+    }
+    deriving (Eq, Show)
+
+newtype XeroLeaveTypesResponse = XeroLeaveTypesResponse
+    { unXeroLeaveTypesResponse :: [XeroLeaveTypeRef] }
+
+instance Aeson.FromJSON XeroLeaveTypesResponse where
+    parseJSON = Aeson.withObject "XeroPayItemsResponse" \envelope -> do
+        payItems <- envelope Aeson..: "PayItems"
+        leaveTypes <- payItems Aeson..: "LeaveTypes"
+        XeroLeaveTypesResponse . catMaybes <$> mapM parseLeaveType leaveTypes
+      where
+        parseLeaveType = Aeson.withObject "LeaveType" \leaveType -> do
+            current <- leaveType Aeson..:? "CurrentRecord"
+            ref <- XeroLeaveTypeRef
+                <$> leaveType Aeson..: "LeaveTypeID"
+                <*> leaveType Aeson..: "Name"
+                <*> (fromMaybe False <$> leaveType Aeson..:? "IsPaidLeave")
+            pure (if current == Just False then Nothing else Just ref)
+
+-- | The parts of a Payroll AU v1 employee that a salary reads. Lines stay raw
+-- so a write returns exactly what Xero sent. The tax file number is ignored.
+data XeroSalaryEmployee = XeroSalaryEmployee
+    { salaryEmployeeId             :: !Text
+    , salaryEmployeeOrdinaryRateId :: !(Maybe Text)
+    , salaryEmployeeCalendarId     :: !(Maybe Text)
+    , salaryEmployeeBasis          :: !(Maybe Text)
+    , salaryEmployeeEarningsLines  :: ![Aeson.Object]
+    , salaryEmployeeLeaveLines     :: ![Aeson.Object]
+    }
+    deriving (Eq, Show)
+
+newtype XeroSalaryEmployeeResponse = XeroSalaryEmployeeResponse
+    { unXeroSalaryEmployeeResponse :: XeroSalaryEmployee }
+
+instance Aeson.FromJSON XeroSalaryEmployeeResponse where
+    parseJSON = Aeson.withObject "XeroEmployeeResponse" \envelope -> do
+        employees <- envelope Aeson..: "Employees"
+        case employees of
+            [employee] -> XeroSalaryEmployeeResponse <$> parseEmployee employee
+            _ -> parserFailure "The employee response did not contain exactly one employee."
+      where
+        parseEmployee = Aeson.withObject "Employee" \employee -> do
+            template <- fromMaybe KeyMap.empty <$> employee Aeson..:? "PayTemplate"
+            taxDeclaration <- fromMaybe KeyMap.empty <$> employee Aeson..:? "TaxDeclaration"
+            XeroSalaryEmployee
+                <$> employee Aeson..: "EmployeeID"
+                <*> (presentText <$> employee Aeson..:? "OrdinaryEarningsRateID")
+                <*> (presentText <$> employee Aeson..:? "PayrollCalendarID")
+                <*> (presentText <$> taxDeclaration Aeson..:? "EmploymentBasis")
+                <*> (fromMaybe [] <$> template Aeson..:? "EarningsLines")
+                <*> (fromMaybe [] <$> template Aeson..:? "LeaveLines")
+        presentText = (>>= \value -> if Text.null (Text.strip value) then Nothing else Just value)
+
+-- | Complete earnings and leave sections. Omitted sections are kept by Xero.
+data XeroSalaryTemplateWrite = XeroSalaryTemplateWrite
+    { salaryTemplateWriteEarningsLines :: ![Aeson.Object]
+    , salaryTemplateWriteLeaveLines    :: ![Aeson.Object]
     }
     deriving (Eq, Show)

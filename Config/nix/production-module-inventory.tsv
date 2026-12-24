@@ -485,6 +485,7 @@ Application/Xero/ReferenceTrust.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceTrust/Presentation.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceTrust/ReadModel.hs	production	runtime	Main	Reachable from Main
 Application/Xero/ReferenceTrust/Service.hs	production	runtime	Main	Reachable from Main
+Application/Xero/SalaryTemplate.hs	development	unreachable	-	Not reachable from an explicit production executable root
 Application/Xero/StaffMappings.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/ApprovalRecovery.hs	production	runtime	Main	Reachable from Main
 Application/Xero/Timesheets/BucketKey.hs	production	runtime	Main	Reachable from Main

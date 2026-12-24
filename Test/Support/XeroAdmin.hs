@@ -53,6 +53,9 @@ successfulXeroClient tokenResponse tenants =
         , approveTimesheet = \_ _ _ _ -> pure (Left (XeroHttpError "approve not stubbed"))
         , revertTimesheetToDraft = \_ _ _ _ -> pure (Left (XeroHttpError "revert not stubbed"))
         , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
+        , fetchLeaveTypes = \_ _ -> pure (Left (XeroHttpError "unexpected leave type read"))
+        , fetchSalaryEmployee = \_ _ _ -> pure (Left (XeroHttpError "unexpected salary read"))
+        , writeSalaryTemplate = \_ _ _ _ _ -> pure (Left (XeroHttpError "unexpected salary write"))
         , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }
 
@@ -155,6 +158,9 @@ referenceSyncXeroClient tokenResponse employees earningsRates payrollCalendars =
         , approveTimesheet = \_ _ _ _ -> pure (Left (XeroHttpError "approve not stubbed"))
         , revertTimesheetToDraft = \_ _ _ _ -> pure (Left (XeroHttpError "revert not stubbed"))
         , fetchEmployeePayTemplate = \_ _ employeeId -> pure (Right (XeroEmployeePayTemplate employeeId Nothing []))
+        , fetchLeaveTypes = \_ _ -> pure (Left (XeroHttpError "unexpected leave type read"))
+        , fetchSalaryEmployee = \_ _ _ -> pure (Left (XeroHttpError "unexpected salary read"))
+        , writeSalaryTemplate = \_ _ _ _ _ -> pure (Left (XeroHttpError "unexpected salary write"))
         , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Right ())
         }
 
@@ -260,6 +266,9 @@ failingRefreshXeroClient message =
         , approveTimesheet = \_ _ _ _ -> pure (Left (XeroHttpError "approve not stubbed"))
         , revertTimesheetToDraft = \_ _ _ _ -> pure (Left (XeroHttpError "revert not stubbed"))
         , fetchEmployeePayTemplate = \_ _ _ -> pure (Left (XeroHttpError message))
+        , fetchLeaveTypes = \_ _ -> pure (Left (XeroHttpError "unexpected leave type read"))
+        , fetchSalaryEmployee = \_ _ _ -> pure (Left (XeroHttpError "unexpected salary read"))
+        , writeSalaryTemplate = \_ _ _ _ _ -> pure (Left (XeroHttpError "unexpected salary write"))
         , writeEmployeePayTemplate = \_ _ _ _ _ -> pure (Left (XeroHttpError message))
         }
 
