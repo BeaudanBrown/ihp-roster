@@ -43,6 +43,7 @@ newtype PolicyClock = PolicyClock
 data SourceRequirement
     = HospitalityAwardSources
     | ImportedXeroOverride
+    | NoWageSources
     deriving (Eq, Show)
 
 data SnapshotStatus
@@ -138,7 +139,7 @@ secondsPerDay = 24 * 60 * 60
 
 evaluateWageSourcePolicy :: PolicyClock -> WageSourcePolicyInput -> WageSourceDecision
 evaluateWageSourcePolicy clock input
-    | input.sourceRequirement == ImportedXeroOverride = readyDecision
+    | input.sourceRequirement /= HospitalityAwardSources = readyDecision
     | null diagnostics = readyDecision
     | otherwise =
         WageSourceDecision

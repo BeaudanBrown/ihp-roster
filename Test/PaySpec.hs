@@ -69,6 +69,15 @@ tests = do
                     ]
             actual `shouldBe` expected
 
+        it "applies a salary over shift rates but not over shift roster-only" do
+            let salaried = staffAssignment Salaried Nothing Nothing
+            resolvePayAssignment salaried (shiftAssignment AwardRate (Just testAwardLevelId) Nothing) `shouldBe` EffectiveSalaried
+            resolvePayAssignment salaried (shiftAssignment StaffDefault Nothing Nothing) `shouldBe` EffectiveSalaried
+            resolvePayAssignment salaried (shiftAssignment RosterOnly Nothing Nothing) `shouldBe` EffectiveRosterOnly
+            staffAssignmentAllowsTimesheets salaried `shouldBe` True
+            resolvePayAssignment (staffAssignment AwardRate (Just testAwardLevelId) Nothing) (shiftAssignment Salaried Nothing Nothing)
+                `shouldSatisfy` isInvalidPayAssignment
+
         it "prefers a valid shift override to the staff default" do
             resolvePayAssignment
                 (staffAssignment AwardRate (Just testAwardLevelId) Nothing)
@@ -90,24 +99,24 @@ tests = do
 
         it "keeps reference remediation separate from shape validation across the complete mode universe" do
             let modes = [minBound .. maxBound] :: [PayAssignmentModeEnum]
-            modes `shouldBe` [AwardRate, XeroRate, RosterOnly, StaffDefault, LegacyUnresolved]
+            modes `shouldBe` [AwardRate, XeroRate, RosterOnly, StaffDefault, LegacyUnresolved, Salaried]
             forM_
-                [ (Nothing, Nothing, [True, True, False, True, True], [True, True, False, False, True])
-                , (Just testAwardLevelId, Nothing, [False, True, False, True, True], [False, True, False, False, True])
-                , (Nothing, Just importedPayItemId, [True, False, False, True, True], [True, False, False, False, True])
-                , (Just testAwardLevelId, Just importedPayItemId, [False, False, False, True, True], [False, False, False, False, True])
+                [ (Nothing, Nothing, [True, True, False, True, True, False], [True, True, False, False, True, True])
+                , (Just testAwardLevelId, Nothing, [False, True, False, True, True, False], [False, True, False, False, True, True])
+                , (Nothing, Just importedPayItemId, [True, False, False, True, True, False], [True, False, False, False, True, True])
+                , (Just testAwardLevelId, Just importedPayItemId, [False, False, False, True, True, False], [False, False, False, False, True, True])
                 ] \(award, imported, staffExpected, shiftExpected) -> do
                     map (\mode -> staffPayAssignmentRequiresRemediation [testAwardLevelId] [importedPayItemId] (staffAssignment mode award imported)) modes `shouldBe` staffExpected
                     map (\mode -> shiftPayAssignmentRequiresRemediation [testAwardLevelId] [importedPayItemId] (shiftAssignment mode award imported)) modes `shouldBe` shiftExpected
 
         it "supplies typed database eligibility modes from the same reference policy" do
-            payAssignmentModesRequiring StaffPayScope NoPayReference `shouldBe` [RosterOnly]
+            payAssignmentModesRequiring StaffPayScope NoPayReference `shouldBe` [RosterOnly, Salaried]
             payAssignmentModesRequiring ShiftTypePayScope NoPayReference `shouldBe` [RosterOnly, StaffDefault]
             forM_ [StaffPayScope, ShiftTypePayScope] \scope -> do
                 payAssignmentModesRequiring scope ActiveAwardReference `shouldBe` [AwardRate]
                 payAssignmentModesRequiring scope AvailableXeroReference `shouldBe` [XeroRate]
             payAssignmentModesRequiring StaffPayScope UnselectableAssignment `shouldBe` [StaffDefault, LegacyUnresolved]
-            payAssignmentModesRequiring ShiftTypePayScope UnselectableAssignment `shouldBe` [LegacyUnresolved]
+            payAssignmentModesRequiring ShiftTypePayScope UnselectableAssignment `shouldBe` [LegacyUnresolved, Salaried]
 
         it "surfaces migration-only and malformed configurations" do
             resolvePayAssignment

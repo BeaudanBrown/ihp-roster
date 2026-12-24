@@ -470,7 +470,7 @@ tests = describe "Schema" do
     it "adds and safely backfills explicit pay-assignment modes" do
         schemaSqlText <- TextIO.readFile "Application/Schema.sql"
         migrationSqlText <- TextIO.readFile "Application/Migration/1785280000.sql"
-        schemaSqlText `shouldSatisfy` Text.isInfixOf "CREATE TYPE pay_assignment_mode_enum AS ENUM ('award_rate', 'xero_rate', 'roster_only', 'staff_default', 'legacy_unresolved')"
+        schemaSqlText `shouldSatisfy` Text.isInfixOf "CREATE TYPE pay_assignment_mode_enum AS ENUM ('award_rate', 'xero_rate', 'roster_only', 'staff_default', 'legacy_unresolved', 'salaried')"
         migrationSqlText `shouldSatisfy` Text.isInfixOf "staff:both_rate_ids"
         migrationSqlText `shouldSatisfy` Text.isInfixOf "staff:cross_venue_xero"
         migrationSqlText `shouldSatisfy` Text.isInfixOf "staff_pay_version:missing_or_cross_venue_staff"

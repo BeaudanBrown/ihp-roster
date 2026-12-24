@@ -46,7 +46,7 @@ CREATE TYPE leave_request_event_type_enum AS ENUM ('created', 'approved', 'denie
 CREATE TYPE entry_version_action_enum AS ENUM ('created', 'updated', 'approved', 'unapproved', 'approval_reset', 'deleted');
 CREATE TYPE venue_membership_role_event_type_enum AS ENUM ('assigned', 'changed');
 CREATE TYPE staff_employment_basis_enum AS ENUM ('permanent', 'casual');
-CREATE TYPE pay_assignment_mode_enum AS ENUM ('award_rate', 'xero_rate', 'roster_only', 'staff_default', 'legacy_unresolved');
+CREATE TYPE pay_assignment_mode_enum AS ENUM ('award_rate', 'xero_rate', 'roster_only', 'staff_default', 'legacy_unresolved', 'salaried');
 CREATE TYPE staff_document_type_enum AS ENUM ('rsa_statement_of_attainment');
 CREATE TYPE staff_document_status_enum AS ENUM ('pending_review', 'verified', 'rejected', 'expired');
 CREATE TYPE award_penalty_kind_enum AS ENUM ('evening_after_7pm', 'late_night_after_midnight', 'saturday_penalty', 'sunday_penalty', 'public_holiday_penalty', 'delayed_meal_break_weekday', 'delayed_meal_break_saturday', 'delayed_meal_break_sunday', 'delayed_meal_break_public_holiday');
@@ -208,6 +208,7 @@ CREATE TABLE user_preferences (
     timesheet_wage_display_mode wage_display_mode_enum DEFAULT 'hidden' NOT NULL,
     roster_pay_display_mode roster_pay_display_mode DEFAULT 'roster_pay_hidden' NOT NULL,
     roster_fit_whole_week BOOLEAN DEFAULT FALSE NOT NULL,
+    include_salaries_in_wage_totals BOOLEAN DEFAULT TRUE NOT NULL,
     UNIQUE(user_id),
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
@@ -512,7 +513,28 @@ CREATE TABLE staff_pay_versions (
         OR (pay_assignment_mode = 'xero_rate' AND default_award_level_id IS NULL AND imported_xero_pay_item_id IS NOT NULL)
         OR (pay_assignment_mode = 'roster_only' AND default_award_level_id IS NULL AND imported_xero_pay_item_id IS NULL)
         OR (pay_assignment_mode = 'legacy_unresolved' AND default_award_level_id IS NULL AND imported_xero_pay_item_id IS NULL)
+        OR (pay_assignment_mode = 'salaried' AND default_award_level_id IS NULL AND imported_xero_pay_item_id IS NULL)
     )
+);
+CREATE TABLE staff_salaries (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
+    venue_id UUID NOT NULL,
+    staff_id UUID NOT NULL,
+    annual_salary NUMERIC(12,2) NOT NULL,
+    effective_from DATE NOT NULL,
+    effective_to DATE DEFAULT NULL,
+    created_by_user_id UUID NOT NULL,
+    cancelled_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    cancelled_by_user_id UUID DEFAULT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    FOREIGN KEY (venue_id) REFERENCES venues (id) ON DELETE RESTRICT,
+    FOREIGN KEY (staff_id) REFERENCES staff (id) ON DELETE RESTRICT,
+    FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    FOREIGN KEY (cancelled_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT staff_salaries_annual_salary_positive CHECK (annual_salary > 0),
+    CONSTRAINT staff_salaries_effective_range CHECK (effective_to IS NULL OR effective_to > effective_from),
+    CONSTRAINT staff_salaries_cancellation_complete CHECK ((cancelled_at IS NULL) = (cancelled_by_user_id IS NULL))
 );
 CREATE TABLE shift_type_pay_versions (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
@@ -2113,7 +2135,7 @@ CREATE TABLE timesheet_pay_calculations (
     FOREIGN KEY (shift_type_pay_version_id) REFERENCES shift_type_pay_versions (id) ON DELETE RESTRICT,
     FOREIGN KEY (approved_by_user_id) REFERENCES users (id) ON DELETE RESTRICT,
     CHECK (char_length(btrim(calculation_version)) > 0),
-    CHECK (calculation_source = 'hospitality_award' OR calculation_source = 'external_imported_pay_item'),
+    CHECK (calculation_source = 'hospitality_award' OR calculation_source = 'external_imported_pay_item' OR calculation_source = 'salaried'),
     CHECK (roster_week_starts_on >= 0),
     CHECK (roster_week_starts_on <= 6),
     CHECK (char_length(btrim(venue_timezone)) > 0),
@@ -2521,6 +2543,8 @@ CREATE INDEX idx_roster_slots_staff ON roster_slots (staff_id) WHERE staff_id IS
 CREATE INDEX idx_roster_slots_shift_type ON roster_slots (shift_type_id) WHERE shift_type_id IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX idx_roster_notification_runs_group_window_created ON roster_notification_runs (roster_group_id, week_start, window_end, created_at DESC);
 CREATE UNIQUE INDEX idx_roster_slots_active_lane_cell ON roster_slots (roster_day_id, row_index, roster_lane_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_staff_salaries_one_start ON staff_salaries (staff_id, effective_from) WHERE cancelled_at IS NULL;
+CREATE INDEX idx_staff_salaries_venue ON staff_salaries (venue_id);
 CREATE INDEX idx_staff_pay_versions_staff_effective ON staff_pay_versions (staff_id, effective_from DESC, created_at DESC);
 CREATE UNIQUE INDEX idx_staff_pay_versions_one_open ON staff_pay_versions (staff_id) WHERE effective_to IS NULL;
 CREATE INDEX idx_staff_pay_versions_imported_xero_pay_item ON staff_pay_versions (imported_xero_pay_item_id) WHERE imported_xero_pay_item_id IS NOT NULL;
@@ -2725,6 +2749,7 @@ CREATE TRIGGER prevent_hard_delete_day_names BEFORE DELETE ON day_names FOR EACH
 CREATE TRIGGER prevent_hard_delete_shift_types BEFORE DELETE ON shift_types FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_hard_delete_venue_config BEFORE DELETE ON venue_config FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_hard_delete_staff_pay_versions BEFORE DELETE ON staff_pay_versions FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
+CREATE TRIGGER prevent_hard_delete_staff_salaries BEFORE DELETE ON staff_salaries FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_hard_delete_shift_type_pay_versions BEFORE DELETE ON shift_type_pay_versions FOR EACH ROW EXECUTE FUNCTION prevent_hard_delete();
 CREATE TRIGGER prevent_locked_staff_pay_version_imported_item_update BEFORE UPDATE ON staff_pay_versions FOR EACH ROW EXECUTE FUNCTION prevent_locked_staff_pay_version_change();
 CREATE TRIGGER prevent_locked_shift_pay_version_imported_item_update BEFORE UPDATE ON shift_type_pay_versions FOR EACH ROW EXECUTE FUNCTION prevent_locked_shift_pay_version_change();
@@ -3089,6 +3114,22 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION enforce_staff_salary_venue_integrity()
+RETURNS TRIGGER
+AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM staff s
+        WHERE s.id = NEW.staff_id
+            AND s.venue_id = NEW.venue_id
+    ) THEN
+        RAISE EXCEPTION 'staff salary must stay within its staff member venue';
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION enforce_roster_day_note_venue_integrity()
 RETURNS TRIGGER
 AS $$
@@ -3348,6 +3389,7 @@ CREATE TRIGGER invalidate_roster_template_completion_from_shifts AFTER INSERT OR
 CREATE TRIGGER certify_roster_template_completion BEFORE INSERT OR UPDATE ON roster_template_completions FOR EACH ROW EXECUTE FUNCTION certify_roster_template_completion();
 CREATE TRIGGER advance_roster_calendar_revision BEFORE UPDATE ON venue_config FOR EACH ROW EXECUTE FUNCTION advance_roster_calendar_revision();
 CREATE TRIGGER validate_roster_day_scope BEFORE INSERT OR UPDATE ON roster_days FOR EACH ROW EXECUTE FUNCTION validate_roster_day_scope();
+CREATE TRIGGER enforce_staff_salary_venue_integrity BEFORE INSERT OR UPDATE ON staff_salaries FOR EACH ROW EXECUTE FUNCTION enforce_staff_salary_venue_integrity();
 CREATE TRIGGER enforce_roster_day_note_venue_integrity BEFORE INSERT OR UPDATE ON roster_day_notes FOR EACH ROW EXECUTE FUNCTION enforce_roster_day_note_venue_integrity();
 CREATE TRIGGER enforce_slot_name_venue_integrity BEFORE INSERT OR UPDATE ON slot_names FOR EACH ROW EXECUTE FUNCTION enforce_slot_name_venue_integrity();
 CREATE TRIGGER validate_roster_slot_integrity BEFORE INSERT OR UPDATE ON roster_slots FOR EACH ROW EXECUTE FUNCTION validate_roster_slot_integrity();

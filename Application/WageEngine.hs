@@ -30,6 +30,7 @@ module Application.WageEngine
     , CalculationEntryId (..)
     , WageCalculationVersion (..)
     , currentWageCalculationVersion
+    , salariedCalculationVersion
     , AwardBreakdown (..)
     , awardBreakdownVersion
     , awardBreakdownForVersion
@@ -66,6 +67,7 @@ module Application.WageEngine
     , UnsupportedInput (..)
     , WageCalculationError (..)
     , calculateTimesheetPay
+    , calculateSalariedTime
     )
 where
 

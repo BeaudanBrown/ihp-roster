@@ -5,6 +5,8 @@ import Application.Helper.Controller hiding (venueEffectiveRateDate,
 import qualified Application.Helper.WeekBoundaries as WeekBoundaries
 import Application.VenueTime.Model (ValidatedTimesheetTiming,
                                     timesheetTimingWorkedOn)
+import Application.StaffSalary (ensureSalariedPayVersion,
+                                fetchActiveStaffSalaries, salaryCoveringDay)
 import Control.Monad (void)
 import qualified Data.Text as Text
 import Generated.Types
@@ -115,7 +117,10 @@ ensurePayVersionsForTimesheetApproval actorUserId timing entry = do
     staff <- fetch (Id entry.staffId :: Id Staff)
     shiftType <- fetch (Id entry.shiftTypeId :: Id ShiftType)
     let workedOn = timesheetTimingWorkedOn timing
-    staffVersion <- ensureStaffPayVersionForStaff actorUserId staff workedOn
+    salaries <- fetchActiveStaffSalaries [entry.staffId]
+    staffVersion <- case salaryCoveringDay entry.staffId entry.operationalDate salaries of
+        Just salary -> ensureSalariedPayVersion actorUserId staff salary
+        Nothing     -> ensureStaffPayVersionForStaff actorUserId staff workedOn
     shiftTypeVersion <- ensureShiftTypePayVersionForShiftType actorUserId shiftType workedOn
     pure (staffVersion, shiftTypeVersion)
 

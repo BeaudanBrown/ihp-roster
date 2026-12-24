@@ -2,6 +2,7 @@ module Application.WageEngine.Types
     ( CalculationEntryId (..)
     , WageCalculationVersion (..)
     , currentWageCalculationVersion
+    , salariedCalculationVersion
     , AwardBreakdown (..)
     , awardBreakdownVersion
     , awardBreakdownForVersion
@@ -57,6 +58,10 @@ newtype CalculationEntryId = CalculationEntryId Text
 
 newtype WageCalculationVersion = WageCalculationVersion Text
     deriving (Eq, Ord, Show)
+
+-- | Salaried calculations carry worked time and no earnings components.
+salariedCalculationVersion :: WageCalculationVersion
+salariedCalculationVersion = WageCalculationVersion "salaried-v1"
 
 currentWageCalculationVersion :: WageCalculationVersion
 currentWageCalculationVersion = awardBreakdownVersion OrdinaryDifferenceBreakdown
@@ -272,12 +277,15 @@ data EarningsUnit
 data CalculationSource
     = HospitalityAward
     | ExternalImportedPayItem
+    -- | Worked time only; the salary is paid outside the wage engine.
+    | SalariedTime
     deriving (Eq, Ord, Show)
 
 calculationSourceValue :: CalculationSource -> Text
 calculationSourceValue = \case
     HospitalityAward        -> "hospitality_award"
     ExternalImportedPayItem -> "external_imported_pay_item"
+    SalariedTime            -> "salaried"
 
 data EarningsComponent = EarningsComponent
     { quantity                           :: !Rational

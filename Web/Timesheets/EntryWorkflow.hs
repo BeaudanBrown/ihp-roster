@@ -233,7 +233,7 @@ createOrdinaryTimesheetEntry context = do
                     let timesheetFormInputs = timesheetFormInputsFor formContext timesheetEntry
                     pure (TimesheetCreateInvalid NewTimesheetRenderModel { .. })
                 Right timesheetEntry -> do
-                    ensureStaffAssignmentAllowed timesheetEntry.staffId
+                    ensureStaffAssignmentAllowed timesheetEntry.staffId timesheetEntry.operationalDate
                     ensureShiftTypeAllowed timesheetEntry.shiftTypeId
                     classificationAllowed <- staffMatchesTimesheetRosterGroup timesheetEntry.venueId timesheetEntry.staffId classification
                     accessDeniedUnless classificationAllowed
@@ -311,7 +311,7 @@ createRosterPrefillTimesheetEntry context rosterSlotId = do
                             if validEntry.operationalDate /= rosterPrefill.prefillOperationalDate
                                 then pure RosterPrefillAccessDenied
                                 else do
-                                    staffAllowed <- timesheetStaffAssignmentAllowed validEntry.staffId
+                                    staffAllowed <- timesheetStaffAssignmentAllowed validEntry.staffId validEntry.operationalDate
                                     groupAllowed <-
                                         if validEntry.staffId == rosterPrefill.prefillStaffId
                                             then pure True

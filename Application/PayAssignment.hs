@@ -9,6 +9,7 @@ module Application.PayAssignment
     , PayReferenceRequirement (..)
     , payAssignmentModesRequiring
     , resolvePayAssignment
+    , payAssignmentReferencesCurrent
     , staffAssignmentAllowsTimesheets
     , staffAssignmentSuppressesTimesheets
     , shiftAssignmentAllowsTimesheets
@@ -43,6 +44,7 @@ data EffectivePayAssignment
     = EffectiveAwardRate !(Id AwardLevel)
     | EffectiveXeroRate !(Id XeroImportedPayItem)
     | EffectiveRosterOnly
+    | EffectiveSalaried
     | InvalidPayAssignment { payAssignmentErrors :: ![PayAssignmentError] }
     deriving (Eq, Show)
 
@@ -93,6 +95,7 @@ resolveValidAssignments :: StaffPayAssignment -> ShiftPayAssignment -> Effective
 resolveValidAssignments staff shift
     | staff.staffAssignmentMode == RosterOnly = EffectiveRosterOnly
     | shift.shiftAssignmentMode == RosterOnly = EffectiveRosterOnly
+    | staff.staffAssignmentMode == Salaried = EffectiveSalaried
     | shift.shiftAssignmentMode == AwardRate =
         maybe invalidShift EffectiveAwardRate shift.shiftAssignmentAwardLevelId
     | shift.shiftAssignmentMode == XeroRate =
@@ -109,7 +112,7 @@ resolveValidAssignments staff shift
 staffAssignmentAllowsTimesheets :: StaffPayAssignment -> Bool
 staffAssignmentAllowsTimesheets assignment =
     null (validateStaffAssignment assignment)
-        && assignment.staffAssignmentMode `elem` [AwardRate, XeroRate]
+        && assignment.staffAssignmentMode `elem` [AwardRate, XeroRate, Salaried]
 
 staffAssignmentSuppressesTimesheets :: StaffPayAssignment -> Bool
 staffAssignmentSuppressesTimesheets assignment =
@@ -132,6 +135,8 @@ validateStaffAssignment assignment =
         XeroRate
             | hasOnlyXero assignment.staffAssignmentAwardLevelId assignment.staffAssignmentImportedPayItemId -> []
         RosterOnly
+            | hasNoRate assignment.staffAssignmentAwardLevelId assignment.staffAssignmentImportedPayItemId -> []
+        Salaried
             | hasNoRate assignment.staffAssignmentAwardLevelId assignment.staffAssignmentImportedPayItemId -> []
         LegacyUnresolved
             | hasNoRate assignment.staffAssignmentAwardLevelId assignment.staffAssignmentImportedPayItemId -> [LegacyStaffAssignmentRequiresRemediation]
@@ -173,6 +178,14 @@ shiftPayAssignmentRequiresRemediation activeAwardIds activeXeroIds assignment =
         (payReferenceRequirement ShiftTypePayScope assignment.shiftAssignmentMode)
         activeAwardIds activeXeroIds assignment.shiftAssignmentAwardLevelId assignment.shiftAssignmentImportedPayItemId
 
+-- | Whether every rate reference this pairing would use is still selectable. A
+-- salary never uses the shift type's rate.
+payAssignmentReferencesCurrent :: [Id AwardLevel] -> [Id XeroImportedPayItem] -> StaffPayAssignment -> ShiftPayAssignment -> Bool
+payAssignmentReferencesCurrent activeAwardIds activeXeroIds staff shift =
+    not (staffPayAssignmentRequiresRemediation activeAwardIds activeXeroIds staff)
+        && (staff.staffAssignmentMode == Salaried
+            || not (shiftPayAssignmentRequiresRemediation activeAwardIds activeXeroIds shift))
+
 -- Reference availability is deliberately separate from strict assignment-shape
 -- validation above: preserve the remediation/read-model treatment of legacy data.
 data PayAssignmentScope = StaffPayScope | ShiftTypePayScope
@@ -186,6 +199,9 @@ payReferenceRequirement scope = \case
     XeroRate -> AvailableXeroReference
     RosterOnly -> NoPayReference
     LegacyUnresolved -> UnselectableAssignment
+    Salaried -> case scope of
+        StaffPayScope -> NoPayReference
+        ShiftTypePayScope -> UnselectableAssignment
     StaffDefault -> case scope of
         StaffPayScope -> UnselectableAssignment
         ShiftTypePayScope -> NoPayReference

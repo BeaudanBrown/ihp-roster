@@ -170,4 +170,5 @@ payrollEligible = \case
     EffectiveAwardRate _ -> True
     EffectiveXeroRate _ -> True
     EffectiveRosterOnly -> False
+    EffectiveSalaried -> False
     InvalidPayAssignment _ -> False

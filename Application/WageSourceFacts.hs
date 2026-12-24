@@ -73,7 +73,7 @@ sourceDiagnosticsForFacts clock facts venueId workedOn targetYears requirement =
     -- Never fall back to old imported_at values for an expired/broken override.
     -- Provider health alerts continue to use the unmodified DataVic snapshots.
     overrideDiagnostics
-        | requirement == ImportedXeroOverride = []
+        | requirement /= HospitalityAwardSources = []
         | otherwise = map DataVicSnapshotMissing (Set.toAscList (protectedYears `Set.difference` readyYears))
     weekStartsOnIndex = maybe 1 (.rosterWeekStartsOn) (Map.lookup venueId facts.factVenueConfigs)
     decision = evaluateWageSourcePolicy clock WageSourcePolicyInput

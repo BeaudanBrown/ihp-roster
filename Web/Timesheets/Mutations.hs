@@ -16,10 +16,10 @@ import Application.Helper.FrontendContract.Surface.Timesheets.Resource
 import Application.Helper.Staff (isLinkedActiveStaff)
 import Application.Helper.SurfaceResource
 import Application.PayAssignment (ShiftPayAssignment (..),
-                                  StaffPayAssignment (..),
-                                  shiftAssignmentAllowsTimesheets,
-                                  staffAssignmentAllowsTimesheets)
+                                  shiftAssignmentAllowsTimesheets)
 import Application.RosterPublication.Mutations (withRosterCalendarLockInCurrentTransaction)
+import Application.StaffSalary (fetchActiveStaffSalaries,
+                                staffRecordsTimesheetsOn)
 import Application.TimesheetApproval (ApprovalEngineMode (InitialApproval),
                                       approvalEngineEntry,
                                       runApprovalEngineInCurrentTransaction)
@@ -119,12 +119,11 @@ timesheetTargetAllowsCreation entry = do
             |> filterWhere (#isActive, True)
             |> filterWhere (#archivedAt, Nothing)
             |> fetchOneOrNothing
+    salaries <- fetchActiveStaffSalaries [entry.staffId]
     pure $
-        maybe False (\staff -> isLinkedActiveStaff staff && staffAssignmentAllowsTimesheets (staffAssignment staff)) maybeStaff
+        maybe False (\staff -> isLinkedActiveStaff staff && staffRecordsTimesheetsOn salaries entry.operationalDate staff) maybeStaff
             && maybe False (shiftAssignmentAllowsTimesheets . shiftAssignment) maybeShiftType
   where
-    staffAssignment staff =
-        StaffPayAssignment staff.payAssignmentMode staff.defaultAwardLevelId staff.importedXeroPayItemId
     shiftAssignment shiftType =
         ShiftPayAssignment shiftType.payAssignmentMode shiftType.overrideAwardLevelId shiftType.importedXeroPayItemId
 

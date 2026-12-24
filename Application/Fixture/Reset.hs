@@ -35,6 +35,7 @@ applicationTableNames =
     , "day_names"
     , "venue_config"
     , "staff_pay_versions"
+    , "staff_salaries"
     , "shift_type_pay_versions"
     , "fwc_mapd_sync_runs"
     , "fwc_mapd_awards"

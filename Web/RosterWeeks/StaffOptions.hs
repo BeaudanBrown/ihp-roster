@@ -18,6 +18,7 @@ import Application.PayAssignment (PayAssignmentScope (StaffPayScope),
                                   PayReferenceRequirement (..),
                                   payAssignmentModesRequiring)
 import Application.RosterShiftAssignment (rosterShiftIsStaffAssigned)
+import Application.StaffSalary (fetchActiveStaffSalaries)
 import Data.Coerce (coerce)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -82,22 +83,24 @@ fetchRosterShiftDialogStaff rosterGroupId currentStaffId = do
 fetchStaffPayConfigurationRequiredIds :: (?context :: ControllerContext, ?modelContext :: ModelContext) => [Staff] -> IO (Set.Set UUID.UUID)
 fetchStaffPayConfigurationRequiredIds staffMembers
     | null staffIds = pure Set.empty
-    | otherwise = Set.fromList . map PG.fromOnly <$> unsafeSqlQuery
-        "SELECT staff.id \
-        \FROM staff \
-        \WHERE staff.venue_id = ? \
-        \AND staff.id = ANY(?) \
-        \AND ( \
-        \    staff.pay_assignment_mode = ANY (?::pay_assignment_mode_enum[]) \
-        \    OR (staff.pay_assignment_mode = ANY (?::pay_assignment_mode_enum[]) AND NOT EXISTS (SELECT 1 FROM award_levels WHERE award_levels.id = staff.default_award_level_id AND award_levels.is_active = TRUE)) \
-        \    OR (staff.pay_assignment_mode = ANY (?::pay_assignment_mode_enum[]) AND NOT EXISTS (SELECT 1 FROM xero_imported_pay_items WHERE xero_imported_pay_items.id = staff.imported_xero_pay_item_id AND xero_imported_pay_items.venue_id = staff.venue_id AND xero_imported_pay_items.archived_at IS NULL AND xero_imported_pay_items.provider_available = TRUE)) \
-        \)"
-        ( unpackId currentVenueId
-        , staffIds
-        , payAssignmentModesRequiring StaffPayScope UnselectableAssignment
-        , payAssignmentModesRequiring StaffPayScope ActiveAwardReference
-        , payAssignmentModesRequiring StaffPayScope AvailableXeroReference
-        )
+    | otherwise = do
+        salaries <- fetchActiveStaffSalaries staffIds
+        (`Set.difference` Set.fromList (map (.staffId) salaries)) . Set.fromList . map PG.fromOnly <$> unsafeSqlQuery
+            "SELECT staff.id \
+            \FROM staff \
+            \WHERE staff.venue_id = ? \
+            \AND staff.id = ANY(?) \
+            \AND ( \
+            \    staff.pay_assignment_mode = ANY (?::pay_assignment_mode_enum[]) \
+            \    OR (staff.pay_assignment_mode = ANY (?::pay_assignment_mode_enum[]) AND NOT EXISTS (SELECT 1 FROM award_levels WHERE award_levels.id = staff.default_award_level_id AND award_levels.is_active = TRUE)) \
+            \    OR (staff.pay_assignment_mode = ANY (?::pay_assignment_mode_enum[]) AND NOT EXISTS (SELECT 1 FROM xero_imported_pay_items WHERE xero_imported_pay_items.id = staff.imported_xero_pay_item_id AND xero_imported_pay_items.venue_id = staff.venue_id AND xero_imported_pay_items.archived_at IS NULL AND xero_imported_pay_items.provider_available = TRUE)) \
+            \)"
+            ( unpackId currentVenueId
+            , staffIds
+            , payAssignmentModesRequiring StaffPayScope UnselectableAssignment
+            , payAssignmentModesRequiring StaffPayScope ActiveAwardReference
+            , payAssignmentModesRequiring StaffPayScope AvailableXeroReference
+            )
   where
     staffIds = map (coerce . (.id)) staffMembers :: [UUID.UUID]
 

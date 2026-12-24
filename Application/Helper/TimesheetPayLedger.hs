@@ -231,7 +231,7 @@ backfillApprovedTimesheetPayCalculations ::
 backfillApprovedTimesheetPayCalculations = do
     result :: Either PayLedgerBackfillException Int <- Exception.try $ withTransaction do
         invalidActiveEntryIds :: [PG.Only UUID] <- unsafeSqlQuery
-            "SELECT te.id FROM timesheet_entries te LEFT JOIN timesheet_pay_calculations calculation ON calculation.id = te.active_pay_calculation_id WHERE te.is_approved = TRUE AND te.deleted_at IS NULL AND te.active_pay_calculation_id IS NOT NULL AND (calculation.id IS NULL OR calculation.sealed_at IS NULL OR calculation.timesheet_entry_id <> te.id OR calculation.approved_at IS DISTINCT FROM te.approved_at OR calculation.approved_by_user_id IS DISTINCT FROM te.approved_by_user_id OR calculation.staff_pay_version_id IS DISTINCT FROM te.staff_pay_version_id OR calculation.shift_type_pay_version_id IS DISTINCT FROM te.shift_type_pay_version_id OR NOT EXISTS (SELECT 1 FROM timesheet_pay_time_segments segment WHERE segment.timesheet_pay_calculation_id = calculation.id) OR NOT EXISTS (SELECT 1 FROM timesheet_pay_earnings_components component WHERE component.timesheet_pay_calculation_id = calculation.id) OR (SELECT COUNT(*) <> COALESCE(MAX(segment.ordinal) + 1, 0) FROM timesheet_pay_time_segments segment WHERE segment.timesheet_pay_calculation_id = calculation.id) OR (SELECT COUNT(*) <> COALESCE(MAX(component.ordinal) + 1, 0) FROM timesheet_pay_earnings_components component WHERE component.timesheet_pay_calculation_id = calculation.id)) ORDER BY te.starts_at, te.id FOR UPDATE OF te"
+            "SELECT te.id FROM timesheet_entries te LEFT JOIN timesheet_pay_calculations calculation ON calculation.id = te.active_pay_calculation_id WHERE te.is_approved = TRUE AND te.deleted_at IS NULL AND te.active_pay_calculation_id IS NOT NULL AND (calculation.id IS NULL OR calculation.sealed_at IS NULL OR calculation.timesheet_entry_id <> te.id OR calculation.approved_at IS DISTINCT FROM te.approved_at OR calculation.approved_by_user_id IS DISTINCT FROM te.approved_by_user_id OR calculation.staff_pay_version_id IS DISTINCT FROM te.staff_pay_version_id OR calculation.shift_type_pay_version_id IS DISTINCT FROM te.shift_type_pay_version_id OR NOT EXISTS (SELECT 1 FROM timesheet_pay_time_segments segment WHERE segment.timesheet_pay_calculation_id = calculation.id) OR (calculation.calculation_source <> 'salaried' AND NOT EXISTS (SELECT 1 FROM timesheet_pay_earnings_components component WHERE component.timesheet_pay_calculation_id = calculation.id)) OR (SELECT COUNT(*) <> COALESCE(MAX(segment.ordinal) + 1, 0) FROM timesheet_pay_time_segments segment WHERE segment.timesheet_pay_calculation_id = calculation.id) OR (SELECT COUNT(*) <> COALESCE(MAX(component.ordinal) + 1, 0) FROM timesheet_pay_earnings_components component WHERE component.timesheet_pay_calculation_id = calculation.id)) ORDER BY te.starts_at, te.id FOR UPDATE OF te"
             ()
         unless (null invalidActiveEntryIds) $
             throwExternalRuntime ( PayLedgerBackfillException
@@ -484,8 +484,9 @@ resolveComponentRateBoundary facts rosterWeekStartsOn component =
             Just operativeFrom -> pure (venueEffectiveRateDate rosterWeekStartsOn <$> operativeFrom)
 
 calculationSourceFor :: WageCalculation -> IO CalculationSource
-calculationSourceFor calculation =
-    case List.nub (map (.calculationSource) calculation.earningsComponents) of
+calculationSourceFor calculation
+    | calculation.calculationVersion == salariedCalculationVersion = pure SalariedTime
+    | otherwise = case List.nub (map (.calculationSource) calculation.earningsComponents) of
         [source] -> pure source
         [] -> externalRuntimeInvariantFailure PersistedRuntimeInvariant "approved wage calculation has no earnings components"
         _ -> externalRuntimeInvariantFailure PersistedRuntimeInvariant "approved wage calculation has mixed calculation sources"

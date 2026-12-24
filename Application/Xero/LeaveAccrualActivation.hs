@@ -388,6 +388,7 @@ calculationSourceText :: CalculationSource -> Text
 calculationSourceText = \case
     HospitalityAward -> "hospitality_award"
     ExternalImportedPayItem -> "external_imported_pay_item"
+    SalariedTime -> "salaried"
 
 isLockTimeout :: HasqlSessionError -> Bool
 isLockTimeout (HasqlSessionError sessionError) = "55P03" `Text.isInfixOf` tshow sessionError

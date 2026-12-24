@@ -62,6 +62,8 @@
 ^\.pi/(playwright-cli\.json|skills/)|^\.pi-lsp\.json$|^Config/nix/baselines/|^Config/otel/|^\.stylish-haskell\.yaml$	-
 # Legal texts and source documents that nothing in the repository reads.
 ^(LICENSE|NOTICE|RSA\.pdf|Daysheet Template\.xlsx)$	-
+# Development credential names, read only by the SecretSpec CLI outside this repository.
+^secretspec\.toml$	-
 # Git and Cabal bootstrap files; a mistake shows up in the build, not in a check.
 ^(\.gitignore|\.gitattributes|Setup\.hs)$|\.(git)?keep$	-
 # IHP's GHCi configuration: ghci-config-test is one of the quick checks.

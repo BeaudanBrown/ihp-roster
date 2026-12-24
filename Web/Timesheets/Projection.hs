@@ -46,11 +46,11 @@ import Application.Helper.VenueScopedQueries (fetchActiveVenueMembershipsByUserI
                                               fetchLinkedActiveVenueStaff)
 import Application.Helper.View.Timesheets (TimesheetFormInputs (..))
 import Application.PayAssignment (ShiftPayAssignment (..),
-                                  StaffPayAssignment (..),
-                                  shiftAssignmentAllowsTimesheets,
-                                  staffAssignmentAllowsTimesheets)
+                                  shiftAssignmentAllowsTimesheets)
 import Application.RosterShiftAssignment (RosterShiftAssignment (StaffAssignment),
                                           rosterShiftAssignment)
+import Application.StaffSalary (fetchActiveStaffSalaries, filterTimesheetStaff,
+                                staffRecordsTimesheetsOn)
 import Application.VenueTime.Model
 import Control.Monad (guard)
 import qualified Data.Map.Strict as Map
@@ -211,7 +211,7 @@ fetchAuthorizedTimesheetEntries weekStartDate weekEndDate = do
 
 buildTimesheetStaffPanelEntries :: (?modelContext :: ModelContext, ?context :: ControllerContext) => [Staff] -> [TimesheetEntry] -> IO [TimesheetStaffPanelEntry]
 buildTimesheetStaffPanelEntries staffMembers entries = do
-    let eligibleStaff = filter staffCanProduceTimesheets staffMembers
+    eligibleStaff <- filterTimesheetStaff staffMembers
     let linkedUserIds = mapMaybe (.userId) eligibleStaff
     memberships <- fetchActiveVenueMembershipsByUserIds currentVenueId linkedUserIds
     let membershipsByUserId = Map.fromList [(membership.userId, membership) | membership <- memberships]
@@ -268,7 +268,11 @@ fetchTimesheetRosterPrefillsForWindow windowStart windowEnd filters staffMembers
                     |> fetch
 
     let linkedRosterSlotIds = Set.fromList (mapMaybe (.sourceRosterSlotId) activeLinkedEntries)
-    let linkedActiveStaffIds = Set.fromList (map (unpackId . (.id)) (filter staffCanProduceTimesheets staffMembers))
+    salaries <- fetchActiveStaffSalaries (map (unpackId . (.id)) staffMembers)
+    timesheetStaff <- filterTimesheetStaff staffMembers
+    let linkedActiveStaffIds = Set.fromList (map (unpackId . (.id)) timesheetStaff)
+        recordsTimesheetOn staffId day =
+            any (\staff -> unpackId staff.id == staffId && staffRecordsTimesheetsOn salaries day staff) timesheetStaff
     let visibleStaffIds =
             if hasManagementMode
                 then if null filters.filterStaffIds then linkedActiveStaffIds else Set.fromList filters.filterStaffIds
@@ -278,17 +282,17 @@ fetchTimesheetRosterPrefillsForWindow windowStart windowEnd filters staffMembers
     let rosterDaysById = map (\rosterDay -> (unpackId rosterDay.id, rosterDay)) rosterDays
     pure
         ( rosterSlots
-            |> mapMaybe (rosterPrefillForSlot rosterDaysById linkedRosterSlotIds visibleStaffIds linkedActiveStaffIds activeShiftTypeIds)
+            |> mapMaybe (rosterPrefillForSlot rosterDaysById linkedRosterSlotIds visibleStaffIds recordsTimesheetOn activeShiftTypeIds)
             |> filter (\rosterPrefill -> timesheetRosterPrefillOperationalDate rosterPrefill >= windowStart && timesheetRosterPrefillOperationalDate rosterPrefill < windowEnd)
             |> sortOn (\rosterPrefill -> (timesheetRosterPrefillOperationalDate rosterPrefill, timesheetRosterPrefillStartTime rosterPrefill, rosterPrefill.prefillStaffId))
         )
   where
-    rosterPrefillForSlot rosterDaysById linkedRosterSlotIds visibleStaffIds linkedActiveStaffIds activeShiftTypeIds rosterSlot = do
+    rosterPrefillForSlot rosterDaysById linkedRosterSlotIds visibleStaffIds recordsTimesheetOn activeShiftTypeIds rosterSlot = do
         guard (Set.notMember (unpackId rosterSlot.id) linkedRosterSlotIds)
         rosterDay <- lookup rosterSlot.rosterDayId rosterDaysById
         StaffAssignment (Id staffId) <- eitherToMaybe (rosterShiftAssignment rosterSlot)
         shiftTypeId <- rosterSlot.shiftTypeId
-        guard (Set.member staffId linkedActiveStaffIds)
+        guard (recordsTimesheetOn staffId rosterDay.operationalDate)
         guard (Set.member staffId visibleStaffIds)
         guard (Set.member shiftTypeId activeShiftTypeIds)
         prefillBoundaries <- eitherToMaybe (projectRosterSlotTimesheetBoundaries rosterSlot)
@@ -340,7 +344,7 @@ fetchStaffForForm = do
         if hasManagementMode
             then fetchLinkedActiveVenueStaff currentVenueId
             else filter (isJust . (.userId)) . maybeToList <$> fetchCurrentUserStaff
-    pure (filter staffCanProduceTimesheets staffMembers)
+    filterTimesheetStaff staffMembers
 
 fetchStaffForFormIncluding :: (?modelContext :: ModelContext, ?context :: ControllerContext) => UUID.UUID -> IO [Staff]
 fetchStaffForFormIncluding staffId = do
@@ -383,15 +387,8 @@ fetchShiftTypesForFormIncluding shiftTypeId = do
                     |> fetchOneOrNothing
             pure (maybe eligible (: eligible) retained)
 
-staffCanProduceTimesheets :: Staff -> Bool
-staffCanProduceTimesheets = staffAssignmentAllowsTimesheets . staffPayAssignment
-
 shiftTypeCanProduceTimesheets :: ShiftType -> Bool
 shiftTypeCanProduceTimesheets = shiftAssignmentAllowsTimesheets . shiftPayAssignment
-
-staffPayAssignment :: Staff -> StaffPayAssignment
-staffPayAssignment staff =
-    StaffPayAssignment staff.payAssignmentMode staff.defaultAwardLevelId staff.importedXeroPayItemId
 
 shiftPayAssignment :: ShiftType -> ShiftPayAssignment
 shiftPayAssignment shiftType =

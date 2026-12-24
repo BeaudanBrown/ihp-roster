@@ -395,6 +395,7 @@ tests = aroundAll withDatabaseTestContext do
                         EffectiveAwardRate _ -> "award_rate" :: Text
                         EffectiveXeroRate _ -> "xero_rate"
                         EffectiveRosterOnly -> "roster_only"
+                        EffectiveSalaried -> "salaried"
                         InvalidPayAssignment {} -> "invalid"
                 let resolvedModePairs =
                         Set.fromList

@@ -1,5 +1,6 @@
 module Application.WageEngine.Rules
     ( calculateTimesheetPay
+    , calculateSalariedTime
     )
 where
 
@@ -33,6 +34,21 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Data.Traversable (traverse)
 import IHP.Prelude
+
+-- | Worked time for salaried staff: no rates, minimums, penalties or earnings.
+calculateSalariedTime :: CalculationEntryId -> [AwardSegment] -> Maybe ResolvedInterval -> Either WageCalculationError WageCalculation
+calculateSalariedTime entryId rawSegments mealBreak = do
+    (segments, bounds) <- validateShiftSegments rawSegments
+    intervals <- subtractUnpaidMealBreak bounds mealBreak segments
+    pure
+        WageCalculation
+            { calculatedEntryId = entryId
+            , calculationVersion = salariedCalculationVersion
+            , calculationRateBookVersion = Nothing
+            , publishedOperationalDate = Nothing
+            , paidTimeSegments = map (paidSegment OrdinaryCondition) intervals
+            , earningsComponents = []
+            }
 
 calculateTimesheetPay :: WageCalculationInput -> Either WageCalculationError WageCalculation
 calculateTimesheetPay calculationInput = do

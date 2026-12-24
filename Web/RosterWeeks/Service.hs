@@ -31,6 +31,8 @@ import Application.RosterShiftAssignment (RosterShiftAssignment (OpenAssignment,
                                           copyRosterShiftAssignment,
                                           rosterShiftAssignment)
 import Application.Staff.Mutations (withStaffOperationalLocksInCurrentTransaction)
+import Application.StaffSalary (fetchActiveStaffSalaries,
+                                rosterStaffPayAssignment, staffPayAssignmentOn)
 import Application.VenueTime (RepeatedTimeOccurrence)
 import Application.VenueTime.Model
 import qualified Application.VenueTime.Seconds as Seconds
@@ -206,6 +208,8 @@ validateRosterSlotForPersistence venueId slot
                 case disposition of
                     Left message -> pure (Just message)
                     Right EffectiveRosterOnly -> pure Nothing
+                    -- Hourly Award shift-length limits do not apply to a salary.
+                    Right EffectiveSalaried -> pure Nothing
                     Right _ -> do
                         maybeStaff <- case slot.staffId of
                             Just staffId -> query @Staff |> filterWhere (#id, Id staffId) |> fetchOneOrNothing
@@ -232,15 +236,16 @@ resolveRosterSlotPayDisposition venueId slot = do
             | staffIsAvailable venueId staff && shiftTypeIsAvailable venueId shiftType -> do
                 activeAwardIds <- fetchActiveReferencedAwardIds staff shiftType
                 activeXeroIds <- fetchActiveReferencedXeroIds venueId staff shiftType
-                let staffAssignment = StaffPayAssignment staff.payAssignmentMode staff.defaultAwardLevelId staff.importedXeroPayItemId
+                rosterDay <- query @RosterDay |> filterWhere (#id, Id slot.rosterDayId) |> fetchOneOrNothing
+                salaries <- fetchActiveStaffSalaries [unpackId staff.id]
+                let staffAssignment = maybe (rosterStaffPayAssignment [] staff) (\day -> staffPayAssignmentOn salaries day.operationalDate staff) rosterDay
                     shiftAssignment = ShiftPayAssignment shiftType.payAssignmentMode shiftType.overrideAwardLevelId shiftType.importedXeroPayItemId
-                    referencesAvailable =
-                        not (staffPayAssignmentRequiresRemediation activeAwardIds activeXeroIds staffAssignment)
-                            && not (shiftPayAssignmentRequiresRemediation activeAwardIds activeXeroIds shiftAssignment)
+                    referencesAvailable = payAssignmentReferencesCurrent activeAwardIds activeXeroIds staffAssignment shiftAssignment
                 pure case (referencesAvailable, resolvePayAssignment staffAssignment shiftAssignment) of
                     (True, effective@EffectiveAwardRate {}) -> Right effective
                     (True, effective@EffectiveXeroRate {}) -> Right effective
                     (True, EffectiveRosterOnly) -> Right EffectiveRosterOnly
+                    (True, EffectiveSalaried) -> Right EffectiveSalaried
                     _ -> Left rosterPayConfigurationMessage
         _ -> pure (Left rosterPayConfigurationMessage)
 

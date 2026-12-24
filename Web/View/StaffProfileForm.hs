@@ -83,6 +83,8 @@ staffPayRateSelectionValue staff =
         RosterOnly -> StaffPayRateRosterOnly
         LegacyUnresolved -> StaffPayRateLegacyUnresolved
         StaffDefault -> StaffPayRateLegacyUnresolved
+        -- Salaries are dated rows; the staff row never carries this mode.
+        Salaried -> StaffPayRateLegacyUnresolved
 
 renderPersonalProfileFields :: SurfaceFieldBundleOf Surface.StaffProfileFields fields => fields -> Staff -> Maybe Text -> Html
 renderPersonalProfileFields fields = renderPersonalProfileFieldsWithEmailId fields "email"

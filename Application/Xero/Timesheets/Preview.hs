@@ -20,6 +20,7 @@ import Application.Helper.TimesheetSelection
 import Application.Helper.TimesheetPayLedger (loadApprovedTimesheetPayCalculations)
 import Application.Helper.Xero (XeroTimesheetRef (..))
 import Application.Helper.XeroTimesheetReadiness
+import Application.StaffSalary (excludeSalariedEntries)
 import Application.WageEngine
 import Application.WagePublication (datedEarningsComponentsWithOrdinal)
 import Application.WageSourceEnforcement (enforceFinalWageEntries,
@@ -230,7 +231,7 @@ fetchPreviewInput ::
     XeroConnection ->
     IO XeroTimesheetPreviewInput
 fetchPreviewInput request connection = do
-    approvedEntries <-
+    approvedEntries <- excludeSalariedEntries =<< (
         query @TimesheetEntry
             |> filterWhere (#venueId, unpackId request.readinessVenueId)
             |> filterWhereGreaterThanOrEqualTo (#operationalDate, request.readinessPeriodStart)
@@ -239,7 +240,7 @@ fetchPreviewInput request connection = do
             |> filterWhere (#deletedAt, Nothing)
             |> orderBy #operationalDate
             |> orderBy #startsAt
-            |> fetch
+            |> fetch)
     let selectedEntries = either (const []) (\value -> value) (validateTimesheetSelection (unpackId request.readinessVenueId) request.readinessPeriodStart request.readinessPeriodEnd request.readinessSelection approvedEntries)
         includedEntries =
             selectedEntries

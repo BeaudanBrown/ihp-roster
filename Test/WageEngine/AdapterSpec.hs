@@ -277,7 +277,9 @@ databaseTests = aroundAll withDatabaseTestContext do
                 Log.cleanup queryLogger
                 Map.size batchOutcomes `shouldBe` 250
                 queryLines <- selectQueryLines capturedQueries
-                length queryLines `shouldSatisfy` (<= 15)
+                -- One bulk salary read decides which subjects are hourly.
+                length queryLines `shouldSatisfy` (<= 16)
+                length (filter (Text.isInfixOf "staff_salaries") queryLines) `shouldBe` 1
                 queryLines `shouldSatisfy` allSubjectTablesReadAtMostTwice
 
         it "rejects newly approved rows without a sealed active calculation" $ withContext do

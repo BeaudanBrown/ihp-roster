@@ -20,9 +20,8 @@ import Application.Helper.SurfaceResource (LiveMutationResult (..),
 import Application.Helper.WeekBoundaries (weekdayIndexForDay)
 import Application.PayAssignment (EffectivePayAssignment (..),
                                   ShiftPayAssignment (..),
-                                  StaffPayAssignment (..), resolvePayAssignment,
-                                  shiftPayAssignmentRequiresRemediation,
-                                  staffPayAssignmentRequiresRemediation)
+                                  payAssignmentReferencesCurrent,
+                                  resolvePayAssignment)
 import Application.RosterPublication.Mutations (withRosterWindowDateLockInCurrentTransaction)
 import Application.RosterShiftAssignment (RosterShiftAssignment (..),
                                           rosterShiftAssignment)
@@ -30,6 +29,8 @@ import Application.RosterTemplates
 import Application.RosterTemplates.Mutations (lockRosterTemplateCaptureGroup,
                                               lockRosterTemplateCaptureRows,
                                               lockRosterTemplateContentReferenceRows)
+import Application.StaffSalary (fetchActiveStaffSalaries,
+                                rosterStaffPayAssignment)
 import Application.VenueTime (resolvedInstantFromUTC, resolvedInstantLocalTime)
 import Control.Monad (guard)
 import qualified "crypton" Crypto.Hash as Hash
@@ -431,6 +432,7 @@ validateCapturedAssignments rosterGroup shiftTypes shifts = do
         |> filterWhere (#archivedAt, Nothing)
         |> filterWhere (#providerAvailable, True)
         |> fetch
+    salaries <- fetchActiveStaffSalaries (map unpackId staffIds)
     let staffById = Map.fromList [(person.id, person) | person <- staff]
         shiftTypeById = Map.fromList [(shiftType.id, shiftType) | shiftType <- shiftTypes]
         eligibleStaffIds = Set.fromList (map (.staffId) memberships)
@@ -438,7 +440,7 @@ validateCapturedAssignments rosterGroup shiftTypes shifts = do
         activeImportedPayItemIds = map (.id) activeImportedPayItems
         classify shift = case shift.inputShiftAssignment of
             OpenAssignment -> Nothing
-            StaffAssignment staffId -> Just (staffId, capturedStaffIssue activeAwardIds activeImportedPayItemIds eligibleStaffIds rosterGroup (Map.lookup staffId staffById) (Map.lookup shift.inputShiftTypeId shiftTypeById))
+            StaffAssignment staffId -> Just (staffId, capturedStaffIssue salaries activeAwardIds activeImportedPayItemIds eligibleStaffIds rosterGroup (Map.lookup staffId staffById) (Map.lookup shift.inputShiftTypeId shiftTypeById))
         classifiedShifts = [(shift, classify shift) | shift <- shifts]
         issues = [(staffId, issue) | (_, Just (staffId, Just issue)) <- classifiedShifts]
         issueCounts = Map.fromListWith (+)
@@ -462,6 +464,7 @@ validateCapturedAssignments rosterGroup shiftTypes shifts = do
     pure (warnings, finalShifts, staffFacts)
 
 capturedStaffIssue ::
+    [StaffSalary] ->
     [Id AwardLevel] ->
     [Id XeroImportedPayItem] ->
     Set.Set UUID ->
@@ -469,18 +472,17 @@ capturedStaffIssue ::
     Maybe Staff ->
     Maybe ShiftType ->
     Maybe RosterTemplateCaptureStaffIssue
-capturedStaffIssue activeAwardIds activeImportedPayItemIds eligibleStaffIds rosterGroup maybeStaff maybeShiftType =
+capturedStaffIssue salaries activeAwardIds activeImportedPayItemIds eligibleStaffIds rosterGroup maybeStaff maybeShiftType =
     case (maybeStaff, maybeShiftType) of
         (Nothing, _) -> Just CaptureStaffUnavailable
         (Just staff, _)
             | staff.venueId /= rosterGroup.venueId || not staff.isActive || isJust staff.archivedAt -> Just CaptureStaffUnavailable
             | unpackId staff.id `Set.notMember` eligibleStaffIds -> Just CaptureStaffOutsideGroup
         (Just staff, Just shiftType) ->
-            let staffAssignment = StaffPayAssignment staff.payAssignmentMode staff.defaultAwardLevelId staff.importedXeroPayItemId
+            let staffAssignment = rosterStaffPayAssignment salaries staff
                 shiftAssignment = ShiftPayAssignment shiftType.payAssignmentMode shiftType.overrideAwardLevelId shiftType.importedXeroPayItemId
                 referencesCurrent =
-                    not (staffPayAssignmentRequiresRemediation activeAwardIds activeImportedPayItemIds staffAssignment)
-                        && not (shiftPayAssignmentRequiresRemediation activeAwardIds activeImportedPayItemIds shiftAssignment)
+                    payAssignmentReferencesCurrent activeAwardIds activeImportedPayItemIds staffAssignment shiftAssignment
                 payValid = case resolvePayAssignment staffAssignment shiftAssignment of
                     InvalidPayAssignment {} -> False
                     _                       -> True

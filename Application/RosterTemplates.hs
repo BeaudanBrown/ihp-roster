@@ -35,13 +35,14 @@ import Application.Helper.ControllerContext (authenticatedCurrentUser,
                                              currentVenue)
 import Application.PayAssignment (EffectivePayAssignment (..),
                                   ShiftPayAssignment (..),
-                                  StaffPayAssignment (..), resolvePayAssignment,
-                                  shiftPayAssignmentRequiresRemediation,
-                                  staffPayAssignmentRequiresRemediation)
+                                  payAssignmentReferencesCurrent,
+                                  resolvePayAssignment)
 import Application.RosterShiftAssignment (RosterShiftAssignment (..))
 import Application.RosterTemplates.Mutations (lockRosterTemplate,
                                               lockRosterTemplateContentReferenceRows,
                                               lockRosterTemplateName)
+import Application.StaffSalary (fetchActiveStaffSalaries,
+                                rosterStaffPayAssignment)
 import Control.Monad (void)
 import qualified "crypton" Crypto.Hash as Hash
 import qualified Data.Map.Strict as Map
@@ -503,6 +504,7 @@ validateContentReferences actor rosterGroupId content = do
                 |> filterWhere (#archivedAt, Nothing)
                 |> filterWhere (#providerAvailable, True)
                 |> fetch
+            salaries <- fetchActiveStaffSalaries (map (unpackId . (.id)) staff)
             let staffById = Map.fromList [(unpackId person.id, person) | person <- staff]
             let shiftTypeById = Map.fromList [(unpackId shiftType.id, shiftType) | shiftType <- shiftTypes]
             let eligibleStaffIds = Set.fromList (map (.staffId) memberships)
@@ -512,6 +514,7 @@ validateContentReferences actor rosterGroupId content = do
                     OpenAssignment -> True
                     StaffAssignment staffId ->
                         validStaffAssignment
+                            salaries
                             activeAwardIds
                             activeImportedPayItemIds
                             eligibleStaffIds
@@ -524,6 +527,7 @@ validateContentReferences actor rosterGroupId content = do
                 else Left (RosterTemplateInvalidContent "Choose an available roster-group Staff member with valid pay configuration.")
 
 validStaffAssignment ::
+    [StaffSalary] ->
     [Id AwardLevel] ->
     [Id XeroImportedPayItem] ->
     Set.Set UUID ->
@@ -532,14 +536,13 @@ validStaffAssignment ::
     Maybe Staff ->
     Maybe ShiftType ->
     Bool
-validStaffAssignment activeAwardIds activeImportedPayItemIds eligibleStaffIds venueId staffId maybeStaff maybeShiftType =
+validStaffAssignment salaries activeAwardIds activeImportedPayItemIds eligibleStaffIds venueId staffId maybeStaff maybeShiftType =
     case (maybeStaff, maybeShiftType) of
         (Just staff, Just shiftType) ->
-            let staffAssignment = StaffPayAssignment staff.payAssignmentMode staff.defaultAwardLevelId staff.importedXeroPayItemId
+            let staffAssignment = rosterStaffPayAssignment salaries staff
                 shiftAssignment = ShiftPayAssignment shiftType.payAssignmentMode shiftType.overrideAwardLevelId shiftType.importedXeroPayItemId
                 referencesCurrent =
-                    not (staffPayAssignmentRequiresRemediation activeAwardIds activeImportedPayItemIds staffAssignment)
-                        && not (shiftPayAssignmentRequiresRemediation activeAwardIds activeImportedPayItemIds shiftAssignment)
+                    payAssignmentReferencesCurrent activeAwardIds activeImportedPayItemIds staffAssignment shiftAssignment
                 payValid = case resolvePayAssignment staffAssignment shiftAssignment of
                     InvalidPayAssignment {} -> False
                     _                       -> True

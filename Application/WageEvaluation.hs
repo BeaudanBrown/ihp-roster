@@ -14,6 +14,8 @@ module Application.WageEvaluation
     ) where
 
 import Application.Helper.RosterTimesheetBoundaries
+import Application.StaffSalary (fetchActiveStaffSalaries,
+                                fetchSalariedPayVersionIds, salaryCoveringDay)
 import Application.VenueTime.Model
 import Application.WageEngine
 import Application.WageEngine.Adapter
@@ -21,6 +23,7 @@ import Application.WageSourceFacts
 import Application.WageSourcePolicy
 import Application.Xero.LeaveAccrualActivation.Status (fetchLeaveAccrualActiveVenueIds)
 import qualified Data.Bifunctor as Bifunctor
+import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Generated.Types
@@ -84,6 +87,46 @@ evaluateUnsealedWagesWithPolicy ::
     [UnsealedWageSubject] ->
     IO (Map.Map WageSubjectKey (Either WageEvaluationError WageEvaluationOutcome))
 evaluateUnsealedWagesWithPolicy mode subjects = do
+    salariedKeys <- fetchSalariedSubjectKeys subjects
+    let isSalaried subject = subject.wageSubjectKey `Set.member` salariedKeys
+        (salariedSubjects, hourlySubjects) = List.partition isSalaried subjects
+    hourlyResults <- evaluateHourlySubjects mode hourlySubjects
+    pure (Map.fromList (map (evaluateSalariedSubject mode) salariedSubjects) <> hourlyResults)
+
+-- | A pinned pay version decides an approved subject; a draft follows the
+-- salary covering its Operational date.
+fetchSalariedSubjectKeys :: (?modelContext :: ModelContext) => [UnsealedWageSubject] -> IO (Set.Set WageSubjectKey)
+fetchSalariedSubjectKeys subjects = do
+    salariedVersionIds <- fetchSalariedPayVersionIds (mapMaybe (.wageSubjectStaffPayVersionId) subjects)
+    salaries <- fetchActiveStaffSalaries [subject.wageSubjectStaffId | subject <- subjects, isNothing subject.wageSubjectStaffPayVersionId]
+    let isSalaried subject = case subject.wageSubjectStaffPayVersionId of
+            Just versionId -> versionId `Set.member` salariedVersionIds
+            Nothing -> isJust (salaryCoveringDay subject.wageSubjectStaffId subject.wageSubjectOperationalDate salaries)
+    pure (Set.fromList (map (.wageSubjectKey) (filter isSalaried subjects)))
+
+evaluateSalariedSubject :: WageEvaluationMode -> UnsealedWageSubject -> (WageSubjectKey, Either WageEvaluationError WageEvaluationOutcome)
+evaluateSalariedSubject mode subject =
+    (subject.wageSubjectKey, do
+        maybe (Right ()) Left (immutableVersionError mode subject)
+        segments <- Bifunctor.first (WageSubjectSegmentationFailed subject.wageSubjectKey) (authoritativeAwardSegments subject.wageSubjectBoundaries)
+        calculation <- Bifunctor.first (WageSubjectCalculationFailed subject.wageSubjectKey) $
+            calculateSalariedTime
+                (CalculationEntryId (tshow (subjectIdentity subject.wageSubjectKey)))
+                segments
+                (authoritativeUnpaidMealBreak subject.wageSubjectBoundaries)
+        pure WageEvaluationOutcome
+            { evaluatedCalculation = calculation
+            , evaluatedFinalEarnings = deriveFinalEarnings calculation.earningsComponents
+            , evaluatedSourceDiagnostics = []
+            }
+    )
+
+evaluateHourlySubjects ::
+    (?modelContext :: ModelContext) =>
+    WageEvaluationMode ->
+    [UnsealedWageSubject] ->
+    IO (Map.Map WageSubjectKey (Either WageEvaluationError WageEvaluationOutcome))
+evaluateHourlySubjects mode subjects = do
     contexts <- loadWageEngineContextResultsForSubjects (map subjectRequest validSubjects)
     sourceFacts <- loadWageSourceFactsFor
         (map (.wageSubjectVenueId) subjects)

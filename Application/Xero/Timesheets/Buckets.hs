@@ -16,6 +16,7 @@ import Application.Helper.Telemetry (addTelemetryEvent)
 import Application.Helper.TimesheetPayLedger (ApprovedPayLedgerError (..),
                                               loadApprovedTimesheetPayCalculationResults)
 import Application.Helper.XeroAdminTypes
+import Application.StaffSalary (excludeSalariedEntries)
 import Application.WageEngine.Types (EarningsComponent (..), WageCalculation, WageCalculationVersion (..))
 import Application.WagePublication (datedEarningsComponents)
 import Application.Xero.Timesheets.BucketKey
@@ -110,7 +111,8 @@ fetchPeriodXeroLocalEarningsBucketsExcludingEntries venueId periodStart periodEn
         fetchXeroLocalEarningsBucketsForEntries venueId entries
 
 fetchXeroLocalEarningsBucketsForEntries :: (?modelContext :: ModelContext) => Id Venue -> [TimesheetEntry] -> IO (AppResult XeroBucketOutcome)
-fetchXeroLocalEarningsBucketsForEntries venueId entries = Right <$> do
+fetchXeroLocalEarningsBucketsForEntries venueId allEntries = Right <$> do
+        entries <- excludeSalariedEntries allEntries
         staffMembers <- query @Staff |> filterWhere (#venueId, unpackId venueId) |> filterWhereIn (#id, map (Id . (.staffId)) entries) |> fetch
         staffPayVersions <- query @StaffPayVersion |> filterWhereIn (#id, mapMaybe (fmap Id . (.staffPayVersionId)) entries) |> fetch
         shiftTypePayVersions <- query @ShiftTypePayVersion |> filterWhereIn (#id, mapMaybe (fmap Id . (.shiftTypePayVersionId)) entries) |> fetch

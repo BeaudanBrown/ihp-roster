@@ -147,6 +147,7 @@ sourceRequirementForVenue :: WageSourceFacts -> UUID -> WageCalculation -> Eithe
 sourceRequirementForVenue facts venueId calculation =
     case calculationSourceRequirement calculation of
         HospitalityAwardSources -> Right HospitalityAwardSources
+        NoWageSources -> Right NoWageSources
         ImportedXeroOverride ->
             let importedIds =
                     [ itemId
@@ -165,6 +166,7 @@ sourceRequirementForVenue facts venueId calculation =
 
 calculationSourceRequirement :: WageCalculation -> SourceRequirement
 calculationSourceRequirement calculation
+    | calculation.calculationVersion == salariedCalculationVersion = NoWageSources
     | all ((== ExternalImportedPayItem) . (.calculationSource)) calculation.earningsComponents
         && not (null calculation.earningsComponents) = ImportedXeroOverride
     | otherwise = HospitalityAwardSources

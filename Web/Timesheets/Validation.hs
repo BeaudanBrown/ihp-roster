@@ -21,9 +21,9 @@ module Web.Timesheets.Validation
 
 import Application.Helper.Staff (isLinkedActiveStaff)
 import Application.PayAssignment (ShiftPayAssignment (..),
-                                  StaffPayAssignment (..),
-                                  shiftAssignmentAllowsTimesheets,
-                                  staffAssignmentAllowsTimesheets)
+                                  shiftAssignmentAllowsTimesheets)
+import Application.StaffSalary (fetchActiveStaffSalaries,
+                                staffRecordsTimesheetsOn)
 import Application.VenueTime (RepeatedTimeOccurrence (..), VenueTimeError (..))
 import Application.VenueTime.Model
 import qualified Application.VenueTime.Seconds as Seconds
@@ -74,7 +74,7 @@ prepareTimesheetEdit venueConfig viewerStaffId existingEntry =
         Left invalidEntry -> pure (Left invalidEntry)
         Right submittedEntry -> do
             ensureRosterDerivedIdentityUnchanged existingEntry submittedEntry
-            ensureStaffAssignmentAllowedForExisting existingEntry submittedEntry.staffId
+            ensureStaffAssignmentAllowedForExisting existingEntry submittedEntry
             ensureShiftTypeAllowedForExisting existingEntry submittedEntry.shiftTypeId
             pure (Right (TimesheetEditIntent existingEntry submittedEntry))
 
@@ -95,31 +95,34 @@ ensureRosterDerivedIdentityUnchanged existingEntry updatedEntry =
         accessDeniedUnless (updatedEntry.timezone == existingEntry.timezone)
         accessDeniedUnless (updatedEntry.sourceRosterSlotId == existingEntry.sourceRosterSlotId)
 
-ensureStaffAssignmentAllowed :: (?request :: Request, ?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext) => UUID.UUID -> IO ()
-ensureStaffAssignmentAllowed staffId = timesheetStaffAssignmentAllowed staffId >>= accessDeniedUnless
+ensureStaffAssignmentAllowed :: (?request :: Request, ?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext) => UUID.UUID -> Day -> IO ()
+ensureStaffAssignmentAllowed staffId operationalDate = timesheetStaffAssignmentAllowed staffId operationalDate >>= accessDeniedUnless
 
-timesheetStaffAssignmentAllowed :: (?context :: ControllerContext, ?modelContext :: ModelContext) => UUID.UUID -> IO Bool
-timesheetStaffAssignmentAllowed staffId = do
+timesheetStaffAssignmentAllowed :: (?context :: ControllerContext, ?modelContext :: ModelContext) => UUID.UUID -> Day -> IO Bool
+timesheetStaffAssignmentAllowed staffId operationalDate = do
     maybeStaff <- query @Staff
         |> filterWhere (#venueId, unpackId currentVenueId)
         |> filterWhere (#id, Id staffId)
         |> fetchOneOrNothing
-    let eligible = maybe False (\staff -> isLinkedActiveStaff staff && staffAssignmentAllowsTimesheets (staffPayAssignment staff)) maybeStaff
+    salaries <- fetchActiveStaffSalaries [staffId]
+    let eligible = maybe False (\staff -> isLinkedActiveStaff staff && staffRecordsTimesheetsOn salaries operationalDate staff) maybeStaff
     if not eligible || hasManagementMode
         then pure eligible
         else do
             maybeCurrentStaff <- fetchCurrentUserStaff
             pure (maybe False (\staff -> unpackId (get #id staff) == staffId) maybeCurrentStaff)
 
-ensureStaffAssignmentAllowedForExisting :: (?request :: Request, ?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext) => TimesheetEntry -> UUID.UUID -> IO ()
-ensureStaffAssignmentAllowedForExisting existingEntry staffId
+ensureStaffAssignmentAllowedForExisting :: (?request :: Request, ?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext) => TimesheetEntry -> TimesheetEntry -> IO ()
+ensureStaffAssignmentAllowedForExisting existingEntry submittedEntry
     | existingEntry.staffId == staffId = pure ()
     | otherwise = do
-        ensureStaffAssignmentAllowed staffId
+        ensureStaffAssignmentAllowed staffId submittedEntry.operationalDate
         matchesClassification <- case timesheetRosterGroupClassification existingEntry of
             Nothing -> pure False
             Just classification -> staffMatchesTimesheetRosterGroup existingEntry.venueId staffId classification
         accessDeniedUnless matchesClassification
+  where
+    staffId = submittedEntry.staffId
 
 ensureShiftTypeAllowed :: (?request :: Request, ?respond :: Respond, ?context :: ControllerContext, ?modelContext :: ModelContext) => UUID.UUID -> IO ()
 ensureShiftTypeAllowed shiftTypeId = timesheetShiftTypeAllowed shiftTypeId >>= accessDeniedUnless
@@ -134,10 +137,6 @@ timesheetShiftTypeAllowed shiftTypeId = do
             |> filterWhere (#archivedAt, Nothing)
             |> fetchOneOrNothing
     pure (maybe False (shiftAssignmentAllowsTimesheets . shiftPayAssignment) maybeShiftType)
-
-staffPayAssignment :: Staff -> StaffPayAssignment
-staffPayAssignment staff =
-    StaffPayAssignment staff.payAssignmentMode staff.defaultAwardLevelId staff.importedXeroPayItemId
 
 shiftPayAssignment :: ShiftType -> ShiftPayAssignment
 shiftPayAssignment shiftType =
