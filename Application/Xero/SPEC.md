@@ -419,6 +419,25 @@ Canonical calculation and bucket behavior lives in `Timesheets/Prepare.hs`,
 `Timesheets/Submission.hs`, and
 their focused/golden tests.
 
+## Salaried Staff
+
+- Xero pays the salary and accrues leave. Salaried hours are approved in Bepis
+  but never submitted, because an approved Xero timesheet overrides the pay
+  template.
+- Salary writes are off unless `XERO_SALARY_WRITES=true` is set for the app,
+  the worker and the maintenance sweep. In production, set it once in
+  `additionalEnvVars`.
+- An owner approves the change against the pay template read from Xero at that
+  moment. If the employee's relevant Xero setup differs later, Bepis writes
+  nothing and asks for approval again.
+- A salary starts on the first day of a weekly or fortnightly pay period. The
+  write waits until the previous pay run is posted, and never happens once a
+  posted pay run covers the start date.
+- A write replaces the salary, ordinary pay, annual leave and personal leave
+  lines. All other earnings and leave lines are sent back as read, and other
+  template sections are omitted so Xero keeps them.
+- Ending a salary does not change Xero; the owner updates it there.
+
 ## Leave Backlog Diagnostic
 
 - A super-admin-only Support action streams a CSV of the leave part-time staff
