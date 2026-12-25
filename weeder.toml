@@ -9,6 +9,8 @@ roots = [
     "^Test\\.E2EAppMain\\.main$",
     # Canonical E2E starts the isolated job worker via -main-is per shard.
     "^Test\\.E2EWorkerMain\\.main$",
+    # xero-live-suite builds this operator-run live check via -main-is.
+    "^Test\\.XeroLive\\.Main\\.main$",
     "^Paths_.*",
     # IHP and project shell runners invoke one of these conventional script
     # entrypoints from generated wrapper mains; helper declarations remain

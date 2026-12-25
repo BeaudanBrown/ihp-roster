@@ -1,6 +1,11 @@
 # Xero Live Test Suite
 
-Tracking: no GitHub issue yet. Draft plan, 2026-12-24; nothing here is built.
+Tracking: no GitHub issue yet.
+
+Built: login, check, seed and scenarios 1, 2, 6 and 8
+([runbook](../runbooks/xero-live-suite.md)). Not built: scenarios 3, 4, 5, 7
+(payslip amounts) and 9, and the comparison before and after a reset. The owner
+chose to use the one existing Xero development app rather than a second.
 
 Goal: after a demo company reset, one command rebuilds the test data, runs
 Bepis's real Xero code against it, and reports where Xero and Bepis disagree.
@@ -75,10 +80,10 @@ draft did not pick up later super changes. Standard allowances get a type.
 9. v2 timesheet create, which returned an unexplained 400 before.
 
 ## Permissions
-- Separate Xero app for testing, demo company only. Adds `payroll.payruns` and
-  `payroll.payslip` to Bepis's scopes. Production scopes do not change.
-- Run scenario calls with Bepis's normal scopes and use the wider login only for
-  setup and payslip checks, or a missing production permission would be hidden.
+- One Xero development app, with a separate login for the suite that adds
+  `payroll.payruns` and `payroll.payslip`. Production scopes do not change.
+- Because permissions may add up within one app, an offline contract test checks
+  that Bepis's requested scopes cover every endpoint it uses.
 - Xero's FAQ says client-credentials (no browser approval) needs a paid Single
   Organisation App; older Custom Connections could be tested free on the demo
   company but can no longer be bought. Assume browser approval.

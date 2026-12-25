@@ -3,6 +3,8 @@ module Application.Xero.Admin.PayItems
     , XeroPayItemSubmissionFailure (..)
     , createProposedXeroPayItems
     , selectedXeroPayItemAccountCode
+    , verifiedRequirementRate
+    , xeroPayItemRequestPayload
     , xeroPayItemVerificationFailureMessage
     ) where
 

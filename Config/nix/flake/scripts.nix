@@ -193,6 +193,7 @@ in
         sync-fwc-mapd = script ../scripts/xero/sync-fwc-mapd;
         xero-pay-item-probe = script ../scripts/xero/pay-item-probe;
         xero-connect = script ../scripts/xero/connect;
+        xero-live-suite = script ../scripts/xero/live-suite;
         test-e2e-server = script ../scripts/e2e/test-server;
         e2e-postgres = script ../scripts/db/e2e-postgres;
         e2e-postgres-lifecycle-test = script ../scripts/e2e/postgres-lifecycle-test;

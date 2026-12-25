@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Bepis's own Xero code against the AU demo company. Never runs in CI.
+# shellcheck source=../lib/ghc.sh
+. "${BEPIS_SCRIPTS_ROOT:?}/lib/ghc.sh"
+
+export XERO_LIVE_LOGIN_FILE="${XERO_LIVE_LOGIN_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/bepis/xero-live-login.json}"
+(umask 077 && mkdir -p "$(dirname "$XERO_LIVE_LOGIN_FILE")")
+
+if [ "${1:-}" = login ]; then
+    shift
+    exec python3 -I "$BEPIS_SCRIPTS_ROOT/xero/live-login.py" "$@"
+fi
+
+bash "$BEPIS_SCRIPTS_ROOT/haskell/generated-ensure" >&2
+BUILD_DIR=build/XeroLive
+mkdir -p "$BUILD_DIR"
+GHC_OPTS="$(ihp_roster_ghc_opts)"
+# shellcheck disable=SC2086
+ghc $GHC_OPTS -v1 -main-is Test.XeroLive.Main Test/XeroLive/Main.hs \
+    -o "$BUILD_DIR/xero-live-suite" -odir "$BUILD_DIR" -hidir "$BUILD_DIR" >"$BUILD_DIR/build.log" 2>&1 \
+    || { grep -A14 'error' "$BUILD_DIR/build.log" | head -80 >&2; exit 1; }
+exec "$BUILD_DIR/xero-live-suite" "$@"
