@@ -63,14 +63,15 @@ paths:
       responses:
         '200':
           description: |
-            Assumption: Xero returns the created rate either in an EarningsRates
-            envelope, as a direct array, or as one direct object. Bepis accepts
-            those documented/observed variants without treating this supplement
-            as an official provider schema.
+            Observed on the AU demo company on 2026-12-25: Xero returns the
+            created rate under a singular earningsRate key. The other variants
+            are earlier assumptions that Bepis still accepts. This supplement is
+            not an official provider schema.
           content:
             application/json:
               schema:
                 oneOf:
+                  - $ref: '#/components/schemas/CreatedEarningsRateEnvelope'
                   - $ref: '#/components/schemas/EarningsRatesEnvelope'
                   - $ref: '#/components/schemas/LegacyEarningsRatesEnvelope'
                   - type: array
@@ -141,6 +142,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EarningsRate'
+    CreatedEarningsRateEnvelope:
+      type: object
+      required:
+        - earningsRate
+      properties:
+        earningsRate:
+          $ref: '#/components/schemas/EarningsRate'
     LegacyEarningsRatesEnvelope:
       description: Compatibility assumption retained for existing Xero responses.
       type: object

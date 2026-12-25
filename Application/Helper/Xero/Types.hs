@@ -467,7 +467,8 @@ instance Aeson.FromJSON XeroEarningsRatesResponse where
                 rates <- Aeson.parseJSON ratesValue
                 pure (XeroEarningsRatesResponse rates)
             Nothing -> do
-                rate <- Aeson.parseJSON value
+                -- A v2 create replies with one rate under the singular key.
+                rate <- Aeson.parseJSON (fromMaybe value (firstPresent object ["EarningsRate", "earningsRate"]))
                 pure (XeroEarningsRatesResponse [rate])
     parseJSON value = parseXeroListResponse XeroEarningsRatesResponse "EarningsRates" value
 

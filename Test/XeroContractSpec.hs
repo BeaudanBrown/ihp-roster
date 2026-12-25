@@ -478,6 +478,32 @@ tests =
             forM_ (XeroMock.xeroRequestContractCases identitySpec payrollSpec payrollV2Spec accountingSpec earningsRatesSpec) \(spec, contract, request) ->
                 XeroMock.validateXeroRequest spec contract request
 
+        -- The live suite's login has wider permissions, so only this proves that
+        -- the permissions Bepis asks owners for are enough.
+        it "asks for a permission that covers every Xero endpoint Bepis uses" do
+            let contractOperations =
+                    [ (spec, contract.contractSpecPath, Text.toLower (cs contract.contractMethod))
+                    | (spec, contract, _) <- XeroMock.xeroRequestContractCases identitySpec payrollSpec payrollV2Spec accountingSpec earningsRatesSpec
+                    , not ("/connect" `Text.isPrefixOf` Text.toLower contract.contractSpecPath)
+                    ]
+                otherOperations =
+                    [ (payrollSpec, "/Employees/{EmployeeID}", "get")
+                    , (payrollSpec, "/Employees/{EmployeeID}", "post")
+                    , (payrollSpec, "/PayItems", "get")
+                    , (payrollV2Spec, "/Timesheets/{TimesheetID}/Approve", "post")
+                    , (payrollV2Spec, "/Timesheets/{TimesheetID}/RevertToDraft", "post")
+                    ]
+                scopesFor spec path method = case XeroMock.operationJsonSchema spec path method ["security"] of
+                    Just (Aeson.Array requirements) ->
+                        [ scope
+                        | Aeson.Object requirement <- Vector.toList requirements
+                        , Aeson.Array scopes <- KeyMapLookup.elems requirement
+                        , Aeson.String scope <- Vector.toList scopes
+                        ]
+                    _ -> []
+            forM_ (contractOperations <> otherOperations) \(spec, path, method) ->
+                (method, path, scopesFor spec path method) `shouldSatisfy` \(_, _, accepted) -> any (`elem` requiredXeroScopes) accepted
+
         it "validates representative responses against every used JSON response schema" do
             let responseCases =
                     [ (identitySpec, "/Connections", "get", XeroMock.connectionsFixture)
@@ -487,7 +513,7 @@ tests =
                     , (payrollSpec, "/PayRuns", "get", XeroMock.payRunsFixture)
                     , (accountingSpec, "/Accounts", "get", XeroMock.accountsFixture)
                     , (earningsRatesSpec, "/earningsRates", "get", XeroMock.earningsRatesFixture)
-                    , (earningsRatesSpec, "/earningsRates", "post", XeroMock.earningsRatesFixture)
+                    , (earningsRatesSpec, "/earningsRates", "post", XeroMock.createdEarningsRateFixture)
                     , (payrollV2Spec, "/Timesheets", "get", XeroMock.timesheetsV2Fixture)
                     , (payrollSpec, "/Timesheets", "post", XeroMock.timesheetsFixture)
                     , (payrollV2Spec, "/Timesheets", "post", XeroMock.timesheetV2Fixture)
@@ -563,7 +589,8 @@ tests =
 
         it "detects documented Earnings Rates response-shape drift through the strict localhost transport" do
             let responseVariants =
-                    [ Aeson.object ["earningsRates" Aeson..= [XeroMock.earningsRateFixture]]
+                    [ XeroMock.createdEarningsRateFixture
+                    , Aeson.object ["earningsRates" Aeson..= [XeroMock.earningsRateFixture]]
                     , Aeson.Array (Vector.singleton XeroMock.earningsRateFixture)
                     , XeroMock.earningsRateFixture
                     ]

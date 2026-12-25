@@ -941,6 +941,11 @@ earningsRatesFixture =
         [ "EarningsRates" Aeson..= [earningsRateFixture]
         ]
 
+-- | The live v2 create reply (AU demo company, 2026-12-25).
+createdEarningsRateFixture :: Aeson.Value
+createdEarningsRateFixture =
+    Aeson.object ["httpStatusCode" Aeson..= ("OK" :: Text), "problem" Aeson..= Aeson.Null, "earningsRate" Aeson..= earningsRateFixture]
+
 earningsRateFixture :: Aeson.Value
 earningsRateFixture =
     Aeson.object
