@@ -25,6 +25,9 @@ import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUIDv4
 import IHP.ControllerPrelude
 import System.Exit (exitFailure)
+import IHP.Test.Mocking (withContext)
+import Test.Support (withDatabaseTestContext)
+import Test.XeroLive.Payslips
 import Test.XeroLive.Provider
 import Test.XeroLive.Seed
 
@@ -39,7 +42,9 @@ main = getArgs >>= \case
     ["run"] -> withLive \live -> do
         seeded <- seedDemoCompany live True
         report "Setup changed" seeded.seededChanges
-        results <- forM (scenarios live seeded) \(name, scenario) -> do
+        results <- withDatabaseTestContext $ withContext do
+          payslips <- payslipScenarios live seeded
+          forM (scenarios live seeded <> payslips) \(name, scenario) -> do
             outcome <- Exception.try @Exception.SomeException scenario
             case outcome of
                 Right notes  -> TextIO.putStrLn ("PASS " <> name) >> forM_ notes (TextIO.putStrLn . ("     " <>)) >> pure True

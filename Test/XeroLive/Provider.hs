@@ -3,6 +3,7 @@
 module Test.XeroLive.Provider
     ( Live (..)
     , covers
+    , liveAction
     , livePost
     , liveGet
     , openLive
@@ -93,6 +94,15 @@ livePost live path body = do
         { xeroRequestUrl = payrollUrl <> path
         , xeroRequestBody = Just (XeroJsonBody body)
         }
+
+-- | A request without a useful reply, such as a delete.
+liveAction :: Live -> Text -> (Text -> Text -> Text -> XeroHttpRequest) -> IO ()
+liveAction live label request = do
+    key <- ("bepis-live-" <>) . UUID.toText <$> UUIDv4.nextRandom
+    count live (Probe.sendProbeRequest (request live.liveToken live.liveTenant key)) >>= \case
+        Right (status, _) | status >= 200 && status < 300 -> pure ()
+        Right (status, body) -> fail (cs (label <> ": HTTP " <> tshow status <> " " <> Text.intercalate "; " (Probe.providerMessages body)))
+        Left message -> fail (cs (label <> ": " <> message))
 
 send :: Live -> Text -> XeroHttpRequest -> IO Aeson.Object
 send live label request =

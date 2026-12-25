@@ -2,10 +2,11 @@
 
 Tracking: no GitHub issue yet.
 
-Built: login, check, seed and scenarios 1, 2, 6 and 8
-([runbook](../runbooks/xero-live-suite.md)). Not built: scenarios 3, 4, 5, 7
-(payslip amounts) and 9, and the comparison before and after a reset. The owner
-chose to use the one existing Xero development app rather than a second.
+Built: login, check, seed and scenarios 1 to 4 and 6 to 8, including payslip
+amounts and leave ([runbook](../runbooks/xero-live-suite.md)). Not built:
+scenario 5's wait for a posted pay run, scenario 9, and the comparison before and
+after a reset. The owner chose to use the one existing Xero development app
+rather than a second.
 
 Goal: after a demo company reset, one command rebuilds the test data, runs
 Bepis's real Xero code against it, and reports where Xero and Bepis disagree.

@@ -20,4 +20,18 @@ GHC_OPTS="$(ihp_roster_ghc_opts)"
 ghc $GHC_OPTS -v1 -main-is Test.XeroLive.Main Test/XeroLive/Main.hs \
     -o "$BUILD_DIR/xero-live-suite" -odir "$BUILD_DIR" -hidir "$BUILD_DIR" >"$BUILD_DIR/build.log" 2>&1 \
     || { grep -A14 'error' "$BUILD_DIR/build.log" | head -80 >&2; exit 1; }
-exec "$BUILD_DIR/xero-live-suite" "$@"
+[ "${1:-}" = run ] || exec "$BUILD_DIR/xero-live-suite" "$@"
+
+# Timesheet scenarios approve shifts in a database created for this run only.
+# shellcheck source=../lib/common.sh
+. "$BEPIS_SCRIPTS_ROOT/lib/common.sh"
+ihp_roster_configure_test_postgres
+TEST_DATABASE_NAME="xero_live_$$_$(date +%s)"
+DATABASE_URL="postgresql:///$TEST_DATABASE_NAME?host=$TEST_DB_SOCKET"
+export TEST_DATABASE_NAME DATABASE_URL
+cleanup() {
+    psql -X -q -h "$TEST_DB_SOCKET" -d postgres -c "DROP DATABASE IF EXISTS \"$TEST_DATABASE_NAME\" WITH (FORCE)" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+test-db-reset >"$BUILD_DIR/database.log" 2>&1 || { tail -20 "$BUILD_DIR/database.log" >&2; exit 1; }
+"$BUILD_DIR/xero-live-suite" "$@"

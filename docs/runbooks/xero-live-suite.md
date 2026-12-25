@@ -13,6 +13,9 @@ changes Xero code, and after a demo company reset.
 - Changes only people with the surname `Livesuite` and calendars named
   `Bepis Live`. It also fills in missing allowance types and creates Bepis's
   missing standard pay items.
+- Creates draft pay runs on its own calendars and never posts them. Each run
+  deletes and replaces the timesheets of one made-up employee.
+- `run` approves shifts in a database created for that run and dropped after.
 
 ## Use
 
@@ -31,6 +34,10 @@ another path. Never put it in a repository or synced folder.
 
 A first seed took about 100 requests and four minutes. Requests are spaced to
 stay under Xero's limit of 60 a minute.
+
+To check salaried payslips against a fresh pay template, delete the suite's draft
+pay runs in Xero first. An existing draft can keep the pay template it was
+created from, and the suite says when it reused one.
 
 ## Coverage
 
