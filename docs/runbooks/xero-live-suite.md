@@ -36,6 +36,19 @@ another path. Never put it in a repository or synced folder.
 A first seed took about 100 requests and four minutes. Requests are spaced to
 stay under Xero's limit of 60 a minute.
 
+## After a demo company reset
+
+A reset disconnects the Xero app, gives the company and its records new IDs, and
+leaves payroll off. Three steps need a person:
+
+1. In My Xero, reset the demo company and check it is still the Australian one.
+2. In that company, open **Payroll > Employees** once. Until then Xero answers
+   "Payroll has not been provisioned".
+3. Run `xero-live-suite login` and approve only the demo company.
+
+Then `xero-live-suite run` rebuilds everything else. Bepis connections to the old
+company stop working and must be reconnected and remapped.
+
 ## Starting state
 
 Xero's API cannot delete employees, pay runs, calendars or pay items, so only a

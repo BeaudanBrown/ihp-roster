@@ -4,9 +4,8 @@ Tracking: no GitHub issue yet.
 
 Built: login, check, seed and scenarios 1 to 4 and 6 to 8, including payslip
 amounts and leave ([runbook](../runbooks/xero-live-suite.md)). Not built:
-scenario 5's wait for a posted pay run, scenario 9, and the comparison before and
-after a reset. The owner chose to use the one existing Xero development app
-rather than a second.
+scenario 5's wait for a posted pay run, and scenario 9. The owner chose to use
+the one existing Xero development app rather than a second.
 
 Goal: after a demo company reset, one command rebuilds the test data, runs
 Bepis's real Xero code against it, and reports where Xero and Bepis disagree.
@@ -99,8 +98,9 @@ draft did not pick up later super changes. Standard allowances get a type.
 - Xero search results give 60 calls a minute, 5 at once, and 1,000 (free) or
   5,000 (paid) a day. A paced full run should fit; count calls from day one.
 - Demo data is deleted after 28 days or on manual reset (Xero help page).
-- Unknown until tried: whether a reset breaks the connection or changes the
-  tenant ID.
+- A reset disconnects the app, changes the tenant ID and record IDs, and leaves
+  payroll off until someone opens it in Xero. The suite then rebuilt its data and
+  passed twice with no other manual step (26 December 2026).
 - Posting works through the API, but each full run uses up two weekly periods and
   one fortnightly one.
 

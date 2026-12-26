@@ -110,6 +110,8 @@ send live label request =
         Left message -> fail (cs (label <> ": " <> message))
         Right (status, body)
             | status >= 200 && status < 300 -> maybe (fail (cs (label <> ": unreadable reply"))) pure (Aeson.decode body)
+            | "Payroll has not been provisioned" `Text.isInfixOf` cs body ->
+                fail "Payroll is off in this demo company. In Xero, open Payroll > Employees once, then try again."
             -- Demo data only, and validation messages are the point.
             | otherwise -> fail (cs (label <> ": HTTP " <> tshow status <> " " <> Text.intercalate "; " (Probe.providerMessages body)))
 
