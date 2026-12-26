@@ -1,12 +1,14 @@
 -- | Submits real approved Timesheets through Bepis's submission code, then
--- checks what Xero would actually pay. Uses draft pay runs on the suite's own
--- calendars and never posts one, so a run can be repeated on the same period.
+-- checks what Xero would actually pay. Each check posts the suite's old draft
+-- and opens the next period on the suite's own calendar, because a draft keeps
+-- the pay templates it was created from.
 module Test.XeroLive.Payslips (payslipScenarios) where
 
 import Application.Helper.Xero
 import Application.Helper.XeroTimesheetReadiness (XeroTimesheetReadinessRequest (..))
 import Application.Xero.GeneralPayItems
 import qualified Application.Script.XeroPayItemProbe as Probe
+import Application.Xero.SalaryTemplate (SalaryPayPeriod (..))
 import Application.Xero.Timesheets.Submission
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -22,18 +24,17 @@ import Test.XeroLive.Provider
 import Test.XeroLive.Seed
 
 data PayRun = PayRun
-    { payRunId      :: !Text
-    , payRunStart   :: !Day
-    , payRunEnd     :: !Day
-    , payRunCreated :: !Bool
+    { payRunId    :: !Text
+    , payRunStart :: !Day
+    , payRunEnd   :: !Day
     }
 
-payslipScenarios :: (?modelContext :: ModelContext) => Live -> Seeded -> IO [(Text, IO [Text])]
-payslipScenarios live seeded = do
+payslipScenarios :: (?modelContext :: ModelContext) => Live -> Seeded -> (Text -> SalaryPayPeriod -> Scientific -> IO [Text]) -> IO [(Text, IO [Text])]
+payslipScenarios live seeded writeSalary = do
     submitted <- IORef.newIORef Nothing
     pure
-        [ ("7a. A weekly salaried payslip", salariedPayslip "WEEKLY" "Salaried Livesuite" 1634.62 2.9231 1.4615)
-        , ("7b. A fortnightly salaried payslip", salariedPayslip "FORTNIGHTLY" "Fortnightly Livesuite" 3500 5.8462 2.9231)
+        [ ("7a. A weekly salaried payslip", salariedPayslip "WEEKLY" "Salaried Livesuite" WeeklySalaryPeriod 85000 1634.62 2.9231 1.4615)
+        , ("7b. A fortnightly salaried payslip", salariedPayslip "FORTNIGHTLY" "Fortnightly Livesuite" FortnightlySalaryPeriod 91000 3500 5.8462 2.9231)
         , ("3. An approved hourly week is paid and accrues leave", hourlyWeek submitted)
         , ("4. A corrected week replaces the first and is paid once", correctedWeek submitted)
         ]
@@ -41,19 +42,21 @@ payslipScenarios live seeded = do
     lookupSeeded :: Text -> [(Text, Text)] -> IO Text
     lookupSeeded name = maybe (fail (cs ("not seeded: " <> name))) pure . lookup name
 
-    salariedPayslip calendarType name salary annual personal = do
+    salariedPayslip calendarType name period yearly salary annual personal = do
         calendarId <- lookupSeeded calendarType seeded.seededCalendars
         employee <- lookupSeeded name seeded.seededEmployees
-        payRun <- ensureDraftPayRun live calendarId
+        _ <- writeSalary name period yearly
+        payRun <- openNextPayRun live calendarId
         -- The seeded allowance is on every payslip.
         checkPayslip live payRun employee (salary + 12.5) annual personal
-        pure [if payRun.payRunCreated then "new draft pay run" else "draft pay run from an earlier run; its payslip keeps the pay template of that time"]
+        pure ["pay period from " <> tshow payRun.payRunStart]
 
     hourlyWeek submitted = do
         requireDisposableDatabase
         calendarId <- lookupSeeded "WEEKLY" seeded.seededCalendars
         employee <- lookupSeeded "Parttime Livesuite" seeded.seededEmployees
-        payRun <- ensureDraftPayRun live calendarId
+        seeded.seededRestore "Parttime Livesuite"
+        payRun <- openNextPayRun live calendarId
         removeOwnTimesheets live calendarId employee payRun
         fixture <- createPreviewFixtureFromPlan $ standardPreviewFixturePlan 1 ApproveBeforeXero [fixtureStaffA] "weekly" payRun.payRunStart
             [ EntrySpec 0 fixtureStaffA (TimeOfDay 9 0 0) (TimeOfDay 13 0 0)
@@ -154,14 +157,18 @@ payRunsOf live calendarId = do
         payroll.payrollFetchPayRuns token tenant (XeroPayRunQuery Nothing (Just "PayRunStatus==DRAFT") (Just "PayRunPeriodStartDate DESC") (Just 1))
     pure (filter ((== Text.toLower calendarId) . Text.toLower . (.xeroPayRunCalendarId)) runs)
 
-ensureDraftPayRun :: Live -> Text -> IO PayRun
-ensureDraftPayRun live calendarId = payRunsOf live calendarId >>= \case
-    run : _ -> pure (fromRef False run)
-    [] -> do
-        _ <- livePost live "/PayRuns" (Aeson.toJSON [Aeson.object ["PayrollCalendarID" Aeson..= calendarId]])
-        payRunsOf live calendarId >>= maybe (fail "Xero did not create a draft pay run") (pure . fromRef True) . listToMaybe
-  where
-    fromRef created run = PayRun run.xeroPayRunId run.xeroPayRunPeriodStart run.xeroPayRunPeriodEnd created
+-- | Never reuses a draft, so a payslip can't pass on an earlier run's data.
+openNextPayRun :: Live -> Text -> IO PayRun
+openNextPayRun live calendarId = do
+    old <- payRunsOf live calendarId
+    forM_ old \run ->
+        livePost live ("/PayRuns/" <> run.xeroPayRunId) (Aeson.toJSON [Aeson.object ["PayRunStatus" Aeson..= ("POSTED" :: Text)]])
+    stillDraft <- if null old then pure [] else payRunsOf live calendarId
+    unless (null stillDraft) (fail "Xero did not post the suite's old draft pay run")
+    _ <- livePost live "/PayRuns" (Aeson.toJSON [Aeson.object ["PayrollCalendarID" Aeson..= calendarId]])
+    payRunsOf live calendarId >>= \case
+        [run] | run.xeroPayRunId `notElem` map (.xeroPayRunId) old -> pure (PayRun run.xeroPayRunId run.xeroPayRunPeriodStart run.xeroPayRunPeriodEnd)
+        runs -> fail (cs ("expected one new draft pay run, found " <> tshow (length runs)))
 
 timesheetsOf :: Live -> Text -> Text -> PayRun -> IO [XeroTimesheetRef]
 timesheetsOf live calendarId employee payRun = do

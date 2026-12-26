@@ -13,8 +13,9 @@ changes Xero code, and after a demo company reset.
 - Changes only people with the surname `Livesuite` and calendars named
   `Bepis Live`. It also fills in missing allowance types and creates Bepis's
   missing standard pay items.
-- Creates draft pay runs on its own calendars and never posts them. Each run
-  deletes and replaces the timesheets of one made-up employee.
+- Posts its own old draft pay runs and opens the next pay period, on its own
+  calendars only. Each run uses two weeks and one fortnight. Posted pay runs stay
+  until the demo company is reset.
 - `run` approves shifts in a database created for that run and dropped after.
 
 ## Use
@@ -35,9 +36,22 @@ another path. Never put it in a repository or synced folder.
 A first seed took about 100 requests and four minutes. Requests are spaced to
 stay under Xero's limit of 60 a minute.
 
-To check salaried payslips against a fresh pay template, delete the suite's draft
-pay runs in Xero first. An existing draft can keep the pay template it was
-created from, and the suite says when it reused one.
+## Starting state
+
+Xero's API cannot delete employees, pay runs, calendars or pay items, so only a
+demo company reset gives an empty company. Between resets:
+
+- Each scenario that changes an employee first restores that employee: details,
+  ordinary rate and exact pay template lines. Nothing relies on cleanup after a
+  scenario, which a crash would skip.
+- Every payslip check uses a pay run created for it. A draft keeps the pay
+  templates it was created from, so an old one is never reused.
+- Scenario 4 corrects the timesheet from scenario 3 and needs it to pass first.
+- `check` and `run` list employees, calendars and earnings pay items that are
+  neither demo data nor the suite's. They are ignored, never changed.
+
+If Xero refuses to post an old draft, open it in Xero, fix or delete it, and run
+again.
 
 ## Coverage
 

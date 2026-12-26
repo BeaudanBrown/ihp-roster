@@ -26,6 +26,12 @@ Live behaviour found by hand, not stated in the OpenAPI files:
 - TaxScaleType is refused with TFN NOTQUOTED.
 - One allowance without a type rejects a whole PayItems post.
 - Approved timesheets can't be replaced until reverted to Draft.
+- A pay run can't be posted while it pays someone who has no super line.
+- An earnings line on the employee's ordinary rate can't be removed until the
+  ordinary rate is moved to another line.
+- Changing an employee's ordinary rate changes the leave on a draft payslip that
+  already exists. Moved off Bepis's ordinary item before posting, an hourly week
+  kept its pay and posted with no leave.
 - An explicit `page=1` on an empty v2 timesheet list returns 400.
 
 ## Bepis's Xero surface: 24 client operations
@@ -94,8 +100,9 @@ draft did not pick up later super changes. Standard allowances get a type.
   5,000 (paid) a day. A paced full run should fit; count calls from day one.
 - Demo data is deleted after 28 days or on manual reset (Xero help page).
 - Unknown until tried: whether a reset breaks the connection or changes the
-  tenant ID, and whether a posted pay run can be undone through the API. If
-  not, each full run uses up a pay period, so scenario 5 may be limited per reset.
+  tenant ID.
+- Posting works through the API, but each full run uses up two weekly periods and
+  one fortnightly one.
 
 ## Order of work
 1. Test connection with wider scopes; compare state before and after one reset.

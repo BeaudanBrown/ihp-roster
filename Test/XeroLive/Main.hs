@@ -23,6 +23,7 @@ import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
 import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUIDv4
+import Data.Scientific (Scientific)
 import IHP.ControllerPrelude
 import System.Exit (exitFailure)
 import IHP.Test.Mocking (withContext)
@@ -36,14 +37,16 @@ main = getArgs >>= \case
     ["check"] -> withLive \live -> do
         seeded <- seedDemoCompany live False
         report "Missing setup" seeded.seededChanges
+        strangers seeded
     ["seed"] -> withLive \live -> do
         seeded <- seedDemoCompany live True
         report "Changed" seeded.seededChanges
     ["run"] -> withLive \live -> do
         seeded <- seedDemoCompany live True
         report "Setup changed" seeded.seededChanges
+        strangers seeded
         results <- withDatabaseTestContext $ withContext do
-          payslips <- payslipScenarios live seeded
+          payslips <- payslipScenarios live seeded (salaryTemplate live seeded)
           forM (scenarios live seeded <> payslips) \(name, scenario) -> do
             outcome <- Exception.try @Exception.SomeException scenario
             case outcome of
@@ -55,6 +58,7 @@ main = getArgs >>= \case
     report label changes = do
         TextIO.putStrLn (label <> ": " <> (if null changes then "nothing" else tshow (length changes)))
         forM_ changes (TextIO.putStrLn . ("  - " <>))
+    strangers seeded = report "Not demo data or the suite's (ignored; a reset removes it)" seeded.seededStrangers
     withLive action = do
         live <- openLive
         action live `Exception.finally` (IORef.readIORef live.liveRequests >>= \requests -> TextIO.putStrLn ("Requests: about " <> tshow requests))
@@ -67,17 +71,11 @@ scenarios live seeded =
     [ ("1. Bepis reads the seeded reference data", referenceData)
     , ("2. General pay items exist exactly once", generalItems)
     , ("8a. An hourly pay template write keeps every other line", hourlyTemplate)
-    , ("8b. A weekly salary write keeps every other line", salaryTemplate "Salaried Livesuite" WeeklySalaryPeriod 85000)
-    , ("8c. A fortnightly salary write keeps every other line", salaryTemplate "Fortnightly Livesuite" FortnightlySalaryPeriod 91000)
+    , ("8b. A weekly salary write keeps every other line", salaryTemplate live seeded "Salaried Livesuite" WeeklySalaryPeriod 85000)
+    , ("8c. A fortnightly salary write keeps every other line", salaryTemplate live seeded "Fortnightly Livesuite" FortnightlySalaryPeriod 91000)
     , ("6. Bepis notices an employee who isn't ready for a salary", notReady)
     ]
   where
-    employeeId name = maybe (fail (cs ("not seeded: " <> name))) pure (lookup name seeded.seededEmployees)
-    rawEmployee identifier = do
-        reply <- liveGet live ("/Employees/" <> identifier)
-        maybe (fail "employee not found") pure (listToMaybe (objects "Employees" reply))
-    newKey = ("bepis-live-" <>) . UUID.toText <$> UUIDv4.nextRandom
-
     referenceData = do
         payroll <- currentXeroPayrollClient
         connection <- currentXeroConnectionClient
@@ -125,57 +123,73 @@ scenarios live seeded =
 
     hourlyTemplate = do
         payroll <- currentXeroPayrollClient
-        identifier <- employeeId "Parttime Livesuite"
+        seeded.seededRestore "Parttime Livesuite"
+        identifier <- employeeId seeded "Parttime Livesuite"
         found <- viaBepis live "earnings rates" payroll.payrollFetchEarningsRates
         let rateId item = maybe (fail (cs ("missing " <> generalPayItemName item))) (pure . Text.toLower . (.xeroEarningsRateId)) (find ((== generalPayItemName item) . (.xeroEarningsRateName)) found)
         ordinary <- rateId OrdinaryHoursItem
         evening <- rateId EveningAdditionItem
-        rawBefore <- rawEmployee identifier
+        rawBefore <- rawEmployee live identifier
         before <- viaBepis live "read template" (\token tenant -> payroll.payrollFetchEmployeePayTemplate token tenant identifier)
-        -- Alternate the rate, so every run really writes.
-        let first = Map.fromList [(ordinary, 28.5), (evening, 2.95)]
-            rates = if (planEmployeePayTemplate ordinary first before).planNeedsWrite then first else Map.fromList [(ordinary, 29.25), (evening, 3.1)]
+        let rates = Map.fromList [(ordinary, 28.5), (evening, 2.95)]
             plan = planEmployeePayTemplate ordinary rates before
+        expect "the seeded template should need a write" plan.planNeedsWrite
         key <- newKey
         viaBepis live "write template" (\token tenant -> payroll.payrollWriteEmployeePayTemplate token tenant key identifier plan.planWrite)
         after <- viaBepis live "read template again" (\token tenant -> payroll.payrollFetchEmployeePayTemplate token tenant identifier)
         expect ("Bepis could not confirm its write: " <> tshow (confirmEmployeePayTemplate rates before plan after)) (confirmEmployeePayTemplate rates before plan after == PayTemplateConfirmed)
         expect "a second write would still be needed" (not (planEmployeePayTemplate ordinary rates after).planNeedsWrite)
-        rawAfter <- rawEmployee identifier
+        rawAfter <- rawEmployee live identifier
         othersUnchanged ["EarningsRateID"] [ordinary, evening] rawBefore rawAfter
         pure ["changed " <> tshow plan.planChangedLines <> ", added " <> tshow plan.planAddedLines]
 
-    salaryTemplate name period salary = do
-        payroll <- currentXeroPayrollClient
-        identifier <- employeeId name
-        leaveTypes <- viaBepis live "leave types" payroll.payrollFetchLeaveTypes
-        choice <- case leaveTypeCandidates leaveTypes of
-            ([annual], [personal]) -> pure (SalaryLeaveChoice annual.xeroLeaveTypeId personal.xeroLeaveTypeId)
-            _                      -> fail "ambiguous leave types"
-        rawBefore <- rawEmployee identifier
-        before <- viaBepis live "read employee" (\token tenant -> payroll.payrollFetchSalaryEmployee token tenant identifier)
-        plan <- planned (planSalaryTemplate period salary choice before)
-        expect "the seeded salary should differ from the new one" plan.salaryPlanNeedsWrite
-        key <- newKey
-        viaBepis live "write salary" (\token tenant -> payroll.payrollWriteSalaryTemplate token tenant key identifier (XeroSalaryTemplateWrite plan.salaryPlanEarningsLines plan.salaryPlanLeaveLines))
-        after <- viaBepis live "read employee again" (\token tenant -> payroll.payrollFetchSalaryEmployee token tenant identifier)
-        expect "Bepis could not confirm its salary write" (salaryPlanConfirmed plan after)
-        again <- planned (planSalaryTemplate period salary choice after)
-        expect "a second write would still be needed" (not again.salaryPlanNeedsWrite)
-        rawAfter <- rawEmployee identifier
-        othersUnchanged ["EarningsRateID", "LeaveTypeID"] (maybeToList before.salaryEmployeeOrdinaryRateId <> [choice.annualLeaveTypeId, choice.personalLeaveTypeId]) rawBefore rawAfter
-        pure []
-
     notReady = do
         payroll <- currentXeroPayrollClient
-        identifier <- employeeId "Incomplete Livesuite"
+        seeded.seededRestore "Incomplete Livesuite"
+        identifier <- employeeId seeded "Incomplete Livesuite"
         employee <- viaBepis live "read employee" (\token tenant -> payroll.payrollFetchSalaryEmployee token tenant identifier)
         expect "Bepis missed that super isn't set up" (salaryMissingSuperGuarantee employee)
         expect "Bepis would have written a salary for a part-time employee" $
             planSalaryTemplate WeeklySalaryPeriod 85000 (SalaryLeaveChoice "annual" "personal") employee == Left SalaryEmployeeNotFullTime
         pure []
 
-    planned = either (fail . cs . salaryPlanProblemText) pure
+employeeId :: Seeded -> Text -> IO Text
+employeeId seeded name = maybe (fail (cs ("not seeded: " <> name))) pure (lookup name seeded.seededEmployees)
+
+rawEmployee :: Live -> Text -> IO Aeson.Object
+rawEmployee live identifier = do
+    reply <- liveGet live ("/Employees/" <> identifier)
+    maybe (fail "employee not found") pure (listToMaybe (objects "Employees" reply))
+
+newKey :: IO Text
+newKey = ("bepis-live-" <>) . UUID.toText <$> UUIDv4.nextRandom
+
+planned :: Either SalaryPlanProblem value -> IO value
+planned = either (fail . cs . salaryPlanProblemText) pure
+
+-- | Write a salary with Bepis's own planner and client, from the seeded state.
+salaryTemplate :: Live -> Seeded -> Text -> SalaryPayPeriod -> Scientific -> IO [Text]
+salaryTemplate live seeded name period salary = do
+    seeded.seededRestore name
+    payroll <- currentXeroPayrollClient
+    identifier <- employeeId seeded name
+    leaveTypes <- viaBepis live "leave types" payroll.payrollFetchLeaveTypes
+    choice <- case leaveTypeCandidates leaveTypes of
+        ([annual], [personal]) -> pure (SalaryLeaveChoice annual.xeroLeaveTypeId personal.xeroLeaveTypeId)
+        _                      -> fail "ambiguous leave types"
+    rawBefore <- rawEmployee live identifier
+    before <- viaBepis live "read employee" (\token tenant -> payroll.payrollFetchSalaryEmployee token tenant identifier)
+    plan <- planned (planSalaryTemplate period salary choice before)
+    expect "the seeded salary should differ from the new one" plan.salaryPlanNeedsWrite
+    key <- newKey
+    viaBepis live "write salary" (\token tenant -> payroll.payrollWriteSalaryTemplate token tenant key identifier (XeroSalaryTemplateWrite plan.salaryPlanEarningsLines plan.salaryPlanLeaveLines))
+    after <- viaBepis live "read employee again" (\token tenant -> payroll.payrollFetchSalaryEmployee token tenant identifier)
+    expect "Bepis could not confirm its salary write" (salaryPlanConfirmed plan after)
+    again <- planned (planSalaryTemplate period salary choice after)
+    expect "a second write would still be needed" (not again.salaryPlanNeedsWrite)
+    rawAfter <- rawEmployee live identifier
+    othersUnchanged ["EarningsRateID", "LeaveTypeID"] (maybeToList before.salaryEmployeeOrdinaryRateId <> [choice.annualLeaveTypeId, choice.personalLeaveTypeId]) rawBefore rawAfter
+    pure []
 
 -- | Compared on Xero's raw reply, not through Bepis's own parsing.
 othersUnchanged :: [Text] -> [Text] -> Aeson.Object -> Aeson.Object -> IO ()
